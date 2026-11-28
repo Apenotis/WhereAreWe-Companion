@@ -1,0 +1,1283 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Localization>
+  <Sheet id="24" title="A-2, Schloß Whiteshield">
+    <Note index="16">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="29" title="A-2, Verlies von Whiteshield">
+    <Note index="2">50 körperlicher Schaden.</Note>
+    <Note index="3">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="4">50 körperlicher Schaden.</Note>
+    <Note index="5">50 körperlicher Schaden.</Note>
+    <Note index="9">50 körperlicher Schaden.</Note>
+    <Note index="11">50 körperlicher Schaden.</Note>
+    <Note index="15">50 körperlicher Schaden.</Note>
+    <Note index="17">50 körperlicher Schaden.</Note>
+  </Sheet>
+  <Sheet id="25" title="B-4, Schloß Blood Reign">
+    <Note index="4">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="30" title="B-4, Verlies von Blood Reign">
+    <Note index="2">40 körperlicher Schaden.</Note>
+    <Note index="3">40 körperlicher Schaden.</Note>
+    <Note index="4">40 körperlicher Schaden.</Note>
+    <Note index="5">40 körperlicher Schaden.</Note>
+    <Note index="6">40 körperlicher Schaden.</Note>
+    <Note index="7">40 körperlicher Schaden.</Note>
+    <Note index="8">40 körperlicher Schaden.</Note>
+    <Note index="9">40 körperlicher Schaden.</Note>
+    <Note index="11">40 körperlicher Schaden.</Note>
+    <Note index="12">40 körperlicher Schaden.</Note>
+    <Note index="13">40 körperlicher Schaden.</Note>
+    <Note index="14">40 körperlicher Schaden.</Note>
+    <Note index="15">40 körperlicher Schaden.</Note>
+    <Note index="16">40 körperlicher Schaden.</Note>
+    <Note index="18">40 körperlicher Schaden.</Note>
+    <Note index="19">40 körperlicher Schaden.</Note>
+    <Note index="20">40 körperlicher Schaden.</Note>
+    <Note index="27">40 körperlicher Schaden.</Note>
+    <Note index="28">40 körperlicher Schaden.</Note>
+    <Note index="29">40 körperlicher Schaden.</Note>
+    <Note index="30">40 körperlicher Schaden.</Note>
+    <Note index="32">40 körperlicher Schaden.</Note>
+    <Note index="33">40 körperlicher Schaden.</Note>
+    <Note index="34">40 körperlicher Schaden.</Note>
+    <Note index="35">40 körperlicher Schaden.</Note>
+    <Note index="36">40 körperlicher Schaden.</Note>
+    <Note index="37">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="27" title="C-4, Schloß Greywind">
+    <Note index="3">100 Feuerschaden.</Note>
+    <Note index="4">100 Feuerschaden.</Note>
+    <Note index="8">100 Feuerschaden.</Note>
+    <Note index="9">100 Feuerschaden.</Note>
+    <Note index="11">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="14">100 Feuerschaden.</Note>
+    <Note index="17">100 Feuerschaden.</Note>
+    <Note index="18">100 Feuerschaden.</Note>
+    <Note index="20">100 Feuerschaden.</Note>
+    <Note index="22">100 Feuerschaden.</Note>
+    <Note index="23">100 Feuerschaden.</Note>
+    <Note index="24">100 Feuerschaden.</Note>
+    <Note index="27">100 Feuerschaden.</Note>
+    <Note index="28">100 Feuerschaden.</Note>
+    <Note index="33">100 Feuerschaden.</Note>
+    <Note index="35">100 Feuerschaden.</Note>
+  </Sheet>
+  <Sheet id="32" title="C-4, Verlies von Greywind">
+    <Note index="7">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="28" title="D-4, Schloß Blackwind">
+    <Note index="1">50 Giftschaden. Vergiftung der Stufe 1.</Note>
+    <Note index="2">50 Giftschaden. Vergiftung der Stufe 1.</Note>
+    <Note index="4">50 Giftschaden. Vergiftung der Stufe 1.</Note>
+    <Note index="7">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="8">50 Giftschaden. Vergiftung der Stufe 1.</Note>
+    <Note index="10">50 Giftschaden. Vergiftung der Stufe 1.</Note>
+    <Note index="12">50 Giftschaden. Vergiftung der Stufe 1.</Note>
+    <Note index="13">50 Giftschaden. Vergiftung der Stufe 1.</Note>
+    <Note index="14">50 Giftschaden. Vergiftung der Stufe 1.</Note>
+    <Note index="21">50 Giftschaden. Vergiftung der Stufe 1.</Note>
+    <Note index="23">50 Giftschaden. Vergiftung der Stufe 1.</Note>
+    <Note index="24">50 Giftschaden. Vergiftung der Stufe 1.</Note>
+    <Note index="25">50 Giftschaden. Vergiftung der Stufe 1.</Note>
+  </Sheet>
+  <Sheet id="33" title="D-4, Verlies von Blackwind">
+    <Note index="1">Teleport nach (15,1).</Note>
+    <Note index="2">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="4">Teleport nach (15,1).</Note>
+    <Note index="5">Teleport nach (15,1).</Note>
+    <Note index="6">Teleport nach (15,1).</Note>
+    <Note index="7">Teleport nach (15,1).</Note>
+    <Note index="8">Teleport nach (14,14).</Note>
+    <Note index="9">Teleport nach (15,1).</Note>
+    <Note index="10">Teleport nach (15,1).</Note>
+    <Note index="11">Teleport nach (15,1).</Note>
+    <Note index="12">Teleport nach (15,1).</Note>
+    <Note index="13">Teleport nach (15,1).</Note>
+    <Note index="14">Teleport nach (15,1).</Note>
+    <Note index="15">Teleport nach (15,1).</Note>
+    <Note index="16">Teleport nach (15,1).</Note>
+    <Note index="17">Teleport nach (15,1).</Note>
+    <Note index="18">Teleport nach (15,1).</Note>
+    <Note index="19">Teleport nach (15,1).</Note>
+    <Note index="20">Teleport nach (15,1).</Note>
+    <Note index="21">Teleport nach (15,1).</Note>
+    <Note index="22">Teleport nach (15,1).</Note>
+    <Note index="23">Teleport nach (15,1).</Note>
+    <Note index="24">Teleport nach (15,1).</Note>
+    <Note index="25">Teleport nach (15,1).</Note>
+    <Note index="26">Teleport nach (15,1).</Note>
+    <Note index="27">Teleport nach (15,1).</Note>
+    <Note index="28">Teleport nach (15,1).</Note>
+    <Note index="29">Teleport nach (15,1).</Note>
+    <Note index="30">Teleport nach (15,1).</Note>
+    <Note index="31">Teleport nach (15,1).</Note>
+    <Note index="32">Teleport nach (15,1).</Note>
+    <Note index="33">Teleport nach (15,1).</Note>
+    <Note index="34">Teleport nach (15,1).</Note>
+    <Note index="35">Teleport nach (15,1).</Note>
+    <Note index="36">Teleport nach (15,1).</Note>
+    <Note index="37">Teleport nach (15,1).</Note>
+    <Note index="38">Teleport nach (15,1).</Note>
+    <Note index="39">Teleport nach (15,1).</Note>
+    <Note index="40">Teleport nach (15,1).</Note>
+    <Note index="41">Teleport nach (15,1).</Note>
+    <Note index="42">Teleport nach (15,1).</Note>
+    <Note index="43">Teleport nach (15,1).</Note>
+    <Note index="44">Teleport nach (15,1).</Note>
+    <Note index="45">Teleport nach (15,1).</Note>
+    <Note index="46">Teleport nach (15,1).</Note>
+    <Note index="47">Teleport nach (15,1).</Note>
+    <Note index="48">Teleport nach (15,1).</Note>
+    <Note index="49">Teleport nach (15,1).</Note>
+    <Note index="50">Teleport nach (15,1).</Note>
+    <Note index="51">Teleport nach (15,1).</Note>
+    <Note index="52">Teleport nach (15,1).</Note>
+    <Note index="53">Teleport nach (15,1).</Note>
+    <Note index="54">Teleport nach (15,1).</Note>
+    <Note index="55">Teleport nach (15,1).</Note>
+    <Note index="56">Teleport nach (15,1).</Note>
+    <Note index="57">Teleport nach (15,1).</Note>
+    <Note index="58">Teleport nach (1,13).</Note>
+    <Note index="59">Teleport nach (15,1).</Note>
+    <Note index="60">Teleport nach (15,1).</Note>
+    <Note index="61">Teleport nach (15,1).</Note>
+    <Note index="62">Teleport nach (15,1).</Note>
+    <Note index="63">Teleport nach (15,1).</Note>
+    <Note index="64">Teleport nach (15,1).</Note>
+    <Note index="65">Teleport nach (15,1).</Note>
+    <Note index="66">Teleport nach (15,1).</Note>
+    <Note index="67">Teleport nach (0,2).</Note>
+    <Note index="69">Teleport nach (15,1).</Note>
+    <Note index="70">Teleport nach (15,1).</Note>
+  </Sheet>
+  <Sheet id="26" title="E-1, Schloß Dragontooth">
+    <Note index="15">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="31" title="E-1, Verlies von Dragontooth">
+    <Note index="8">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="10">50 körperlicher Schaden.</Note>
+    <Note index="12">50 körperlicher Schaden.</Note>
+    <Note index="13">50 körperlicher Schaden.</Note>
+    <Note index="17">50 körperlicher Schaden.</Note>
+    <Note index="20">50 körperlicher Schaden.</Note>
+    <Note index="22">50 körperlicher Schaden.</Note>
+    <Note index="24">50 körperlicher Schaden.</Note>
+  </Sheet>
+  <Sheet id="16" title="A-1, Alter Tempel von Moo">
+    <Note index="11">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="15">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="16">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="17">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="18">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="20">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="23">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="28">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="30">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="31">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="32">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="34">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="35">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="38">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="40">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="44">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="46">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="47">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="48">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="49">Fallgrube. 20 körperlicher Schaden für alle bei Bewusstsein ohne Schweben.</Note>
+    <Note index="51">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="19" title="A-3, Hallen des Wahnsinns">
+    <Note index="8">Teleport nach (14,15).</Note>
+    <Note index="10">Teleport nach (14,15).</Note>
+    <Note index="12">Teleport nach (14,15).</Note>
+    <Note index="13">Teleport nach (14,15).</Note>
+    <Note index="18">Teleport nach (14,15).</Note>
+    <Note index="20">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="21">50 Magieschaden.</Note>
+    <Note index="24">50 Magieschaden.</Note>
+    <Note index="27">50 Magieschaden.</Note>
+    <Note index="28">50 Magieschaden.</Note>
+    <Note index="29">50 Magieschaden.</Note>
+    <Note index="31">50 Magieschaden.</Note>
+    <Note index="32">50 Magieschaden.</Note>
+    <Note index="34">Teleport nach (14,15).</Note>
+    <Note index="36">50 Magieschaden.</Note>
+    <Note index="37">Teleport nach (12,2).</Note>
+    <Note index="38">Teleport nach (17,2).</Note>
+    <Note index="39">50 Magieschaden.</Note>
+  </Sheet>
+  <Sheet id="11" title="B-1, Zyklopenhöhle">
+    <Note index="7">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="15">25 körperlicher Schaden.</Note>
+    <Note index="17">25 körperlicher Schaden.</Note>
+    <Note index="37">25 körperlicher Schaden.</Note>
+    <Note index="41">25 körperlicher Schaden.</Note>
+    <Note index="48">25 körperlicher Schaden.</Note>
+    <Note index="49">25 körperlicher Schaden.</Note>
+    <Note index="56">25 körperlicher Schaden.</Note>
+    <Note index="65">25 körperlicher Schaden.</Note>
+    <Note index="66">25 körperlicher Schaden.</Note>
+    <Note index="67">25 körperlicher Schaden.</Note>
+    <Note index="69">25 körperlicher Schaden.</Note>
+    <Note index="70">25 körperlicher Schaden.</Note>
+    <Note index="74">25 körperlicher Schaden.</Note>
+    <Note index="75">25 körperlicher Schaden.</Note>
+  </Sheet>
+  <Sheet id="17" title="B-1, Festung des Schlangenkults">
+    <Note index="0">10 körperlicher Schaden.</Note>
+    <Note index="1">10 körperlicher Schaden.</Note>
+    <Note index="2">Teleport nach (13,26).</Note>
+    <Note index="4">10 körperlicher Schaden.</Note>
+    <Note index="5">Teleport nach (13,26).</Note>
+    <Note index="6">10 körperlicher Schaden.</Note>
+    <Note index="7">Teleport nach (13,26).</Note>
+    <Note index="8">10 körperlicher Schaden.</Note>
+    <Note index="12">10 körperlicher Schaden.</Note>
+    <Note index="13">Teleport nach (13,26).</Note>
+    <Note index="14">10 körperlicher Schaden.</Note>
+    <Note index="15">Teleport nach (13,26).</Note>
+    <Note index="16">Teleport nach (13,26).</Note>
+    <Note index="19">10 körperlicher Schaden.</Note>
+    <Note index="20">10 körperlicher Schaden.</Note>
+    <Note index="21">10 körperlicher Schaden.</Note>
+    <Note index="22">Teleport nach (13,26).</Note>
+    <Note index="23">10 körperlicher Schaden.</Note>
+    <Note index="24">Teleport nach (13,26).</Note>
+    <Note index="25">10 körperlicher Schaden.</Note>
+    <Note index="29">Teleport nach (13,26).</Note>
+    <Note index="30">Teleport nach (13,26).</Note>
+    <Note index="31">10 körperlicher Schaden.</Note>
+    <Note index="32">Teleport nach (13,26).</Note>
+    <Note index="33">Teleport nach (13,26).</Note>
+    <Note index="34">10 körperlicher Schaden.</Note>
+    <Note index="35">Teleport nach (13,26).</Note>
+    <Note index="46">10 körperlicher Schaden.</Note>
+    <Note index="53">10 körperlicher Schaden.</Note>
+    <Note index="57">10 körperlicher Schaden.</Note>
+    <Note index="58">10 körperlicher Schaden.</Note>
+    <Note index="59">10 körperlicher Schaden.</Note>
+    <Note index="60">10 körperlicher Schaden.</Note>
+    <Note index="64">10 körperlicher Schaden.</Note>
+    <Note index="65">10 körperlicher Schaden.</Note>
+    <Note index="66">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="18" title="B-2, Festung der Angst">
+    <Note index="2">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="21" title="B-3, Kathedrale des Gemetzels">
+    <Note index="44">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="20" title="B-3, Burg der Dunklen Krieger">
+    <Note index="1">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="12" title="B-4, Spinnenhöhle">
+    <Note index="59">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="13" title="D-1, Verfluchte Eishöhle">
+    <Note index="2">30 körperlicher Schaden.</Note>
+    <Note index="3">30 körperlicher Schaden.</Note>
+    <Note index="7">30 körperlicher Schaden.</Note>
+    <Note index="9">30 körperlicher Schaden.</Note>
+    <Note index="10">30 körperlicher Schaden.</Note>
+    <Note index="12">30 körperlicher Schaden.</Note>
+    <Note index="13">30 körperlicher Schaden.</Note>
+    <Note index="14">30 körperlicher Schaden.</Note>
+    <Note index="15">30 körperlicher Schaden.</Note>
+    <Note index="19">30 körperlicher Schaden.</Note>
+    <Note index="24">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="27">30 körperlicher Schaden.</Note>
+    <Note index="30">30 körperlicher Schaden.</Note>
+    <Note index="32">30 körperlicher Schaden.</Note>
+    <Note index="33">30 körperlicher Schaden.</Note>
+    <Note index="34">30 körperlicher Schaden.</Note>
+    <Note index="35">30 körperlicher Schaden.</Note>
+    <Note index="36">30 körperlicher Schaden.</Note>
+    <Note index="37">30 körperlicher Schaden.</Note>
+    <Note index="40">30 körperlicher Schaden.</Note>
+    <Note index="41">30 körperlicher Schaden.</Note>
+    <Note index="43">30 körperlicher Schaden.</Note>
+  </Sheet>
+  <Sheet id="15" title="E-4, Die magische Höhle">
+    <Note index="1">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="5">Magie bannen.</Note>
+    <Note index="6">Magie bannen.</Note>
+    <Note index="7">Magie bannen.</Note>
+    <Note index="8">Magie bannen.</Note>
+    <Note index="11">Magie bannen.</Note>
+    <Note index="12">Magie bannen.</Note>
+    <Note index="16">Magie bannen.</Note>
+    <Note index="19">Magie bannen.</Note>
+    <Note index="20">Magie bannen.</Note>
+    <Note index="25">Magie bannen.</Note>
+    <Note index="27">Magie bannen.</Note>
+    <Note index="32">Magie bannen.</Note>
+    <Note index="34">Magie bannen.</Note>
+    <Note index="36">Magie bannen.</Note>
+    <Note index="37">Magie bannen.</Note>
+    <Note index="38">Magie bannen.</Note>
+    <Note index="39">Magie bannen.</Note>
+    <Note index="40">Magie bannen.</Note>
+  </Sheet>
+  <Sheet id="14" title="F-1, Drachenhöhle">
+    <Note index="2">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="3">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="4">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="5">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="6">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="8">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="9">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="10">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="12">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="13">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="14">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="15">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="16">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="17">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="18">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="19">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="21">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="22">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="23">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="24">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="25">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="28">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="29">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="31">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="32">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="42">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="44">50 Giftschaden und 50 Edelsteine.</Note>
+    <Note index="45">50 Giftschaden und 50 Edelsteine.</Note>
+  </Sheet>
+  <Sheet id="22" title="F-2, Grab des Terrors">
+    <Note index="4">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="23" title="F-3, Das Labyrinth der Hölle">
+    <Note index="5">Teleport nach (6,30).</Note>
+    <Note index="6">Teleport nach (6,30).</Note>
+    <Note index="8">Teleport nach (6,30).</Note>
+    <Note index="9">Teleport nach (6,30).</Note>
+    <Note index="10">Teleport nach (6,30).</Note>
+    <Note index="15">Teleport nach (6,30).</Note>
+    <Note index="16">Teleport nach (6,30).</Note>
+    <Note index="18">Teleport nach (6,30).</Note>
+    <Note index="19">Teleport nach (6,30).</Note>
+    <Note index="20">Teleport nach (6,30).</Note>
+    <Note index="22">Teleport nach (6,30).</Note>
+    <Note index="23">Teleport nach (6,30).</Note>
+    <Note index="24">Teleport nach (6,30).</Note>
+    <Note index="25">Teleport nach (6,30).</Note>
+    <Note index="26">Teleport nach (6,30).</Note>
+    <Note index="30">Teleport nach (6,30).</Note>
+    <Note index="35">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="105" title="Ein Geheimnis">
+    <Note index="23">25 körperlicher Schaden.</Note>
+    <Note index="24">25 körperlicher Schaden.</Note>
+    <Note index="26">25 körperlicher Schaden.</Note>
+    <Note index="27">25 körperlicher Schaden.</Note>
+    <Note index="28">25 körperlicher Schaden.</Note>
+    <Note index="29">25 körperlicher Schaden.</Note>
+    <Note index="30">25 körperlicher Schaden.</Note>
+    <Note index="31">25 körperlicher Schaden.</Note>
+    <Note index="32">25 körperlicher Schaden.</Note>
+    <Note index="33">25 körperlicher Schaden.</Note>
+    <Note index="34">25 körperlicher Schaden.</Note>
+    <Note index="35">25 körperlicher Schaden.</Note>
+    <Note index="39">25 körperlicher Schaden.</Note>
+    <Note index="42">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="106" title="Die Arena">
+    <Note index="2">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="37" title="A-2, Hinterer Lagersektor">
+    <Note index="3">50 Elektrizitätsschaden.</Note>
+    <Note index="11">50 Elektrizitätsschaden.</Note>
+    <Note index="15">50 Elektrizitätsschaden.</Note>
+    <Note index="19">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="39" title="A-2, Vorderer Lagersektor">
+    <Note index="0">50 Elektrizitätsschaden.</Note>
+    <Note index="1">50 Elektrizitätsschaden.</Note>
+    <Note index="2">50 Elektrizitätsschaden.</Note>
+    <Note index="3">50 Elektrizitätsschaden.</Note>
+    <Note index="4">50 Elektrizitätsschaden.</Note>
+    <Note index="7">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="9">50 Elektrizitätsschaden.</Note>
+    <Note index="10">50 Elektrizitätsschaden.</Note>
+    <Note index="11">50 Elektrizitätsschaden.</Note>
+    <Note index="12">50 Elektrizitätsschaden.</Note>
+    <Note index="13">50 Elektrizitätsschaden.</Note>
+    <Note index="17">50 Elektrizitätsschaden.</Note>
+    <Note index="21">50 Elektrizitätsschaden.</Note>
+    <Note index="22">50 Elektrizitätsschaden.</Note>
+  </Sheet>
+  <Sheet id="38" title="C-2, Zentraler Kontrollsektor">
+    <Note index="16">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="40" title="C-2, Hauptkontrollsektor" />
+  <Sheet id="36" title="F-1, Antriebssektor Beta">
+    <Note index="2">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="3">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="4">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="6">100 Energieschaden.</Note>
+    <Note index="7">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="8">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="9">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="10">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="11">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="12">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="13">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="15">100 Energieschaden.</Note>
+    <Note index="16">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="17">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="18">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="20">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="21">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="24">100 Energieschaden.</Note>
+    <Note index="25">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="26">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="27">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="28">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="29">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="30">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="32">100 Energieschaden.</Note>
+    <Note index="34">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+    <Note index="35">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung vergeht ein Jahr pro Charakter.</Note>
+  </Sheet>
+  <Sheet id="35" title="F-2, Hauptantriebssektor">
+    <Note index="2">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="3">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="4">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="5">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="6">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="7">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="8">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="9">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="10">100 Energieschaden.</Note>
+    <Note index="11">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="12">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="13">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="14">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="16">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="17">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="18">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="19">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="30">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="36">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="37">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="38">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="39">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="40">100 Energieschaden.</Note>
+    <Note index="41">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="42">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="43">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="44">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="46">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="47">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="48">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="49">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+  </Sheet>
+  <Sheet id="34" title="F-4, Antriebssektor Alpha">
+    <Note index="2">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="3">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="4">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="6">100 Energieschaden.</Note>
+    <Note index="7">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="8">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="9">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="10">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="11">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="12">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="14">100 Energieschaden.</Note>
+    <Note index="16">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="17">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="18">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="19">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="20">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="21">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="23">100 Energieschaden.</Note>
+    <Note index="25">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="26">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="27">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="28">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="29">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="30">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="32">100 Energieschaden.</Note>
+    <Note index="33">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="36">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="37">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+    <Note index="38">Der glühende Kristall strahlt sengende Hitze aus. Bei Berührung altert der Charakter vorübergehend um ein Jahr.</Note>
+  </Sheet>
+  <Sheet id="41" title="A-1, Oberwelt">
+    <Note index="4">B-1, Oberwelt</Note>
+    <Note index="8">B-1, Oberwelt</Note>
+    <Note index="11">B-1, Oberwelt</Note>
+    <Note index="22">A-2, Oberwelt</Note>
+    <Note index="23">A-2, Oberwelt</Note>
+    <Note index="24">A-2, Oberwelt</Note>
+    <Note index="25">B-2, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="42" title="A-2, Oberwelt">
+    <Note index="0">A-1, Oberwelt</Note>
+    <Note index="1">A-1, Oberwelt</Note>
+    <Note index="2">A-1, Oberwelt</Note>
+    <Note index="3">B-1, Oberwelt</Note>
+    <Note index="10">B-2, Oberwelt</Note>
+    <Note index="11">B-2, Oberwelt</Note>
+    <Note index="14">B-2, Oberwelt</Note>
+    <Note index="22">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="25">A-3, Oberwelt</Note>
+    <Note index="26">A-3, Oberwelt</Note>
+    <Note index="27">A-3, Oberwelt</Note>
+    <Note index="28">B-3, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="43" title="A-3, Oberwelt">
+    <Note index="0">A-2, Oberwelt</Note>
+    <Note index="1">A-2, Oberwelt</Note>
+    <Note index="2">A-2, Oberwelt</Note>
+    <Note index="3">B-2, Oberwelt</Note>
+    <Note index="14">B-3, Oberwelt</Note>
+    <Note index="16">B-3, Oberwelt</Note>
+    <Note index="17">B-3, Oberwelt</Note>
+    <Note index="28">A-4, Oberwelt</Note>
+    <Note index="29">A-4, Oberwelt</Note>
+    <Note index="30">A-4, Oberwelt</Note>
+    <Note index="31">B-4, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="44" title="A-4, Oberwelt">
+    <Note index="0">A-3, Oberwelt</Note>
+    <Note index="1">A-3, Oberwelt</Note>
+    <Note index="2">A-3, Oberwelt</Note>
+    <Note index="3">B-3, Oberwelt</Note>
+    <Note index="10">B-4, Oberwelt</Note>
+    <Note index="12">B-4, Oberwelt</Note>
+    <Note index="13">B-4, Oberwelt</Note>
+    <Note index="15">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="45" title="B-1, Oberwelt">
+    <Note index="4">A-1, Oberwelt</Note>
+    <Note index="8">C-1, Oberwelt</Note>
+    <Note index="9">A-1, Oberwelt</Note>
+    <Note index="11">C-1, Oberwelt</Note>
+    <Note index="12">A-1, Oberwelt</Note>
+    <Note index="15">C-1, Oberwelt</Note>
+    <Note index="25">A-2, Oberwelt</Note>
+    <Note index="26">B-2, Oberwelt</Note>
+    <Note index="27">B-2, Oberwelt</Note>
+    <Note index="28">B-2, Oberwelt</Note>
+    <Note index="29">C-2, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="46" title="B-2, Oberwelt">
+    <Note index="0">A-1, Oberwelt</Note>
+    <Note index="1">B-1, Oberwelt</Note>
+    <Note index="2">B-1, Oberwelt</Note>
+    <Note index="3">B-1, Oberwelt</Note>
+    <Note index="4">C-1, Oberwelt</Note>
+    <Note index="6">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="15">A-2, Oberwelt</Note>
+    <Note index="16">C-2, Oberwelt</Note>
+    <Note index="17">A-2, Oberwelt</Note>
+    <Note index="18">C-2, Oberwelt</Note>
+    <Note index="19">A-2, Oberwelt</Note>
+    <Note index="22">C-2, Oberwelt</Note>
+    <Note index="30">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="32">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="33">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="34">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="35">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="37">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="38">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="39">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="40">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="41">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="42">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="43">A-3, Oberwelt</Note>
+    <Note index="44">B-3, Oberwelt</Note>
+    <Note index="45">B-3, Oberwelt</Note>
+    <Note index="46">B-3, Oberwelt</Note>
+    <Note index="47">C-3, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="47" title="B-3, Oberwelt">
+    <Note index="0">A-2, Oberwelt</Note>
+    <Note index="1">B-2, Oberwelt</Note>
+    <Note index="2">B-2, Oberwelt</Note>
+    <Note index="3">B-2, Oberwelt</Note>
+    <Note index="4">C-2, Oberwelt</Note>
+    <Note index="5">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="6">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="7">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="8">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="9">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="10">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="11">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="12">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="13">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="14">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="17">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="18">Dieses Feld bleibt unter Wasser, bis du die Insel am Altar in A-2, Vorderer Lagersektor (9,11) angehoben hast.</Note>
+    <Note index="20">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="21">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="22">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="24">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="25">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="26">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="28">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="29">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="30">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="31">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="32">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="35">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="37">A-3, Oberwelt</Note>
+    <Note index="38">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="40">C-3, Oberwelt</Note>
+    <Note index="41">A-3, Oberwelt</Note>
+    <Note index="42">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="43">C-3, Oberwelt</Note>
+    <Note index="44">A-3, Oberwelt</Note>
+    <Note index="46">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="47">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="51">C-3, Oberwelt</Note>
+    <Note index="56">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="61">A-4, Oberwelt</Note>
+    <Note index="62">B-4, Oberwelt</Note>
+    <Note index="63">B-4, Oberwelt</Note>
+    <Note index="64">B-4, Oberwelt</Note>
+    <Note index="65">C-4, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="48" title="B-4, Oberwelt">
+    <Note index="0">A-3, Oberwelt</Note>
+    <Note index="1">B-3, Oberwelt</Note>
+    <Note index="2">B-3, Oberwelt</Note>
+    <Note index="3">B-3, Oberwelt</Note>
+    <Note index="4">C-3, Oberwelt</Note>
+    <Note index="10">A-4, Oberwelt</Note>
+    <Note index="13">C-4, Oberwelt</Note>
+    <Note index="14">A-4, Oberwelt</Note>
+    <Note index="16">C-4, Oberwelt</Note>
+    <Note index="17">A-4, Oberwelt</Note>
+    <Note index="19">C-4, Oberwelt</Note>
+    <Note index="21">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="24">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+  </Sheet>
+  <Sheet id="49" title="C-1, Oberwelt">
+    <Note index="2">B-1, Oberwelt</Note>
+    <Note index="3">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="5">D-1, Oberwelt</Note>
+    <Note index="6">B-1, Oberwelt</Note>
+    <Note index="7">D-1, Oberwelt</Note>
+    <Note index="8">B-1, Oberwelt</Note>
+    <Note index="11">D-1, Oberwelt</Note>
+    <Note index="16">B-2, Oberwelt</Note>
+    <Note index="17">C-2, Oberwelt</Note>
+    <Note index="18">C-2, Oberwelt</Note>
+    <Note index="19">C-2, Oberwelt</Note>
+    <Note index="20">D-2, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="50" title="C-2, Oberwelt">
+    <Note index="0">B-1, Oberwelt</Note>
+    <Note index="1">C-1, Oberwelt</Note>
+    <Note index="2">C-1, Oberwelt</Note>
+    <Note index="3">C-1, Oberwelt</Note>
+    <Note index="4">D-1, Oberwelt</Note>
+    <Note index="7">B-2, Oberwelt</Note>
+    <Note index="8">D-2, Oberwelt</Note>
+    <Note index="9">B-2, Oberwelt</Note>
+    <Note index="10">D-2, Oberwelt</Note>
+    <Note index="11">B-2, Oberwelt</Note>
+    <Note index="12">D-2, Oberwelt</Note>
+    <Note index="14">25 Feuerschaden.</Note>
+    <Note index="15">25 Feuerschaden.</Note>
+    <Note index="16">25 Feuerschaden.</Note>
+    <Note index="17">25 Feuerschaden.</Note>
+    <Note index="18">25 Feuerschaden.</Note>
+    <Note index="19">25 Feuerschaden.</Note>
+    <Note index="20">25 Feuerschaden.</Note>
+    <Note index="21">25 Feuerschaden.</Note>
+    <Note index="22">25 Feuerschaden.</Note>
+    <Note index="23">25 Feuerschaden.</Note>
+    <Note index="24">25 Feuerschaden.</Note>
+    <Note index="25">25 Feuerschaden.</Note>
+    <Note index="26">25 Feuerschaden.</Note>
+    <Note index="27">25 Feuerschaden.</Note>
+    <Note index="28">25 Feuerschaden.</Note>
+    <Note index="29">25 Feuerschaden.</Note>
+    <Note index="30">25 Feuerschaden.</Note>
+    <Note index="31">25 Feuerschaden.</Note>
+    <Note index="34">25 Feuerschaden.</Note>
+    <Note index="35">25 Feuerschaden.</Note>
+    <Note index="36">25 Feuerschaden.</Note>
+    <Note index="37">25 Feuerschaden.</Note>
+    <Note index="38">25 Feuerschaden.</Note>
+    <Note index="39">25 Feuerschaden.</Note>
+    <Note index="40">25 Feuerschaden.</Note>
+    <Note index="41">25 Feuerschaden.</Note>
+    <Note index="42">25 Feuerschaden.</Note>
+    <Note index="43">25 Feuerschaden.</Note>
+    <Note index="44">25 Feuerschaden.</Note>
+    <Note index="46">B-3, Oberwelt</Note>
+    <Note index="47">C-3, Oberwelt</Note>
+    <Note index="48">C-3, Oberwelt</Note>
+    <Note index="49">C-3, Oberwelt</Note>
+    <Note index="50">D-3, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="51" title="C-3, Oberwelt">
+    <Note index="0">B-2, Oberwelt</Note>
+    <Note index="1">C-2, Oberwelt</Note>
+    <Note index="2">C-2, Oberwelt</Note>
+    <Note index="3">C-2, Oberwelt</Note>
+    <Note index="4">D-2, Oberwelt</Note>
+    <Note index="5">25 Feuerschaden.</Note>
+    <Note index="6">25 Feuerschaden.</Note>
+    <Note index="7">25 Feuerschaden.</Note>
+    <Note index="8">25 Feuerschaden.</Note>
+    <Note index="9">25 Feuerschaden.</Note>
+    <Note index="10">25 Feuerschaden.</Note>
+    <Note index="11">25 Feuerschaden.</Note>
+    <Note index="12">25 Feuerschaden.</Note>
+    <Note index="13">25 Feuerschaden.</Note>
+    <Note index="14">25 Feuerschaden.</Note>
+    <Note index="15">25 Feuerschaden.</Note>
+    <Note index="16">25 Feuerschaden.</Note>
+    <Note index="17">25 Feuerschaden.</Note>
+    <Note index="18">25 Feuerschaden.</Note>
+    <Note index="19">25 Feuerschaden.</Note>
+    <Note index="20">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="22">25 Feuerschaden.</Note>
+    <Note index="23">25 Feuerschaden.</Note>
+    <Note index="24">25 Feuerschaden.</Note>
+    <Note index="25">25 Feuerschaden.</Note>
+    <Note index="26">25 Feuerschaden.</Note>
+    <Note index="27">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="28">25 Feuerschaden.</Note>
+    <Note index="29">25 Feuerschaden.</Note>
+    <Note index="30">25 Feuerschaden.</Note>
+    <Note index="31">25 Feuerschaden.</Note>
+    <Note index="32">25 Feuerschaden.</Note>
+    <Note index="33">25 Feuerschaden.</Note>
+    <Note index="34">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="35">25 Feuerschaden.</Note>
+    <Note index="36">25 Feuerschaden.</Note>
+    <Note index="37">25 Feuerschaden.</Note>
+    <Note index="38">25 Feuerschaden.</Note>
+    <Note index="39">25 Feuerschaden.</Note>
+    <Note index="40">25 Feuerschaden.</Note>
+    <Note index="41">25 Feuerschaden.</Note>
+    <Note index="42">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="43">25 Feuerschaden.</Note>
+    <Note index="44">25 Feuerschaden.</Note>
+    <Note index="45">25 Feuerschaden.</Note>
+    <Note index="46">25 Feuerschaden.</Note>
+    <Note index="47">B-3, Oberwelt</Note>
+    <Note index="48">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="49">25 Feuerschaden.</Note>
+    <Note index="51">25 Feuerschaden.</Note>
+    <Note index="52">25 Feuerschaden.</Note>
+    <Note index="53">25 Feuerschaden.</Note>
+    <Note index="54">25 Feuerschaden.</Note>
+    <Note index="55">25 Feuerschaden.</Note>
+    <Note index="56">25 Feuerschaden.</Note>
+    <Note index="57">25 Feuerschaden.</Note>
+    <Note index="58">D-3, Oberwelt</Note>
+    <Note index="59">B-3, Oberwelt</Note>
+    <Note index="60">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="62">25 Feuerschaden.</Note>
+    <Note index="63">25 Feuerschaden.</Note>
+    <Note index="64">25 Feuerschaden.</Note>
+    <Note index="65">D-3, Oberwelt</Note>
+    <Note index="66">B-3, Oberwelt</Note>
+    <Note index="67">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="68">25 Feuerschaden.</Note>
+    <Note index="69">25 Feuerschaden.</Note>
+    <Note index="70">25 Feuerschaden.</Note>
+    <Note index="71">25 Feuerschaden.</Note>
+    <Note index="72">25 Feuerschaden.</Note>
+    <Note index="73">25 Feuerschaden.</Note>
+    <Note index="74">D-3, Oberwelt</Note>
+    <Note index="75">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="76">25 Feuerschaden.</Note>
+    <Note index="77">25 Feuerschaden.</Note>
+    <Note index="78">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="79">25 Feuerschaden.</Note>
+    <Note index="80">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="82">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="83">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="84">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="85">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="87">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="88">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="89">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="90">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="91">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="92">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="93">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="94">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="95">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="96">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="97">B-4, Oberwelt</Note>
+    <Note index="98">C-4, Oberwelt</Note>
+    <Note index="99">C-4, Oberwelt</Note>
+    <Note index="100">C-4, Oberwelt</Note>
+    <Note index="101">D-4, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="52" title="C-4, Oberwelt">
+    <Note index="0">B-3, Oberwelt</Note>
+    <Note index="1">C-3, Oberwelt</Note>
+    <Note index="2">C-3, Oberwelt</Note>
+    <Note index="3">C-3, Oberwelt</Note>
+    <Note index="4">D-3, Oberwelt</Note>
+    <Note index="5">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="7">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="8">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="9">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="11">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="12">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="16">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="17">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="18">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="19">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="20">B-4, Oberwelt</Note>
+    <Note index="21">D-4, Oberwelt</Note>
+    <Note index="22">B-4, Oberwelt</Note>
+    <Note index="25">D-4, Oberwelt</Note>
+    <Note index="26">B-4, Oberwelt</Note>
+    <Note index="27">D-4, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="53" title="D-1, Oberwelt">
+    <Note index="0">C-1, Oberwelt</Note>
+    <Note index="2">E-1, Oberwelt</Note>
+    <Note index="3">C-1, Oberwelt</Note>
+    <Note index="5">E-1, Oberwelt</Note>
+    <Note index="6">C-1, Oberwelt</Note>
+    <Note index="7">E-1, Oberwelt</Note>
+    <Note index="13">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="14">C-2, Oberwelt</Note>
+    <Note index="15">D-2, Oberwelt</Note>
+    <Note index="16">D-2, Oberwelt</Note>
+    <Note index="17">D-2, Oberwelt</Note>
+    <Note index="18">E-2, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="54" title="D-2, Oberwelt">
+    <Note index="0">C-1, Oberwelt</Note>
+    <Note index="1">D-1, Oberwelt</Note>
+    <Note index="2">D-1, Oberwelt</Note>
+    <Note index="3">D-1, Oberwelt</Note>
+    <Note index="4">E-1, Oberwelt</Note>
+    <Note index="9">25 Feuerschaden.</Note>
+    <Note index="11">25 Feuerschaden.</Note>
+    <Note index="12">25 Feuerschaden.</Note>
+    <Note index="13">25 Feuerschaden.</Note>
+    <Note index="15">C-2, Oberwelt</Note>
+    <Note index="16">25 Feuerschaden.</Note>
+    <Note index="17">25 Feuerschaden.</Note>
+    <Note index="18">25 Feuerschaden.</Note>
+    <Note index="19">E-2, Oberwelt</Note>
+    <Note index="20">C-2, Oberwelt</Note>
+    <Note index="21">25 Feuerschaden.</Note>
+    <Note index="22">25 Feuerschaden.</Note>
+    <Note index="23">25 Feuerschaden.</Note>
+    <Note index="24">25 Feuerschaden.</Note>
+    <Note index="25">25 Feuerschaden.</Note>
+    <Note index="26">E-2, Oberwelt</Note>
+    <Note index="27">C-2, Oberwelt</Note>
+    <Note index="28">25 Feuerschaden.</Note>
+    <Note index="29">25 Feuerschaden.</Note>
+    <Note index="30">25 Feuerschaden.</Note>
+    <Note index="31">25 Feuerschaden.</Note>
+    <Note index="32">25 Feuerschaden.</Note>
+    <Note index="33">25 Feuerschaden.</Note>
+    <Note index="34">25 Feuerschaden.</Note>
+    <Note index="35">E-2, Oberwelt</Note>
+    <Note index="36">25 Feuerschaden.</Note>
+    <Note index="37">25 Feuerschaden.</Note>
+    <Note index="38">25 Feuerschaden.</Note>
+    <Note index="39">25 Feuerschaden.</Note>
+    <Note index="40">25 Feuerschaden.</Note>
+    <Note index="41">25 Feuerschaden.</Note>
+    <Note index="42">25 Feuerschaden.</Note>
+    <Note index="43">25 Feuerschaden.</Note>
+    <Note index="44">25 Feuerschaden.</Note>
+    <Note index="45">25 Feuerschaden.</Note>
+    <Note index="46">25 Feuerschaden.</Note>
+    <Note index="47">25 Feuerschaden.</Note>
+    <Note index="48">25 Feuerschaden.</Note>
+    <Note index="49">25 Feuerschaden.</Note>
+    <Note index="50">25 Feuerschaden.</Note>
+    <Note index="51">25 Feuerschaden.</Note>
+    <Note index="52">25 Feuerschaden.</Note>
+    <Note index="53">25 Feuerschaden.</Note>
+    <Note index="54">25 Feuerschaden.</Note>
+    <Note index="55">25 Feuerschaden.</Note>
+    <Note index="56">25 Feuerschaden.</Note>
+    <Note index="57">25 Feuerschaden.</Note>
+    <Note index="58">25 Feuerschaden.</Note>
+    <Note index="59">25 Feuerschaden.</Note>
+    <Note index="60">25 Feuerschaden.</Note>
+    <Note index="61">25 Feuerschaden.</Note>
+    <Note index="62">25 Feuerschaden.</Note>
+    <Note index="63">25 Feuerschaden.</Note>
+    <Note index="64">25 Feuerschaden.</Note>
+    <Note index="65">25 Feuerschaden.</Note>
+    <Note index="66">25 Feuerschaden.</Note>
+    <Note index="67">25 Feuerschaden.</Note>
+    <Note index="68">25 Feuerschaden.</Note>
+    <Note index="69">25 Feuerschaden.</Note>
+    <Note index="70">25 Feuerschaden.</Note>
+    <Note index="72">25 Feuerschaden.</Note>
+    <Note index="73">25 Feuerschaden.</Note>
+    <Note index="74">25 Feuerschaden.</Note>
+    <Note index="75">25 Feuerschaden.</Note>
+    <Note index="76">C-3, Oberwelt</Note>
+    <Note index="77">D-3, Oberwelt</Note>
+    <Note index="78">D-3, Oberwelt</Note>
+    <Note index="79">D-3, Oberwelt</Note>
+    <Note index="80">E-3, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="55" title="D-3, Oberwelt">
+    <Note index="0">C-2, Oberwelt</Note>
+    <Note index="1">D-2, Oberwelt</Note>
+    <Note index="2">D-2, Oberwelt</Note>
+    <Note index="3">D-2, Oberwelt</Note>
+    <Note index="4">E-2, Oberwelt</Note>
+    <Note index="5">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="6">25 Feuerschaden.</Note>
+    <Note index="7">25 Feuerschaden.</Note>
+    <Note index="8">25 Feuerschaden.</Note>
+    <Note index="9">25 Feuerschaden.</Note>
+    <Note index="11">25 Feuerschaden.</Note>
+    <Note index="12">25 Feuerschaden.</Note>
+    <Note index="13">25 Feuerschaden.</Note>
+    <Note index="14">25 Feuerschaden.</Note>
+    <Note index="15">25 Feuerschaden.</Note>
+    <Note index="16">25 Feuerschaden.</Note>
+    <Note index="17">25 Feuerschaden.</Note>
+    <Note index="18">25 Feuerschaden.</Note>
+    <Note index="19">25 Feuerschaden.</Note>
+    <Note index="20">25 Feuerschaden.</Note>
+    <Note index="21">25 Feuerschaden.</Note>
+    <Note index="22">25 Feuerschaden.</Note>
+    <Note index="23">25 Feuerschaden.</Note>
+    <Note index="24">25 Feuerschaden.</Note>
+    <Note index="25">25 Feuerschaden.</Note>
+    <Note index="26">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="27">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="28">25 Feuerschaden.</Note>
+    <Note index="29">25 Feuerschaden.</Note>
+    <Note index="30">25 Feuerschaden.</Note>
+    <Note index="31">25 Feuerschaden.</Note>
+    <Note index="32">25 Feuerschaden.</Note>
+    <Note index="33">25 Feuerschaden.</Note>
+    <Note index="34">25 Feuerschaden.</Note>
+    <Note index="35">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="36">25 Feuerschaden.</Note>
+    <Note index="37">25 Feuerschaden.</Note>
+    <Note index="38">25 Feuerschaden.</Note>
+    <Note index="39">25 Feuerschaden.</Note>
+    <Note index="41">25 Feuerschaden.</Note>
+    <Note index="42">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="43">25 Feuerschaden.</Note>
+    <Note index="44">25 Feuerschaden.</Note>
+    <Note index="45">25 Feuerschaden.</Note>
+    <Note index="46">25 Feuerschaden.</Note>
+    <Note index="47">25 Feuerschaden.</Note>
+    <Note index="48">25 Feuerschaden.</Note>
+    <Note index="49">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="50">C-3, Oberwelt</Note>
+    <Note index="51">25 Feuerschaden.</Note>
+    <Note index="52">25 Feuerschaden.</Note>
+    <Note index="53">25 Feuerschaden.</Note>
+    <Note index="54">25 Feuerschaden.</Note>
+    <Note index="55">25 Feuerschaden.</Note>
+    <Note index="56">25 Feuerschaden.</Note>
+    <Note index="57">25 Feuerschaden.</Note>
+    <Note index="58">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="59">E-3, Oberwelt</Note>
+    <Note index="60">C-3, Oberwelt</Note>
+    <Note index="61">25 Feuerschaden.</Note>
+    <Note index="62">25 Feuerschaden.</Note>
+    <Note index="64">25 Feuerschaden.</Note>
+    <Note index="65">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="66">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="67">E-3, Oberwelt</Note>
+    <Note index="68">C-3, Oberwelt</Note>
+    <Note index="69">25 Feuerschaden.</Note>
+    <Note index="70">25 Feuerschaden.</Note>
+    <Note index="71">25 Feuerschaden.</Note>
+    <Note index="73">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="74">E-3, Oberwelt</Note>
+    <Note index="75">25 Feuerschaden.</Note>
+    <Note index="76">25 Feuerschaden.</Note>
+    <Note index="77">25 Feuerschaden.</Note>
+    <Note index="78">25 Feuerschaden.</Note>
+    <Note index="79">25 Feuerschaden.</Note>
+    <Note index="80">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="81">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="82">25 Feuerschaden.</Note>
+    <Note index="83">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="85">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="87">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="88">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="90">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="91">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="92">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="93">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="94">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="95">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="96">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="97">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="98">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="99">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="100">C-4, Oberwelt</Note>
+    <Note index="101">D-4, Oberwelt</Note>
+    <Note index="102">D-4, Oberwelt</Note>
+    <Note index="103">D-4, Oberwelt</Note>
+    <Note index="104">E-4, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="56" title="D-4, Oberwelt">
+    <Note index="0">C-3, Oberwelt</Note>
+    <Note index="1">D-3, Oberwelt</Note>
+    <Note index="2">D-3, Oberwelt</Note>
+    <Note index="3">D-3, Oberwelt</Note>
+    <Note index="4">E-3, Oberwelt</Note>
+    <Note index="5">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="6">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="7">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="8">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="9">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="10">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="11">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="12">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="14">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="15">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="20">C-4, Oberwelt</Note>
+    <Note index="21">E-4, Oberwelt</Note>
+    <Note index="22">C-4, Oberwelt</Note>
+    <Note index="24">E-4, Oberwelt</Note>
+    <Note index="25">C-4, Oberwelt</Note>
+    <Note index="27">E-4, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="57" title="E-1, Oberwelt">
+    <Note index="3">D-1, Oberwelt</Note>
+    <Note index="4">F-1, Oberwelt</Note>
+    <Note index="5">D-1, Oberwelt</Note>
+    <Note index="7">F-1, Oberwelt</Note>
+    <Note index="8">D-1, Oberwelt</Note>
+    <Note index="10">F-1, Oberwelt</Note>
+    <Note index="14">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="15">D-2, Oberwelt</Note>
+    <Note index="16">E-2, Oberwelt</Note>
+    <Note index="17">E-2, Oberwelt</Note>
+    <Note index="18">E-2, Oberwelt</Note>
+    <Note index="19">F-2, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="58" title="E-2, Oberwelt">
+    <Note index="0">D-1, Oberwelt</Note>
+    <Note index="1">E-1, Oberwelt</Note>
+    <Note index="2">E-1, Oberwelt</Note>
+    <Note index="3">E-1, Oberwelt</Note>
+    <Note index="4">F-1, Oberwelt</Note>
+    <Note index="8">D-2, Oberwelt</Note>
+    <Note index="9">F-2, Oberwelt</Note>
+    <Note index="10">D-2, Oberwelt</Note>
+    <Note index="12">F-2, Oberwelt</Note>
+    <Note index="13">D-2, Oberwelt</Note>
+    <Note index="14">F-2, Oberwelt</Note>
+    <Note index="17">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="18">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="19">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="20">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="23">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="24">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="25">D-3, Oberwelt</Note>
+    <Note index="26">E-3, Oberwelt</Note>
+    <Note index="27">E-3, Oberwelt</Note>
+    <Note index="28">E-3, Oberwelt</Note>
+    <Note index="29">F-3, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="59" title="E-3, Oberwelt">
+    <Note index="0">D-2, Oberwelt</Note>
+    <Note index="1">E-2, Oberwelt</Note>
+    <Note index="2">E-2, Oberwelt</Note>
+    <Note index="3">E-2, Oberwelt</Note>
+    <Note index="4">F-2, Oberwelt</Note>
+    <Note index="5">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="6">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="7">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="10">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="11">Schiffsroute ab B-3, Oberwelt (3,7).</Note>
+    <Note index="18">D-3, Oberwelt</Note>
+    <Note index="20">F-3, Oberwelt</Note>
+    <Note index="21">D-3, Oberwelt</Note>
+    <Note index="23">F-3, Oberwelt</Note>
+    <Note index="24">D-3, Oberwelt</Note>
+    <Note index="26">F-3, Oberwelt</Note>
+    <Note index="30">D-4, Oberwelt</Note>
+    <Note index="31">E-4, Oberwelt</Note>
+    <Note index="32">E-4, Oberwelt</Note>
+    <Note index="33">E-4, Oberwelt</Note>
+    <Note index="34">F-4, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="60" title="E-4, Oberwelt">
+    <Note index="0">D-3, Oberwelt</Note>
+    <Note index="1">E-3, Oberwelt</Note>
+    <Note index="2">E-3, Oberwelt</Note>
+    <Note index="3">E-3, Oberwelt</Note>
+    <Note index="4">F-3, Oberwelt</Note>
+    <Note index="5">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="15">D-4, Oberwelt</Note>
+    <Note index="16">F-4, Oberwelt</Note>
+    <Note index="17">D-4, Oberwelt</Note>
+    <Note index="21">F-4, Oberwelt</Note>
+    <Note index="22">D-4, Oberwelt</Note>
+    <Note index="25">F-4, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="61" title="F-1, Oberwelt">
+    <Note index="0">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="5">E-1, Oberwelt</Note>
+    <Note index="7">E-1, Oberwelt</Note>
+    <Note index="10">E-1, Oberwelt</Note>
+    <Note index="13">E-2, Oberwelt</Note>
+    <Note index="14">F-2, Oberwelt</Note>
+    <Note index="15">F-2, Oberwelt</Note>
+    <Note index="16">F-2, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="62" title="F-2, Oberwelt">
+    <Note index="0">E-1, Oberwelt</Note>
+    <Note index="1">F-1, Oberwelt</Note>
+    <Note index="2">F-1, Oberwelt</Note>
+    <Note index="3">F-1, Oberwelt</Note>
+    <Note index="8">E-2, Oberwelt</Note>
+    <Note index="10">E-2, Oberwelt</Note>
+    <Note index="11">E-2, Oberwelt</Note>
+    <Note index="21">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="23">E-3, Oberwelt</Note>
+    <Note index="24">F-3, Oberwelt</Note>
+    <Note index="25">F-3, Oberwelt</Note>
+    <Note index="26">F-3, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="63" title="F-3, Oberwelt">
+    <Note index="0">E-2, Oberwelt</Note>
+    <Note index="1">F-2, Oberwelt</Note>
+    <Note index="2">F-2, Oberwelt</Note>
+    <Note index="3">F-2, Oberwelt</Note>
+    <Note index="9">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="11">E-3, Oberwelt</Note>
+    <Note index="12">E-3, Oberwelt</Note>
+    <Note index="13">E-3, Oberwelt</Note>
+    <Note index="19">E-4, Oberwelt</Note>
+    <Note index="20">F-4, Oberwelt</Note>
+    <Note index="21">F-4, Oberwelt</Note>
+    <Note index="22">F-4, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="64" title="F-4, Oberwelt">
+    <Note index="0">E-3, Oberwelt</Note>
+    <Note index="1">F-3, Oberwelt</Note>
+    <Note index="2">F-3, Oberwelt</Note>
+    <Note index="3">F-3, Oberwelt</Note>
+    <Note index="11">E-4, Oberwelt</Note>
+    <Note index="13">E-4, Oberwelt</Note>
+    <Note index="17">E-4, Oberwelt</Note>
+  </Sheet>
+  <Sheet id="1" title="A-1, Fountain Head" />
+  <Sheet id="6" title="A-1, Höhle von Fountain Head">
+    <Note index="8">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="11">5 körperlicher Schaden.</Note>
+    <Note index="12">5 körperlicher Schaden.</Note>
+    <Note index="16">5 körperlicher Schaden.</Note>
+    <Note index="19">5 körperlicher Schaden.</Note>
+    <Note index="20">5 körperlicher Schaden.</Note>
+    <Note index="28">5 körperlicher Schaden.</Note>
+  </Sheet>
+  <Sheet id="2" title="A-2, Baywatch" />
+  <Sheet id="7" title="A-2, Höhle von Baywatch">
+    <Note index="0">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="1">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="2">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="4">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="5">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="6">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="7">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="8">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="9">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="10">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="11">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="12">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="13">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="14">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="15">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="16">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="18">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="19">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="20">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="21">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="22">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="25">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="26">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="28">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="29">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="30">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="31">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="32">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="33">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="34">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="37">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="38">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="39">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="40">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="41">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="43">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="49">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="56">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="57">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="60">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="61">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="63">Schleim verursacht 1–15 körperlichen Schaden.</Note>
+    <Note index="64">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+  </Sheet>
+  <Sheet id="3" title="B-4, Wildabar" />
+  <Sheet id="8" title="B-4, Höhle von Wildabar">
+    <Note index="4">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="6">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="10">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="12">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="17">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="20">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+    <Note index="24">Fallgrube. 50 körperlicher Schaden ohne Schweben.</Note>
+  </Sheet>
+  <Sheet id="4" title="E-2, Sumpfstadt" />
+  <Sheet id="9" title="E-2, Höhle der Sumpfstadt">
+    <Note index="10">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="17">50 Elektrizitätsschaden.</Note>
+    <Note index="20">50 Elektrizitätsschaden.</Note>
+    <Note index="21">50 Elektrizitätsschaden.</Note>
+    <Note index="22">50 Elektrizitätsschaden.</Note>
+    <Note index="25">50 Elektrizitätsschaden.</Note>
+    <Note index="27">50 Elektrizitätsschaden.</Note>
+    <Note index="30">50 Elektrizitätsschaden.</Note>
+    <Note index="31">50 Elektrizitätsschaden.</Note>
+    <Note index="32">50 Elektrizitätsschaden.</Note>
+    <Note index="33">50 Elektrizitätsschaden.</Note>
+    <Note index="34">50 Elektrizitätsschaden.</Note>
+  </Sheet>
+  <Sheet id="5" title="D-3, Glühende Höhen" />
+  <Sheet id="10" title="D-3, Höhle der Glühenden Höhen">
+    <Note index="8">100 Feuerschaden.</Note>
+    <Note index="9">100 Feuerschaden.</Note>
+    <Note index="12">100 Feuerschaden.</Note>
+    <Note index="13">100 Feuerschaden.</Note>
+    <Note index="14">100 Feuerschaden.</Note>
+    <Note index="15">100 Feuerschaden.</Note>
+    <Note index="16">100 Feuerschaden.</Note>
+    <Note index="17">100 Feuerschaden.</Note>
+    <Note index="18">100 Feuerschaden.</Note>
+    <Note index="19">100 Feuerschaden.</Note>
+    <Note index="20">100 Feuerschaden.</Note>
+    <Note index="21">100 Feuerschaden.</Note>
+    <Note index="22">100 Feuerschaden.</Note>
+    <Note index="23">100 Feuerschaden.</Note>
+    <Note index="24">100 Feuerschaden.</Note>
+    <Note index="25">100 Feuerschaden.</Note>
+    <Note index="26">Bei Flucht oder durch Zeitverzerrung landet die Gruppe auf diesem Feld.</Note>
+    <Note index="27">100 Feuerschaden.</Note>
+  </Sheet>
+</Localization>

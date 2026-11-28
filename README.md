@@ -1,0 +1,53 @@
+# WhereAreWe Mapper
+
+[Deutsch](#deutsch) · [English](#english) · [Downloads](https://github.com/Apenotis/WhereAreWe-Mapper/releases)
+
+![Beispielkarte im dunklen Kartenstil mit Notizen und Legende](docs/automap-preview.png)
+
+[Pergamentansicht ansehen · Parchment preview](docs/parchment-preview.png)
+
+## Deutsch
+
+WhereAreWe Mapper ist eine Windows-App für die 2D-Automap klassischer Rollenspiele und Underkeep. Öffne das Spiel und lade eine Partie. Der Mapper erkennt unterstützte Spiele automatisch und zeigt je nach Spiel erkundete Felder, die Gruppe, Wände, Türen und weitere Kartendetails.
+
+| Spiel | Anbindung |
+| --- | --- |
+| Eye of the Beholder I | ScummVM 2026.4.0 (Windows x64) oder DOSBox 0.74-3. Deutsche und englische DOS-Ausgaben. |
+| Eye of the Beholder II: The Legend of Darkmoon | ScummVM 2026.4.0 (Windows x64) oder DOSBox 0.74-3. Deutsche und englische DOS-Ausgaben. |
+| Eye of the Beholder III: Assault on Myth Drannor | DOSBox 0.74-3. Englische DOS-Ausgabe. |
+| Might and Magic III: Isles of Terra | DOSBox 0.74-3. Deutsche und englische DOS-Ausgaben. |
+| Might and Magic IV–V: World of Xeen | ScummVM 2026.4.0 (Windows x64). Deutsche und englische DOS-Ausgaben. |
+| Underkeep | Native Windows-Steam-Ausgabe, Build 26770834. Live-Karte, Gebietswechsel und erkundete Kartendetails. Deutsche und englische Kartenbeschriftungen. |
+
+1. Entpacke das Windows-x64-ZIP vollständig und starte `WhereAreWe.Wpf.exe`. Der Build benötigt die **.NET 8 Desktop Runtime (x64)**.
+2. Starte das Spiel separat. Bei speicherbasierter Erkennung lade oder speichere eine Partie.
+3. Mit **Gruppe folgen** bleibt die Gruppe im Blick. Ziehen mit der linken Maustaste verschiebt die Karte, das Mausrad zoomt, und per Rechtsklick kannst du Notizen an ein Feld hängen.
+
+Die Kartenbibliothek zeigt spielabhängig erkundete Karten und vorhandene Referenzkarten. Referenzkarten können Spoiler enthalten. Die Sprachauswahl für Kartenbeschriftungen und unterstützte Hinweise ist im Mapper verfügbar. Unterkeep lädt Kartensymbole und Beschriftungen aus deiner lokalen Installation. Bei abweichenden Programmversionen kann die Live-Erkennung ausfallen.
+
+## English
+
+WhereAreWe Mapper is a Windows 2D automapper for classic RPGs and Underkeep. Run the game separately and load a save. Depending on the game, the mapper shows explored tiles, the party, walls, doors, and other map details.
+
+| Game | Connection |
+| --- | --- |
+| Eye of the Beholder I | ScummVM 2026.4.0 (Windows x64) or DOSBox 0.74-3. German and English DOS editions. |
+| Eye of the Beholder II: The Legend of Darkmoon | ScummVM 2026.4.0 (Windows x64) or DOSBox 0.74-3. German and English DOS editions. |
+| Eye of the Beholder III: Assault on Myth Drannor | DOSBox 0.74-3. English DOS edition. |
+| Might and Magic III: Isles of Terra | DOSBox 0.74-3. German and English DOS editions. |
+| Might and Magic IV–V: World of Xeen | ScummVM 2026.4.0 (Windows x64). German and English DOS editions. |
+| Underkeep | Native Windows Steam edition, build 26770834. Live mapping, area changes and explored map details. German and English map labels. |
+
+Extract the entire Windows x64 ZIP and run `WhereAreWe.Wpf.exe`. The build requires the **.NET 8 Desktop Runtime (x64)**. Select **Gruppe folgen** to follow the party, drag with the left mouse button to pan, use the scroll wheel to zoom, and right-click to add a tile note. Some game profiles use save data to initialize mapping. The map library contains explored maps and reference maps where available. Reference maps may contain spoilers. Underkeep sprites and labels are read from your local game installation. Game or emulator updates can affect live detection.
+
+## Build
+
+Build on Windows with the .NET 8 SDK.
+
+```powershell
+dotnet publish WhereAreWe-WPF/WhereAreWe.Wpf.csproj -c Release -r win-x64 --self-contained false
+```
+
+## Credits
+
+The mapper incorporates adapters and map-book data from Eric VanHeest’s [WhereAreWe](https://github.com/ericvanheest/WhereAreWe) and its [ScummVM fork](https://github.com/Apenotis/WhereAreWe). See [LICENSE](LICENSE). Several map symbol shapes were inspired by [Gridmonger](https://gridmonger.johnnovak.net/) by John Novak. Games and emulators are obtained separately.

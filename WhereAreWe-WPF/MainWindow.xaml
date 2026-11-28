@@ -1,0 +1,108 @@
+<Window x:Class="WhereAreWe.Wpf.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:WhereAreWe.Wpf"
+ Title="WhereAreWe · Kartenprototyp" Width="1080" Height="720" MinWidth="300" MinHeight="370"
+ Background="#10191F" Foreground="#E5EDF1" FontFamily="Segoe UI" FontSize="14"
+ UseLayoutRounding="True">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Foreground" Value="#E5EDF1"/>
+   <Setter Property="Background" Value="#263641"/>
+   <Setter Property="Padding" Value="11,6"/>
+   <Setter Property="Margin" Value="0,0,7,5"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="#526773" BorderThickness="1" CornerRadius="5" Padding="{TemplateBinding Padding}">
+       <ContentPresenter RecognizesAccessKey="True"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#344B58"/></Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#71E3CF"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+ </Window.Resources>
+ <DockPanel Margin="14">
+  <StackPanel DockPanel.Dock="Top">
+   <TextBlock x:Name="GameHeading" Visibility="Collapsed" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,6"/>
+   <WrapPanel>
+    <Button x:Name="LayoutButton" Click="ToggleLayout" Content="Kompakt"/>
+    <Button x:Name="PinButton" Click="TogglePin" Content="Vordergrund"/>
+    <ComboBox x:Name="NoteLanguage" Width="108" Margin="0,0,7,5" Visibility="Collapsed"
+              AutomationProperties.Name="Sprache der Kartenhinweise" SelectionChanged="ChangeNoteLanguage">
+     <ComboBoxItem Content="Deutsch"/>
+     <ComboBoxItem Content="English"/>
+    </ComboBox>
+    <Button Click="ToggleNotes" x:Name="NotesButton" Content="Notizleiste" ToolTip="Notizleiste ein- oder ausblenden"/>
+    <StackPanel x:Name="NoteSizeControls" Orientation="Horizontal" Visibility="Collapsed" Margin="0,0,8,5">
+     <TextBlock x:Name="NoteSizeLabel" Text="Notizschrift" VerticalAlignment="Center" Margin="0,0,5,0"/>
+     <Slider x:Name="NoteSizeSlider" Width="85" Minimum="12" Maximum="22" Value="14"
+             TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="2"
+             ValueChanged="ChangeNoteSize" AutoToolTipPlacement="TopLeft" AutomationProperties.Name="Schriftgröße der Notizen"/>
+    </StackPanel>
+    <Button Click="ToggleSearch" Content="Suche" ToolTip="Notizen durchsuchen"/>
+    <ComboBox x:Name="PalettePicker" Width="115" Margin="0,0,7,5" SelectionChanged="SelectPalette" AutomationProperties.Name="Kartenstil">
+     <ComboBoxItem Content="Dunkel"/><ComboBoxItem Content="Pergament"/><ComboBoxItem Content="Blaupause"/>
+    </ComboBox>
+    <ComboBox x:Name="WallWidthPicker" Width="132" Margin="0,0,7,5"
+              SelectionChanged="SelectWallWidth" AutomationProperties.Name="Wandstärke"
+              ToolTip="Wandstärke">
+     <ComboBoxItem Content="Wände · Fein"/>
+     <ComboBoxItem Content="Wände · Normal"/>
+     <ComboBoxItem Content="Wände · Kräftig"/>
+     <ComboBoxItem Content="Wände · Sehr kräftig"/>
+     <ComboBoxItem Content="Wände · Individuell" PreviewMouseLeftButtonDown="ReopenWallAdjustment" PreviewKeyDown="ReopenWallAdjustmentWithKey"/>
+    </ComboBox>
+    <Button x:Name="UnderkeepSaveButton" Click="OpenUnderkeepSave" Content="Underkeep-Spielstand…"/>
+    <Button Click="OpenMapBook" Content="Kartenbuch…"/>
+    <Button Click="OpenMapLibrary" Content="Kartenbibliothek…"/>
+    <Button Click="ToggleDemo" x:Name="DemoButton" Content="Beispielkarte"/>
+   </WrapPanel>
+  </StackPanel>
+  <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+   <TextBlock x:Name="Status" Foreground="#A9C2CC" TextWrapping="Wrap"/>
+   <WrapPanel x:Name="Legend" Margin="0,4,0,0"/>
+  </StackPanel>
+  <Border x:Name="FieldPanel" DockPanel.Dock="Bottom" Background="#1B2A32" CornerRadius="6" Padding="9" Margin="0,8,0,0" Visibility="Collapsed">
+   <StackPanel>
+    <TextBlock x:Name="Selection" FontWeight="SemiBold" Text="Wähle ein erkundetes Feld." TextWrapping="Wrap"/>
+    <WrapPanel Margin="0,4,0,0">
+     <ComboBox x:Name="NoteCategory" Width="130" Margin="0,0,7,4" SelectionChanged="ChangeNoteCategory"
+               AutomationProperties.Name="Notizkategorie"/>
+     <Button x:Name="TransitionButton" Click="JumpTransition" Visibility="Collapsed"/>
+    </WrapPanel>
+    <TextBox x:Name="EricNote" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap"
+             VerticalScrollBarVisibility="Auto" MaxHeight="100" Margin="0,5,0,0" AutomationProperties.Name="Hinweis aus Erics Kartenbuch"/>
+    <TextBox x:Name="Note" AcceptsReturn="True" Height="74" VerticalScrollBarVisibility="Auto" Margin="0,5,0,0" IsEnabled="False" TextChanged="SaveNote" TextWrapping="Wrap" AutomationProperties.Name="Kartennotiz"/>
+   </StackPanel>
+  </Border>
+  <Border x:Name="OverviewPanel" Background="#18252D" CornerRadius="8" Padding="8" Margin="0,8,0,0">
+   <DockPanel>
+    <WrapPanel DockPanel.Dock="Top" Margin="4,0,4,4">
+     <Button x:Name="PartyButton" Click="CenterParty" Content="Gruppe folgen" IsEnabled="False"/>
+     <Button Click="FitMap" Content="Einpassen"/>
+     <Button Click="ToggleLegend" Content="Legende"/>
+     <ComboBox x:Name="Levels" Width="230" Margin="0,0,7,5" SelectionChanged="SelectLevel" AutomationProperties.Name="Kartenebene"/>
+
+    </WrapPanel>
+    <StackPanel x:Name="SearchPanel" DockPanel.Dock="Top" Visibility="Collapsed" Margin="4,0,4,6">
+     <DockPanel>
+      <CheckBox x:Name="SearchAllLevels" DockPanel.Dock="Right" Content="Alle Ebenen" Margin="8,0,0,0"
+                Foreground="{Binding ElementName=OverviewPanel, Path=(TextBlock.Foreground)}"
+                Checked="SearchScopeChanged" Unchecked="SearchScopeChanged"/>
+      <TextBox x:Name="NoteQuery" TextChanged="SearchNotesChanged" AutomationProperties.Name="Suchtext"/>
+     </DockPanel>
+     <ListBox x:Name="SearchResults" MaxHeight="120" DisplayMemberPath="Label" SelectionChanged="JumpSearchResult"/>
+    </StackPanel>
+    <TextBlock x:Name="MapHeading" DockPanel.Dock="Top" Margin="6,0,6,5"
+               FontSize="16" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"
+               Visibility="Collapsed" AutomationProperties.HeadingLevel="Level2"/>
+    <local:MapCanvas x:Name="Overview" ToolTip="Mausrad: Zoom · Linke Maustaste halten und ziehen: Karte verschieben · Rechtsklick: Notiz"/>
+   </DockPanel>
+  </Border>
+ </DockPanel>
+</Window>
