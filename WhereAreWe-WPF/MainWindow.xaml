@@ -57,7 +57,14 @@
      <ComboBoxItem Content="Wände · Sehr kräftig"/>
      <ComboBoxItem Content="Wände · Individuell" PreviewMouseLeftButtonDown="ReopenWallAdjustment" PreviewKeyDown="ReopenWallAdjustmentWithKey"/>
     </ComboBox>
+    <ComboBox x:Name="WallPatternPicker" Width="148" Margin="0,0,7,5"
+              SelectionChanged="SelectWallPattern" AutomationProperties.Name="Wanddarstellung" ToolTip="Wanddarstellung">
+     <ComboBoxItem Content="Wandstil · Linie"/>
+     <ComboBoxItem Content="Wandstil · Doppellinie"/>
+     <ComboBoxItem Content="Wandstil · Schraffur"/>
+    </ComboBox>
     <Button x:Name="UnderkeepSaveButton" Click="OpenUnderkeepSave" Content="Underkeep-Spielstand…"/>
+    <Button Click="OpenGrimrockSave" Content="Grimrock-Spielstand…"/>
     <Button Click="OpenMapBook" Content="Kartenbuch…"/>
     <Button Click="OpenMapLibrary" Content="Kartenbibliothek…"/>
     <Button Click="ToggleDemo" x:Name="DemoButton" Content="Beispielkarte"/>
@@ -73,6 +80,7 @@
     <WrapPanel Margin="0,4,0,0">
      <ComboBox x:Name="NoteCategory" Width="130" Margin="0,0,7,4" SelectionChanged="ChangeNoteCategory"
                AutomationProperties.Name="Notizkategorie"/>
+     <Button x:Name="RemoveNoteButton" Content="Marker entfernen" Click="RemoveNote" Visibility="Collapsed"/>
      <Button x:Name="TransitionButton" Click="JumpTransition" Visibility="Collapsed"/>
     </WrapPanel>
     <TextBox x:Name="EricNote" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap"

@@ -56,6 +56,16 @@ public partial class MainWindow : Window
     private UnderkeepLive.Sample? underkeepPosition;
     private int underkeepSavedLevel;
     private int underkeepLiveLevel;
+    private int grimrockSavedLevel;
+    private bool grimrockAutomatic;
+    private bool scanningGrimrock;
+    private bool connectingGrimrock;
+    private GrimrockLive? grimrockConnection;
+    private GrimrockLive.Sample? grimrockLive;
+    private DateTime nextGrimrockConnect;
+    private DateTime lastGrimrockSample;
+    private DateTime nextGrimrockScan;
+    private (string Path, DateTime Modified, long Length) grimrockStamp;
     private bool underkeepAutomatic;
     private DateTime nextUnderkeepScan;
     private DateTime nextUnderkeepConnect;
@@ -69,7 +79,8 @@ public partial class MainWindow : Window
     private bool updatingNote;
     private bool updatingSearch;
     private ulong? displayedLegend;
-    private static readonly string[] NoteCategories = { "Ohne Kategorie", "Hinweis", "Schlüssel", "Offen", "Erledigt" };
+    private static readonly string[] NoteCategories =
+        { "Ohne Kategorie", "Hinweis", "Schlüssel", "Offen", "Erledigt", "× Gesperrt", "? Unklar", "! Wichtig" };
     private sealed record SearchHit(int Level, int Block, string Label);
     private bool updatingWallWidth;
     private static readonly double[] WallWidths = { 1.5, 2.5, 4.0, 6.0 };
@@ -100,15 +111,7 @@ public partial class MainWindow : Window
             Overview.ScrollToNote(block);
         };
         Overview.NoteSelected += block => SelectTile(shownLevel, block);
-        Overview.NoteEditRequested += block =>
-        {
-            SelectTile(shownLevel, block);
-            if (!Note.IsReadOnly)
-            {
-                Note.Focus();
-                Note.CaretIndex = Note.Text.Length;
-            }
-        };
+        Overview.NoteEditRequested += OpenMarkerMenu;
         Overview.MapClicked += CloseFieldPanel;
         Overview.CameraMovedByUser += StopFollowing;
         PreviewKeyDown += (_, e) =>
@@ -136,6 +139,7 @@ public partial class MainWindow : Window
         SetLayout(settings.Compact, false);
         PalettePicker.SelectedIndex = Math.Clamp(settings.Theme, 0, 2);
         ShowWallWidth();
+        WallPatternPicker.SelectedIndex = Math.Clamp(settings.WallPattern, 0, 2);
         NoteSizeSlider.Value = Math.Clamp(settings.NoteFontSize, 12, 22);
         ApplyNoteFontSize(NoteSizeSlider.Value);
         ApplyPalette();
@@ -146,6 +150,7 @@ public partial class MainWindow : Window
         {
             closed = true;
             underkeepConnection?.Dispose();
+            grimrockConnection?.Dispose();
             timer.Stop();
             if (windowSource != null && !windowSource.IsDisposed)
             {
@@ -239,7 +244,7 @@ public partial class MainWindow : Window
 
     private string Coordinates(int level, int block)
     {
-        if (imported?.GetValueOrDefault(level) is { Underkeep: true } preview)
+        if (imported?.GetValueOrDefault(level) is { } preview && (preview.Underkeep || preview.Grimrock))
             return $"{block % preview.Width + preview.OriginX}, {block / preview.Width + preview.OriginY}";
         int width = LevelMap.IsOverworld(level) ? XeenSession.SurfaceWidth : 32;
         return $"{block % width}, {block / width}";
@@ -248,7 +253,7 @@ public partial class MainWindow : Window
     private string MapLabel(int id)
     {
         string? title = imported?.GetValueOrDefault(id)?.LocalTitle(settings.EnglishNotes);
-        if (imported?.GetValueOrDefault(id)?.Underkeep == true)
+        if (imported?.GetValueOrDefault(id) is { } importedMap && (importedMap.Underkeep || importedMap.Grimrock))
             return title ?? $"Karte {id}";
         if (game == Game.Mm3 && !demo)
             return title ?? MapBookImport.LoadMm3Maps().GetValueOrDefault(id)?.LocalTitle(settings.EnglishNotes) ?? $"Karte {id}";
@@ -324,6 +329,11 @@ public partial class MainWindow : Window
 
     private async void Poll(object? sender, EventArgs args)
     {
+        if (CanUseGrimrockAutomatically)
+        {
+            PollGrimrock();
+            PollGrimrockLive();
+        }
         if (!demo && (imported == null || underkeepAutomatic))
             PollUnderkeep();
         if (underkeepAutomatic || (!demo && imported == null && underkeepConnection != null))
@@ -439,11 +449,12 @@ public partial class MainWindow : Window
 
     private void Refresh()
     {
-        DemoButton.Visibility = underkeepAutomatic ? Visibility.Collapsed : Visibility.Visible;
+        DemoButton.Visibility = underkeepAutomatic || grimrockAutomatic ? Visibility.Collapsed : Visibility.Visible;
         UnderkeepSaveButton.Visibility = underkeepAutomatic ? Visibility.Collapsed : Visibility.Visible;
         int level = demo ? 1 : SelectedMap() is > 0 and var activeMap ? activeMap
             : imported != null && underkeepSavedLevel > 0 && imported.GetValueOrDefault(underkeepSavedLevel)?.Underkeep == true
                 ? underkeepLiveLevel > 0 ? underkeepLiveLevel : underkeepSavedLevel
+                : imported?.GetValueOrDefault(grimrockSavedLevel)?.Grimrock == true ? grimrockSavedLevel
                 : imported?.Keys.Min() ?? position?.Level ?? maps.Keys.DefaultIfEmpty(0).Min();
         if (shownLevel != level)
             Overview.Fit();
@@ -457,9 +468,13 @@ public partial class MainWindow : Window
         RefreshLegend();
         PartyButton.IsEnabled = Overview.Party >= 0 || (imported == null && live && position != null);
         GameHeading.Text = Overview.Map?.Underkeep == true ? "Underkeep"
+            : Overview.Map?.Grimrock == true ? GrimrockTitle(Overview.Map)
             : !demo && (live || (imported != null && session != null)) ? GameTitleFor(game) : "";
         GameHeading.Visibility = GameHeading.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Status.Text = Overview.Map?.Underkeep == true ? (underkeepAutomatic ? (underkeepLiveLevel == level ? "Underkeep · Live-Position" : "Underkeep · wird beim Speichern aktualisiert") : "Underkeep · gespeicherter Kartenstand") : demo ? "Beispielkarte · ohne ScummVM" : imported != null ? (imported.GetValueOrDefault(level)?.Title != null ? "Kartenvorschau · Erics Kartenbuch" : "Kartenbuch · lokale Vorschau") : live && position != null
+        Status.Text = Overview.Map?.Grimrock == true ? GrimrockTitle(Overview.Map) + (grimrockAutomatic
+            ? (grimrockLive != null ? " · Live-Position" : " · wird beim Speichern aktualisiert")
+            : " · gespeicherter Kartenstand")
+            : Overview.Map?.Underkeep == true ? (underkeepAutomatic ? (underkeepLiveLevel == level ? "Underkeep · Live-Position" : "Underkeep · wird beim Speichern aktualisiert") : "Underkeep · gespeicherter Kartenstand") : demo ? "Beispielkarte · ohne ScummVM" : imported != null ? (imported.GetValueOrDefault(level)?.Title != null ? "Kartenvorschau · Erics Kartenbuch" : "Kartenbuch · lokale Vorschau") : live && position != null
             ? $"Live · {(session is DosBoxEobSession ? "DOSBox" : "ScummVM")} · {MapLabel(position.Level)} · Feld {Coordinates(position.Level, position.Block)}"
             : "Warte auf eine geladene Partie in ScummVM oder DOSBox.";
         ShowSelection();
@@ -489,7 +504,9 @@ public partial class MainWindow : Window
         if (!demo && imported == null && game == Game.Xeen && level == 28 && canvas.Map is { Reference: null } vertigo)
             vertigo.Reference = MapBookImport.LoadXeenMaps()[28];
         canvas.Party = demo ? DemoPartyBlock : imported == null && position?.Level == level ? position.Block : canvas.Map?.PreviewParty ?? -1;
-        canvas.Facing = demo ? DungeonFacing.East : canvas.Map?.Underkeep == true ? canvas.Map.PreviewFacing : position?.Facing ?? DungeonFacing.North;
+        canvas.Facing = demo ? DungeonFacing.East
+            : canvas.Map is { } preview && (preview.Underkeep || preview.Grimrock) ? preview.PreviewFacing
+            : position?.Facing ?? DungeonFacing.North;
         if (underkeepAutomatic && underkeepPosition is { } sample && canvas.Map is { Underkeep: true } map)
         {
             canvas.Party = level == underkeepLiveLevel
@@ -513,7 +530,7 @@ public partial class MainWindow : Window
             StopFollowing();
             return;
         }
-        if (!demo && (imported == null || underkeepAutomatic) && Levels.SelectedIndex != 0)
+        if (!demo && (imported == null || underkeepAutomatic || grimrockAutomatic) && Levels.SelectedIndex != 0)
             Levels.SelectedIndex = 0;
         Overview.CenterParty();
         Overview.FollowParty = true;
@@ -543,6 +560,57 @@ public partial class MainWindow : Window
     }
     private void CloseFieldPanel() => FieldPanel.Visibility = Visibility.Collapsed;
 
+    private void OpenMarkerMenu(int block)
+    {
+        int level = shownLevel;
+        var map = demo ? example : (imported ?? maps).GetValueOrDefault(level);
+        if (map == null)
+            return;
+        if (imported != null && (!map.Grimrock || level == Grimrock2Save.WorldMapLevel))
+        {
+            SelectTile(level, block);
+            return;
+        }
+
+        var menu = new ContextMenu { PlacementTarget = Overview, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
+        void Add(ItemsControl parent, string label, Action action)
+        {
+            var item = new MenuItem { Header = label };
+            item.Click += (_, _) => action();
+            parent.Items.Add(item);
+        }
+        var symbols = new MenuItem { Header = "Symbol setzen" };
+        menu.Items.Add(symbols);
+        for (int i = 1; i < NoteCategories.Length; i++)
+        {
+            int category = i;
+            Add(symbols, NoteCategories[i], () => ChangeMarker(category));
+        }
+        Add(menu, "Notiz bearbeiten", () =>
+        {
+            SelectTile(level, block);
+            Note.Focus();
+            Note.CaretIndex = Note.Text.Length;
+        });
+        if (map.Categories.ContainsKey(block))
+            Add(menu, "Symbol löschen", () => ChangeMarker(0));
+        if (map.Notes.ContainsKey(block))
+            Add(menu, "Marker und Notiz entfernen", () =>
+            {
+                SelectTile(level, block);
+                RemoveNote(this, new RoutedEventArgs());
+                CloseFieldPanel();
+            });
+        menu.IsOpen = true;
+
+        void ChangeMarker(int category)
+        {
+            SelectTile(level, block);
+            NoteCategory.SelectedIndex = category;
+            CloseFieldPanel();
+        }
+    }
+
     private void TogglePin(object sender, RoutedEventArgs e)
     {
         Topmost = !Topmost;
@@ -550,7 +618,7 @@ public partial class MainWindow : Window
     }
     private void ToggleDemo(object sender, RoutedEventArgs e)
     {
-        if (underkeepAutomatic)
+        if (underkeepAutomatic || grimrockAutomatic)
             return;
         StopFollowing();
         bool backToLive = demo || imported != null;
@@ -559,6 +627,8 @@ public partial class MainWindow : Window
         {
             underkeepStamp = default;
             nextUnderkeepScan = default;
+            grimrockStamp = default;
+            nextGrimrockScan = default;
         }
         demo = !backToLive;
         selected = -1;
@@ -575,7 +645,12 @@ public partial class MainWindow : Window
     {
         if (imported is { Count: > 0 } && imported.Values.All(map => map.Underkeep))
         {
-            OpenUnderkeepLibrary();
+            OpenImportedGameLibrary("Underkeep");
+            return;
+        }
+        if (imported is { Count: > 0 } && imported.Values.All(map => map.Grimrock))
+        {
+            OpenImportedGameLibrary(GrimrockTitle(imported.Values.First()));
             return;
         }
 
@@ -613,7 +688,9 @@ public partial class MainWindow : Window
         Refresh();
     }
 
-    private void OpenUnderkeepLibrary()
+    private static string GrimrockTitle(LevelMap map) => map.Grimrock2 ? "Legend of Grimrock 2" : "Legend of Grimrock";
+
+    private void OpenImportedGameLibrary(string title)
     {
         var entries = imported!.Values
             .Where(map => map.Tiles.Count > 0)
@@ -621,9 +698,9 @@ public partial class MainWindow : Window
                 map.LocalTitle(!settings.EnglishNotes)))
             .OrderBy(entry => entry.Label, StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
-        var picker = new MapLibraryWindow("Underkeep", entries) { Owner = this };
+        var picker = new MapLibraryWindow(title, entries) { Owner = this };
         if (picker.ShowDialog() != true || picker.SelectedMap is not { } selectedEntry
-            || imported?.GetValueOrDefault(selectedEntry.Level) is not { Underkeep: true })
+            || imported?.ContainsKey(selectedEntry.Level) != true)
             return;
 
         Levels.SelectedIndex = Array.IndexOf(levelIds, selectedEntry.Level) + 1;
@@ -817,6 +894,7 @@ public partial class MainWindow : Window
                 return;
             var result = UnderkeepSave.Load(picker.FileName);
             underkeepAutomatic = false;
+            grimrockAutomatic = false;
             ShowUnderkeep(result.Maps, result.Current);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException
@@ -825,6 +903,240 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(this, error.Message, "Underkeep-Spielstand konnte nicht geöffnet werden", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    private void OpenGrimrockSave(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "Grimrock- und Grimrock-2-Spielstände (*.sav)|*.sav",
+                InitialDirectory = GrimrockSave.SaveFolder
+            };
+            if (picker.ShowDialog(this) != true)
+                return;
+            ShowGrimrock(GrimrockSave.Load(picker.FileName), false);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or FormatException
+            or ArgumentException or InvalidOperationException or ExternalException)
+        {
+            MessageBox.Show(this, error.Message, "Grimrock-Spielstand konnte nicht geöffnet werden", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void ShowGrimrock(GrimrockSave.Snapshot snapshot, bool automatic)
+    {
+        bool continuing = automatic && grimrockAutomatic;
+        int mapSelection = continuing ? SelectedMap() : 0;
+        bool follow = continuing && Overview.FollowParty;
+        StopFollowing();
+        underkeepAutomatic = false;
+        grimrockAutomatic = automatic;
+        imported = snapshot.Maps;
+        foreach (var (level, map) in imported)
+            RestoreNotes(NoteStore(map), level, map);
+        grimrockSavedLevel = snapshot.Level;
+        demo = false;
+        selected = -1;
+        Levels.IsEnabled = true;
+        UpdateLevels(mapSelection);
+        DemoButton.Content = "Zur Live-Karte";
+        Refresh();
+        if (follow && Overview.Party >= 0)
+            CenterParty(this, new RoutedEventArgs());
+    }
+
+    private bool CanUseGrimrockAutomatically => !closed && !demo && (grimrockAutomatic || (imported == null && !live));
+
+    private async void PollGrimrock()
+    {
+        if (scanningGrimrock || DateTime.UtcNow < nextGrimrockScan)
+            return;
+        scanningGrimrock = true;
+        nextGrimrockScan = DateTime.UtcNow.AddSeconds(2);
+        var previous = grimrockStamp;
+        try
+        {
+            var result = await Task.Run(() =>
+            {
+                bool sequel = ProcessRunning("grimrock2");
+                bool running = sequel || ProcessRunning("grimrock");
+                string folder = sequel ? Grimrock2Save.SaveFolder : GrimrockSave.SaveFolder;
+                if (!running || !Directory.Exists(folder))
+                    return (running, previous, (GrimrockSave.Snapshot?)null);
+                var file = Directory.EnumerateFiles(folder, "*.sav").Select(path => new FileInfo(path))
+                    .OrderByDescending(info => info.LastWriteTimeUtc).FirstOrDefault();
+                if (file == null)
+                    return (running, previous, (GrimrockSave.Snapshot?)null);
+                var stamp = (file.FullName, file.LastWriteTimeUtc, file.Length);
+                return (running, stamp, stamp == previous ? null : GrimrockSave.Load(file.FullName));
+            });
+            if (!CanUseGrimrockAutomatically)
+                return;
+            if (!result.running)
+            {
+                grimrockStamp = default;
+                if (!grimrockAutomatic)
+                    return;
+                grimrockAutomatic = false;
+                grimrockConnection?.Dispose();
+                grimrockConnection = null;
+                grimrockLive = null;
+                lastGrimrockSample = default;
+                nextGrimrockConnect = default;
+                imported = null;
+                DemoButton.Content = "Beispielkarte";
+                UpdateLevels();
+                Refresh();
+            }
+            else if (result.Item3 is { } snapshot)
+            {
+                grimrockStamp = result.Item2;
+                if (grimrockConnection != null && grimrockConnection.SecondGame != snapshot.Maps[snapshot.Level].Grimrock2)
+                {
+                    grimrockConnection?.Dispose();
+                    grimrockConnection = null;
+                    grimrockLive = null;
+                }
+                ShowGrimrock(snapshot, true);
+            }
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException
+            or System.Security.SecurityException)
+        {
+            // A save may still be in flight. Keep the last valid map and retry.
+        }
+        finally
+        {
+            scanningGrimrock = false;
+        }
+    }
+
+    private static bool ProcessRunning(string name)
+    {
+        var processes = Process.GetProcessesByName(name);
+        foreach (var process in processes)
+            process.Dispose();
+        return processes.Length != 0;
+    }
+
+    private async void PollGrimrockLive()
+    {
+        if (grimrockConnection != null)
+        {
+            if (grimrockConnection.Read() is { } sample)
+            {
+                lastGrimrockSample = DateTime.UtcNow;
+                if (!grimrockAutomatic)
+                {
+                    StopFollowing();
+                    grimrockAutomatic = true;
+                    imported = new Dictionary<int, LevelMap>();
+                    Levels.IsEnabled = true;
+                }
+                ApplyGrimrockLive(sample);
+                return;
+            }
+            if (DateTime.UtcNow - lastGrimrockSample < TimeSpan.FromSeconds(2))
+                return;
+            grimrockConnection.Dispose();
+            grimrockConnection = null;
+            grimrockLive = null;
+            nextGrimrockConnect = default;
+            Refresh();
+        }
+
+        if (connectingGrimrock || DateTime.UtcNow < nextGrimrockConnect)
+            return;
+        connectingGrimrock = true;
+        nextGrimrockConnect = DateTime.UtcNow.AddSeconds(10);
+        try
+        {
+            var connection = await Task.Run(() =>
+            {
+                var processes = Process.GetProcessesByName("grimrock2");
+                if (processes.Length == 0)
+                    processes = Process.GetProcessesByName("grimrock");
+                try
+                {
+                    return processes.Length == 1 ? GrimrockLive.Connect(processes[0]) : null;
+                }
+                finally
+                {
+                    foreach (var process in processes)
+                        process.Dispose();
+                }
+            });
+            if (!CanUseGrimrockAutomatically)
+                connection?.Dispose();
+            else
+            {
+                grimrockConnection = connection;
+                lastGrimrockSample = DateTime.UtcNow;
+            }
+        }
+        finally
+        {
+            connectingGrimrock = false;
+        }
+    }
+
+    private void ApplyGrimrockLive(GrimrockLive.Sample sample)
+    {
+        var previous = grimrockLive;
+        bool sameGrid = previous?.Level == sample.Level && previous.SecondGame == sample.SecondGame
+            && previous.Region == sample.Region && previous.Cells.AsSpan().SequenceEqual(sample.Cells)
+            && previous.Features.AsSpan().SequenceEqual(sample.Features);
+        if (sameGrid && previous!.Block == sample.Block && previous.Facing == sample.Facing
+            && imported?.GetValueOrDefault(sample.Level)?.PreviewParty == sample.Block)
+            return;
+        if (imported == null)
+            return;
+        if (imported.Count != 0 && imported.Values.First().Grimrock2 != sample.SecondGame)
+        {
+            StopFollowing();
+            imported.Clear();
+        }
+        var current = imported.GetValueOrDefault(sample.Level);
+        if (!sameGrid || current == null || current.PreviewParty != previous!.Block)
+        {
+            LevelMap replacement;
+            try
+            {
+                replacement = sample.SecondGame
+                    ? Grimrock2Save.CreateLiveMap(sample.Level, sample.Title, 32, 32, sample.Region, sample.Cells)
+                    : GrimrockSave.CreateMap(sample.Level, sample.Title, sample.Cells);
+            }
+            catch (InvalidDataException) { return; }
+            if (current != null)
+            {
+                foreach (var (block, note) in current.Notes)
+                    replacement.Notes[block] = note;
+                foreach (var (block, floor) in current.SavedFloors)
+                    replacement.SavedFloors[block] = floor;
+                foreach (var (edge, wall) in current.SavedWalls)
+                    replacement.SavedWalls[edge] = wall;
+                foreach (var (block, symbol) in current.Markers)
+                    replacement.Markers[block] = symbol;
+            }
+            foreach (var feature in sample.Features)
+                feature.AddTo(replacement);
+            RestoreNotes(NoteStore(replacement), sample.Level, replacement);
+            imported[sample.Level] = replacement;
+            current = replacement;
+        }
+        foreach (var map in imported.Values)
+            map.PreviewParty = -1;
+        current.PreviewParty = sample.Block;
+        current.PreviewFacing = sample.Facing;
+        grimrockSavedLevel = sample.Level;
+        grimrockLive = sample;
+        if (sample.SecondGame && Grimrock2Save.CreateWorldMap(imported.Values) is { } world)
+            imported[Grimrock2Save.WorldMapLevel] = world;
+        if (Levels.Items.Count != imported.Count + 1)
+            UpdateLevels(SelectedMap());
+        Refresh();
     }
 
     private void OpenMapBook(object sender, RoutedEventArgs e)
@@ -836,6 +1148,7 @@ public partial class MainWindow : Window
         {
             var book = MapBookImport.Load(picker.FileName);
             underkeepAutomatic = false;
+            grimrockAutomatic = false;
             imported = book;
             demo = false;
             selected = -1;
@@ -879,6 +1192,15 @@ public partial class MainWindow : Window
         if (value == null || !System.Text.RegularExpressions.Regex.IsMatch(value, "^#[0-9a-fA-F]{6}$"))
             return null;
         return (Color)ColorConverter.ConvertFromString(value);
+    }
+
+    private void SelectWallPattern(object sender, SelectionChangedEventArgs e)
+    {
+        if (Overview == null || WallPatternPicker.SelectedIndex < 0)
+            return;
+        settings.WallPattern = WallPatternPicker.SelectedIndex;
+        Overview.SetWallPattern((WallPattern)settings.WallPattern);
+        Persist();
     }
 
     private void ShowWallWidth()
@@ -1122,26 +1444,62 @@ public partial class MainWindow : Window
 
     private void ChangeNoteCategory(object sender, SelectionChangedEventArgs e)
     {
-        if (updatingNote || Note?.IsEnabled != true || imported != null || NoteCategory.SelectedIndex < 0)
+        if (updatingNote || Note?.IsEnabled != true || Note.IsReadOnly || NoteCategory.SelectedIndex < 0)
             return;
-        var map = demo ? example : maps.GetValueOrDefault(selectedLevel);
+        var map = demo ? example : (imported ?? maps).GetValueOrDefault(selectedLevel);
         if (map == null)
             return;
         string key = $"{selectedLevel}:{selected}";
         if (NoteCategory.SelectedIndex == 0)
         {
             map.Categories.Remove(selected);
-            if (!demo) CurrentExploration.Categories.Remove(key);
+            if (!demo) NoteStore(map).Categories.Remove(key);
         }
         else
         {
             string category = NoteCategories[NoteCategory.SelectedIndex];
+            if (!map.HasVisibleNotes)
+                settings.HideNotes = false;
             map.Categories[selected] = category;
-            if (!demo) CurrentExploration.Categories[key] = category;
+            if (!demo) NoteStore(map).Categories[key] = category;
         }
         Overview.InvalidateVisual();
+        ApplyNotesVisibility();
+        RefreshLegend();
+        UpdateRemoveNoteButton(map);
         UpdateNoteSearch();
         if (!demo) Persist();
+    }
+
+    private void UpdateRemoveNoteButton(LevelMap? map)
+    {
+        RemoveNoteButton.Visibility = Note.IsEnabled && !Note.IsReadOnly && map != null
+            && (map.Notes.ContainsKey(selected) || map.Categories.ContainsKey(selected))
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RemoveNote(object sender, RoutedEventArgs e)
+    {
+        if (!Note.IsEnabled || Note.IsReadOnly)
+            return;
+        var map = demo ? example : (imported ?? maps).GetValueOrDefault(selectedLevel);
+        if (map == null)
+            return;
+        map.Notes.Remove(selected);
+        map.Categories.Remove(selected);
+        if (!demo)
+        {
+            string key = $"{selectedLevel}:{selected}";
+            var store = NoteStore(map);
+            store.Notes.Remove(key);
+            store.Categories.Remove(key);
+            Persist();
+        }
+        ShowSelection();
+        ApplyNotesVisibility();
+        RefreshLegend();
+        UpdateNoteSearch();
+        Overview.InvalidateVisual();
     }
 
     private bool RememberTransition(DungeonPosition next, bool wasLive)
@@ -1186,9 +1544,10 @@ public partial class MainWindow : Window
         updatingNote = true;
         var map = demo ? example : (imported ?? maps).GetValueOrDefault(selectedLevel);
         Note.IsEnabled = map != null && selected >= 0 && map.Tiles.Contains(selected);
-        Note.IsReadOnly = imported != null;
+        Note.IsReadOnly = imported != null && (map?.Grimrock != true || selectedLevel == Grimrock2Save.WorldMapLevel);
         NoteCategory.IsEnabled = Note.IsEnabled && !Note.IsReadOnly;
         NoteCategory.SelectedIndex = Math.Max(0, Array.IndexOf(NoteCategories, map?.Categories.GetValueOrDefault(selected)));
+        UpdateRemoveNoteButton(map);
         var transition = SelectedTransition();
         TransitionButton.Visibility = transition == null && !IsVertigoEntrance ? Visibility.Collapsed : Visibility.Visible;
         if (IsVertigoEntrance)
@@ -1212,36 +1571,47 @@ public partial class MainWindow : Window
         EricNote.Visibility = string.IsNullOrWhiteSpace(EricNote.Text) ? Visibility.Collapsed : Visibility.Visible;
         if (EricNote.Visibility == Visibility.Visible)
             EricNote.Text = "Erics Kartenbuch · " + EricNote.Text;
-        string value = Note.IsEnabled ? (imported != null ? map!.ReferenceNote(selected, settings.EnglishNotes) : map!.Notes.GetValueOrDefault(selected)) ?? "" : "";
+        string value = Note.IsEnabled ? (Note.IsReadOnly ? map!.ReferenceNote(selected, settings.EnglishNotes) : map!.Notes.GetValueOrDefault(selected)) ?? "" : "";
         if (Note.Text != value)
             Note.Text = value;
         updatingNote = false;
     }
     private void SaveNote(object sender, TextChangedEventArgs e)
     {
-        if (updatingNote || Note?.IsEnabled != true || imported != null)
+        if (updatingNote || Note?.IsEnabled != true || Note.IsReadOnly)
             return;
-        var map = demo ? example : maps.GetValueOrDefault(selectedLevel);
+        var map = demo ? example : (imported ?? maps).GetValueOrDefault(selectedLevel);
         if (map == null)
             return;
         string key = $"{selectedLevel}:{selected}";
         if (string.IsNullOrWhiteSpace(Note.Text))
         {
             map.Notes.Remove(selected);
-            if (!demo && imported == null) CurrentExploration.Notes.Remove(key);
+            if (!demo) NoteStore(map).Notes.Remove(key);
         }
         else
         {
             if (map.Notes.Count == 0)
                 settings.HideNotes = false;
             map.Notes[selected] = Note.Text;
-            if (!demo && imported == null) CurrentExploration.Notes[key] = Note.Text;
+            if (!demo) NoteStore(map).Notes[key] = Note.Text;
         }
         ApplyNotesVisibility();
         RefreshLegend();
+        UpdateRemoveNoteButton(map);
         UpdateNoteSearch();
 
-        if (!demo && imported == null) Persist();
+        if (!demo) Persist();
+    }
+
+    private Exploration NoteStore(LevelMap map)
+    {
+        if (!map.Grimrock)
+            return CurrentExploration;
+        string key = map.Grimrock2 ? "Grimrock2" : "Grimrock";
+        if (!settings.OtherGames.TryGetValue(key, out var store))
+            settings.OtherGames[key] = store = new Exploration();
+        return store;
     }
 
     private static void RestoreNotes(Exploration exploration, int level, LevelMap map)
@@ -1410,6 +1780,7 @@ public partial class MainWindow : Window
         public bool Compact { get; set; }
         public int Theme { get; set; }
         public double WallWidth { get; set; } = 2.5;
+        public int WallPattern { get; set; }
         public string? WallColor { get; set; }
         public bool Topmost { get; set; }
         public bool HideNotes { get; set; }
