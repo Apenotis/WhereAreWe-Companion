@@ -848,7 +848,11 @@ public partial class MainWindow : Window
             changed = map.Tiles.Add(Block(sample.X, sample.Y));
             if (underkeepConnection != null)
                 foreach (var (x, y) in underkeepConnection.ReadNewFog(sample))
-                    changed |= map.Tiles.Add(Block(x, y));
+                {
+                    int block = Block(x, y);
+                    if (!map.UnderkeepSolidTiles.Contains(block))
+                        changed |= map.Tiles.Add(block);
+                }
         }
 
         int level = map?.Level ?? 0;
@@ -1154,7 +1158,7 @@ public partial class MainWindow : Window
             underkeepAutomatic = false;
             grimrockAutomatic = false;
             imported = book.ToDictionary(entry => entry.Key,
-                entry => entry.Value.WithPersonalNotes("MapBook:" + picker.FileName));
+                entry => entry.Value.WithPersonalNotes("MapBook:" + picker.FileName, "Importiertes Kartenbuch"));
             foreach (var (level, map) in imported)
                 RestoreNotes(NoteStore(map), level, map);
             demo = false;
@@ -1361,7 +1365,7 @@ public partial class MainWindow : Window
     {
         var map = Overview.Map;
         bool hasNotes = map?.HasVisibleNotes == true;
-        NoteLanguage.Visibility = (map?.Reference ?? map)?.GermanNotes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NoteLanguage.Visibility = map?.HasGermanNotes == true ? Visibility.Visible : Visibility.Collapsed;
         NotesButton.Visibility = hasNotes ? Visibility.Visible : Visibility.Collapsed;
         Overview.ShowNotes = hasNotes && !settings.HideNotes;
         NoteSizeControls.Visibility = Overview.ShowNotes ? Visibility.Visible : Visibility.Collapsed;
@@ -1580,7 +1584,7 @@ public partial class MainWindow : Window
         EricNote.Text = Note.IsEnabled && map?.HasReferenceNotes == true ? map.ReferenceNote(selected, settings.EnglishNotes) : null;
         EricNote.Visibility = string.IsNullOrWhiteSpace(EricNote.Text) ? Visibility.Collapsed : Visibility.Visible;
         if (EricNote.Visibility == Visibility.Visible)
-            EricNote.Text = (map?.NoteProfile == null ? "Erics Kartenbuch · " : "Importiertes Kartenbuch · ") + EricNote.Text;
+            EricNote.Text = map!.ReferenceLabel + " · " + EricNote.Text;
         string value = Note.IsEnabled ? (Note.IsReadOnly ? map!.ReferenceNote(selected, settings.EnglishNotes) : map!.Notes.GetValueOrDefault(selected)) ?? "" : "";
         if (Note.Text != value)
             Note.Text = value;

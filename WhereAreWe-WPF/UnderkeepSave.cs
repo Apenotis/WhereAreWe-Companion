@@ -121,7 +121,7 @@ internal static class UnderkeepSave
                 map.Notes.Add(Block(tile), text);
             if (layout != null)
                 ApplyLayout(layout, wallTypes, level, map, Block, mapTexts);
-            maps.Add(map.Level, map);
+            maps.Add(map.Level, notes.Count > 0 ? map.WithPersonalNotes(referenceLabel: "Underkeep-Spielstand") : map);
             if (title == active)
                 current = map.Level;
         }
@@ -156,7 +156,7 @@ internal static class UnderkeepSave
 
     private static HashSet<string> ReadWallTypes(string folder)
     {
-        var walls = new HashSet<string>(StringComparer.Ordinal);
+        var tiles = new Dictionary<string, Dictionary<object, object>>(StringComparer.Ordinal);
         foreach (string path in Directory.EnumerateFiles(folder, "def_def*.txt.rfile"))
         {
             var definitions = ReadOptionalDocument(path);
@@ -164,11 +164,25 @@ internal static class UnderkeepSave
                 continue;
             foreach (var (key, value) in definitions)
                 if (key is string name && value is Dictionary<object, object> definition
-                    && definition.GetValueOrDefault("tile_type") is "wall"
-                    && definition.GetValueOrDefault("is_solid") is 1)
-                    walls.Add(name);
+                    && definition.GetValueOrDefault("def_type") is "tile")
+                    tiles[name] = definition;
         }
-        return walls;
+        return tiles.Keys.Where(IsSolidWall).ToHashSet(StringComparer.Ordinal);
+
+        bool IsSolidWall(string name)
+        {
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            object? type = null, solid = null;
+            while (visited.Add(name) && tiles.TryGetValue(name, out var definition))
+            {
+                type ??= definition.GetValueOrDefault("tile_type");
+                solid ??= definition.GetValueOrDefault("is_solid");
+                if (type != null && solid != null || definition.GetValueOrDefault("parent") is not string parent)
+                    break;
+                name = parent;
+            }
+            return type is "wall" && solid is 1;
+        }
     }
 
     private static Dictionary<object, object>? ReadOptionalDocument(string path)
@@ -232,7 +246,10 @@ internal static class UnderkeepSave
             };
             if (terrain is { } detail)
                 map.UnderkeepTerrain[block((x, y))] = detail;
+            else if (walls.Contains((x, y)))
+                map.UnderkeepSolidTiles.Add(block((x, y)));
         }
+        map.Tiles.ExceptWith(map.UnderkeepSolidTiles);
 
         bool InBounds(int x, int y) => (long)x - map.OriginX >= 0 && (long)x - map.OriginX < map.Width
             && (long)y - map.OriginY >= 0 && (long)y - map.OriginY < map.Height;
@@ -274,7 +291,16 @@ internal static class UnderkeepSave
             else if (name.Contains("_door", StringComparison.Ordinal) &&
                 !name.Contains("secret", StringComparison.OrdinalIgnoreCase) &&
                 !name.Contains("_button", StringComparison.Ordinal))
-                map.Markers.TryAdd(cell, "T");
+            {
+                if (entity.GetValueOrDefault("dir") is int direction && direction is >= 0 and <= 3)
+                    map.UnderkeepDoorDirections[cell] = (DungeonFacing)direction;
+                var state = entity.GetValueOrDefault("state") as Dictionary<object, object>;
+                var doorState = state?.GetValueOrDefault("mtile_state") ?? state?.GetValueOrDefault("sprite_state");
+                if (doorState is int value && value is 0 or 1)
+                    map.Markers[cell] = value == 1 ? "UnderkeepDoorOpen" : "UnderkeepDoorClosed";
+                else
+                    map.Markers.TryAdd(cell, "T");
+            }
             else
             {
                 var props = entity.GetValueOrDefault("props") as Dictionary<object, object>;
