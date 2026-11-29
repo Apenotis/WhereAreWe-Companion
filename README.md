@@ -31,6 +31,8 @@ In Grimrock zeigt die Live-Karte erkundete Felder, Blickrichtung, Türzustände,
 
 Grimrock 2 ergänzt Truhen, Speicherkristalle und eine **Inselübersicht**, die erkundete Oberflächengebiete zusammenführt. Der Mapper lädt verfügbare Originalsymbole aus der lokalen Steam-Installation.
 
+Eigene Notizen und Kategoriesymbole sind in allen unterstützten Spielen per Rechtsklick auf ein Kartenfeld verfügbar. Auf der Grimrock-2-Inselübersicht wechselst du zum jeweiligen Gebiet, um einen Marker zu setzen.
+
 ## English
 
 WhereAreWe Mapper is a Windows 2D automapper for classic RPGs and Underkeep. Run the game separately and load a save. Depending on the game, the mapper shows explored tiles, the party, walls, doors, and other map details.
@@ -51,6 +53,8 @@ Extract the entire Windows x64 ZIP and run `WhereAreWe.Wpf.exe`. The build requi
 Grimrock's live map shows explored tiles, facing, door states, stairs, inscription icons, and keyholes. Use **Grimrock-Spielstand…** to view a saved map.
 
 Grimrock 2 adds chests, save crystals, and an **Island overview** that joins explored surface areas. The mapper loads available original icons from the local Steam installation.
+
+Personal notes and category markers are available in every supported game via the tile context menu. From the Grimrock 2 island overview, open the individual area map to place a marker.
 
 ## Build
 

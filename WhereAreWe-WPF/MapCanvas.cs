@@ -151,8 +151,7 @@ public sealed class MapCanvas : FrameworkElement
         {
             if (NoteSymbol(map, block) != null)
                 noteNumbers.Add(block, --symbolCount);
-            else if ((map.Reference != null || (map.Title != null && !map.Underkeep && !map.Grimrock))
-                && (map.Reference == null || !map.Notes.ContainsKey(block)))
+            else if (map.HasReferenceNotes && !map.Notes.ContainsKey(block))
             {
                 string hint = map.ReferenceNote(block, english: true) ?? "";
                 if (!sharedNumbers.TryGetValue(hint, out int number))
@@ -1307,17 +1306,29 @@ internal sealed class LevelMap
     internal Dictionary<int, UnderkeepLabel> UnderkeepLabels { get; } = new();
     internal List<(double X, double Y, string Text)> Labels { get; } = new();
     internal HashSet<int> Tiles { get; } = new();
-    internal Dictionary<int, string> Notes { get; } = new();
-    internal Dictionary<int, string> Categories { get; } = new();
-    internal IEnumerable<int> VisibleNoteBlocks() => (Reference == null ? Notes.Keys.Union(Categories.Keys)
-        : Notes.Keys.Union(Categories.Keys).Union(Reference.Notes.Keys)).Where(Tiles.Contains);
+    internal Dictionary<int, string> Notes { get; private set; } = new();
+    internal Dictionary<int, string> Categories { get; private set; } = new();
+    private LevelMap? NoteReference { get; set; }
+    internal string? NoteProfile { get; private set; }
+    internal bool HasReferenceNotes => Reference != null || NoteReference != null;
+    internal LevelMap WithPersonalNotes(string? profile = null)
+    {
+        var map = (LevelMap)MemberwiseClone();
+        map.NoteReference = this;
+        map.NoteProfile = profile;
+        map.Notes = new();
+        map.Categories = new();
+        return map;
+    }
+    internal IEnumerable<int> VisibleNoteBlocks() => Notes.Keys.Union(Categories.Keys)
+        .Union((Reference ?? NoteReference)?.Notes.Keys.AsEnumerable() ?? Enumerable.Empty<int>()).Where(Tiles.Contains);
     internal bool HasVisibleNotes => VisibleNoteBlocks().Any();
 
     internal Dictionary<int, string> GermanNotes { get; } = new();
 
     internal string? ReferenceNote(int block, bool english)
     {
-        var source = Reference ?? this;
+        var source = Reference ?? NoteReference ?? this;
         return !english && source.GermanNotes.TryGetValue(block, out var german)
             ? german : source.Notes.GetValueOrDefault(block);
     }
@@ -1325,7 +1336,7 @@ internal sealed class LevelMap
     internal string DisplayNote(int block, bool english)
     {
         string? personal = Notes.GetValueOrDefault(block);
-        if (Reference == null)
+        if (!HasReferenceNotes)
             return ReferenceNote(block, english) ?? "";
         string? reference = ReferenceNote(block, english);
         if (reference == null)

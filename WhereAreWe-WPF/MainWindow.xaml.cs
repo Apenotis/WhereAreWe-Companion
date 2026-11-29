@@ -566,7 +566,7 @@ public partial class MainWindow : Window
         var map = demo ? example : (imported ?? maps).GetValueOrDefault(level);
         if (map == null)
             return;
-        if (imported != null && (!map.Grimrock || level == Grimrock2Save.WorldMapLevel))
+        if (level == Grimrock2Save.WorldMapLevel)
         {
             SelectTile(level, block);
             return;
@@ -676,7 +676,8 @@ public partial class MainWindow : Window
 
         var preview = entry.Explored
             ? RestoreMap(exploration, entry.Level, exploration.Maps[entry.Level])
-            : referenceMaps![entry.Level];
+            : referenceMaps![entry.Level].WithPersonalNotes();
+        RestoreNotes(exploration, entry.Level, preview);
         StopFollowing();
         underkeepAutomatic = false;
         imported = new() { [entry.Level] = preview };
@@ -826,6 +827,7 @@ public partial class MainWindow : Window
             bool follow = Overview.FollowParty && underkeepAutomatic;
             imported ??= new Dictionary<int, LevelMap>();
             map = UnderkeepSave.CreateLiveMap(imported.Keys.DefaultIfEmpty(0).Max() + 1, sample);
+            RestoreNotes(NoteStore(map), map.Level, map);
             imported.Add(map.Level, map);
             underkeepAutomatic = true;
             if (underkeepSavedLevel == 0 || !imported.ContainsKey(underkeepSavedLevel))
@@ -869,6 +871,8 @@ public partial class MainWindow : Window
         underkeepSavedLevel = current;
         underkeepConnection?.ResetFog();
         imported = preview;
+        foreach (var (level, map) in preview)
+            RestoreNotes(NoteStore(map), level, map);
         demo = false;
         selected = -1;
         Levels.IsEnabled = true;
@@ -1149,7 +1153,10 @@ public partial class MainWindow : Window
             var book = MapBookImport.Load(picker.FileName);
             underkeepAutomatic = false;
             grimrockAutomatic = false;
-            imported = book;
+            imported = book.ToDictionary(entry => entry.Key,
+                entry => entry.Value.WithPersonalNotes("MapBook:" + picker.FileName));
+            foreach (var (level, map) in imported)
+                RestoreNotes(NoteStore(map), level, map);
             demo = false;
             selected = -1;
             Levels.IsEnabled = true;
@@ -1416,9 +1423,10 @@ public partial class MainWindow : Window
         string query = NoteQuery.Text.Trim();
         var hits = source.Where(entry => SearchAllLevels.IsChecked == true || entry.Key == shownLevel)
             .OrderBy(entry => entry.Key)
-            .SelectMany(entry => entry.Value.Notes.OrderBy(note => note.Key)
-                .Where(note => entry.Value.Tiles.Contains(note.Key))
-                .Select(note => new SearchHit(entry.Key, note.Key, MapCanvas.NoteLabel(entry.Value, note.Key, note.Value))))
+            .SelectMany(entry => entry.Value.Notes.Keys.Union(entry.Value.Categories.Keys).Order()
+                .Where(entry.Value.Tiles.Contains)
+                .Select(block => new SearchHit(entry.Key, block,
+                    MapCanvas.NoteLabel(entry.Value, block, entry.Value.Notes.GetValueOrDefault(block) ?? ""))))
             .Where(hit => hit.Label.Contains(query, StringComparison.CurrentCultureIgnoreCase))
             .Select(hit => hit with { Label = $"{MapLabel(hit.Level)} · {Coordinates(hit.Level, hit.Block)} · {hit.Label}" })
             .ToArray();
@@ -1449,7 +1457,7 @@ public partial class MainWindow : Window
         var map = demo ? example : (imported ?? maps).GetValueOrDefault(selectedLevel);
         if (map == null)
             return;
-        string key = $"{selectedLevel}:{selected}";
+        string key = NoteKey(map, selectedLevel, selected);
         if (NoteCategory.SelectedIndex == 0)
         {
             map.Categories.Remove(selected);
@@ -1489,7 +1497,7 @@ public partial class MainWindow : Window
         map.Categories.Remove(selected);
         if (!demo)
         {
-            string key = $"{selectedLevel}:{selected}";
+            string key = NoteKey(map, selectedLevel, selected);
             var store = NoteStore(map);
             store.Notes.Remove(key);
             store.Categories.Remove(key);
@@ -1530,7 +1538,9 @@ public partial class MainWindow : Window
     {
         if (IsVertigoEntrance)
         {
-            imported = new() { [28] = MapBookImport.LoadXeenMaps()[28] };
+            var preview = MapBookImport.LoadXeenMaps()[28].WithPersonalNotes();
+            RestoreNotes(CurrentExploration, 28, preview);
+            imported = new() { [28] = preview };
             UpdateLevels(28);
             Refresh();
             return;
@@ -1544,7 +1554,7 @@ public partial class MainWindow : Window
         updatingNote = true;
         var map = demo ? example : (imported ?? maps).GetValueOrDefault(selectedLevel);
         Note.IsEnabled = map != null && selected >= 0 && map.Tiles.Contains(selected);
-        Note.IsReadOnly = imported != null && (map?.Grimrock != true || selectedLevel == Grimrock2Save.WorldMapLevel);
+        Note.IsReadOnly = selectedLevel == Grimrock2Save.WorldMapLevel;
         NoteCategory.IsEnabled = Note.IsEnabled && !Note.IsReadOnly;
         NoteCategory.SelectedIndex = Math.Max(0, Array.IndexOf(NoteCategories, map?.Categories.GetValueOrDefault(selected)));
         UpdateRemoveNoteButton(map);
@@ -1567,10 +1577,10 @@ public partial class MainWindow : Window
             foreach (string feature in features)
                 Selection.Text += " · " + feature;
         }
-        EricNote.Text = Note.IsEnabled ? map?.Reference == null ? null : map.ReferenceNote(selected, settings.EnglishNotes) : null;
+        EricNote.Text = Note.IsEnabled && map?.HasReferenceNotes == true ? map.ReferenceNote(selected, settings.EnglishNotes) : null;
         EricNote.Visibility = string.IsNullOrWhiteSpace(EricNote.Text) ? Visibility.Collapsed : Visibility.Visible;
         if (EricNote.Visibility == Visibility.Visible)
-            EricNote.Text = "Erics Kartenbuch · " + EricNote.Text;
+            EricNote.Text = (map?.NoteProfile == null ? "Erics Kartenbuch · " : "Importiertes Kartenbuch · ") + EricNote.Text;
         string value = Note.IsEnabled ? (Note.IsReadOnly ? map!.ReferenceNote(selected, settings.EnglishNotes) : map!.Notes.GetValueOrDefault(selected)) ?? "" : "";
         if (Note.Text != value)
             Note.Text = value;
@@ -1583,7 +1593,7 @@ public partial class MainWindow : Window
         var map = demo ? example : (imported ?? maps).GetValueOrDefault(selectedLevel);
         if (map == null)
             return;
-        string key = $"{selectedLevel}:{selected}";
+        string key = NoteKey(map, selectedLevel, selected);
         if (string.IsNullOrWhiteSpace(Note.Text))
         {
             map.Notes.Remove(selected);
@@ -1606,23 +1616,47 @@ public partial class MainWindow : Window
 
     private Exploration NoteStore(LevelMap map)
     {
-        if (!map.Grimrock)
+        string? key = map.NoteProfile ?? (map.Underkeep ? "Underkeep" : map.Grimrock2 ? "Grimrock2" : map.Grimrock ? "Grimrock" : null);
+        if (key == null)
             return CurrentExploration;
-        string key = map.Grimrock2 ? "Grimrock2" : "Grimrock";
         if (!settings.OtherGames.TryGetValue(key, out var store))
             settings.OtherGames[key] = store = new Exploration();
         return store;
     }
 
+    private static string NoteKeyPrefix(LevelMap map, int level) => map.Underkeep
+        ? $"{map.UnderkeepLevelName}:"
+        : $"{level}:";
+
+    private static string NoteKey(LevelMap map, int level, int block) => NoteKeyPrefix(map, level)
+        + (map.Underkeep ? $"{map.OriginX + block % map.Width},{map.OriginY + block / map.Width}" : block.ToString());
+
     private static void RestoreNotes(Exploration exploration, int level, LevelMap map)
     {
-        string prefix = $"{level}:";
-        foreach (var note in exploration.Notes.Where(entry => entry.Key.StartsWith(prefix, StringComparison.Ordinal)))
-            if (int.TryParse(note.Key[prefix.Length..], out int block) && block >= 0 && block < map.Width * map.Height)
-                map.Notes[block] = note.Value;
-        foreach (var category in exploration.Categories.Where(entry => entry.Key.StartsWith(prefix, StringComparison.Ordinal)))
-            if (int.TryParse(category.Key[prefix.Length..], out int block) && block >= 0 && block < map.Width * map.Height)
-                map.Categories[block] = category.Value;
+        string prefix = NoteKeyPrefix(map, level);
+        Restore(exploration.Notes, map.Notes);
+        Restore(exploration.Categories, map.Categories);
+
+        void Restore(Dictionary<string, string> source, Dictionary<int, string> target)
+        {
+            foreach (var (key, value) in source)
+            {
+                if (!key.StartsWith(prefix, StringComparison.Ordinal))
+                    continue;
+                var suffix = key.AsSpan(prefix.Length);
+                if (map.Underkeep)
+                {
+                    int comma = suffix.IndexOf(',');
+                    if (comma < 0 || !int.TryParse(suffix[..comma], out int x) || !int.TryParse(suffix[(comma + 1)..], out int y))
+                        continue;
+                    long column = (long)x - map.OriginX, row = (long)y - map.OriginY;
+                    if (column >= 0 && column < map.Width && row >= 0 && row < map.Height)
+                        target[(int)(row * map.Width + column)] = value;
+                }
+                else if (int.TryParse(suffix, out int block) && block >= 0 && block < map.Width * map.Height)
+                    target[block] = value;
+            }
+        }
     }
 
     private void SaveExploration()
