@@ -140,7 +140,8 @@ public partial class MainWindow : Window
         SetLayout(settings.Compact, false);
         PalettePicker.SelectedIndex = Math.Clamp(settings.Theme, 0, 2);
         ShowWallWidth();
-        WallPatternPicker.SelectedIndex = Math.Clamp(settings.WallPattern, 0, 2);
+        WallPatternPicker.SelectedIndex = Math.Clamp(settings.WallPattern, 0, WallPatternPicker.Items.Count - 1);
+        FloorPatternPicker.SelectedIndex = Math.Clamp(settings.FloorPattern, 0, FloorPatternPicker.Items.Count - 1);
         NoteSizeSlider.Value = Math.Clamp(settings.NoteFontSize, 12, 22);
         ApplyNoteFontSize(NoteSizeSlider.Value);
         ApplyPalette();
@@ -510,6 +511,7 @@ public partial class MainWindow : Window
     private void UpdateCanvas(MapCanvas canvas, int level)
     {
         canvas.Map = demo ? example : (imported ?? maps).GetValueOrDefault(level);
+        DetailViewButton.Visibility = canvas.Map?.Underkeep == true ? Visibility.Visible : Visibility.Collapsed;
         if (!demo && imported == null && game == Game.Xeen && level == 28 && canvas.Map is { Reference: null } vertigo)
             vertigo.Reference = MapBookImport.LoadXeenMaps()[28];
         canvas.Party = demo ? DemoPartyBlock : imported == null && position?.Level == level ? position.Block : canvas.Map?.PreviewParty ?? -1;
@@ -530,6 +532,13 @@ public partial class MainWindow : Window
     {
         StopFollowing();
         Overview.Fit();
+    }
+
+    private void ShowMapDetail(object sender, RoutedEventArgs e)
+    {
+        Overview.ShowDetail();
+        if (!Overview.FollowParty && Overview.Party >= 0)
+            CenterParty(sender, e);
     }
 
     private void CenterParty(object sender, RoutedEventArgs e)
@@ -1241,6 +1250,15 @@ public partial class MainWindow : Window
         Persist();
     }
 
+    private void SelectFloorPattern(object sender, SelectionChangedEventArgs e)
+    {
+        if (Overview == null || FloorPatternPicker.SelectedIndex < 0)
+            return;
+        settings.FloorPattern = FloorPatternPicker.SelectedIndex;
+        Overview.SetFloorPattern((FloorPattern)settings.FloorPattern);
+        Persist();
+    }
+
     private void ShowWallWidth()
     {
         int preset = Array.IndexOf(WallWidths, settings.WallWidth);
@@ -1846,6 +1864,7 @@ public partial class MainWindow : Window
         public int Theme { get; set; }
         public double WallWidth { get; set; } = 2.5;
         public int WallPattern { get; set; }
+        public int FloorPattern { get; set; }
         public string? WallColor { get; set; }
         public bool Topmost { get; set; }
         public bool HideNotes { get; set; }

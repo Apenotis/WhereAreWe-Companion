@@ -1,18 +1,26 @@
 #nullable enable
 using System.Globalization;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using WhereAreWe.EyeOfTheBeholder;
 
 namespace WhereAreWe.Wpf;
 
-internal enum WallPattern { Line, DoubleLine, Hatched }
+internal enum WallPattern { Line, DoubleLine, Hatched, Masonry, Rock }
+internal enum FloorPattern { Grid, Plain, Rounded, Slabs }
 
 public sealed class MapCanvas : FrameworkElement
 {
-    public MapCanvas() => RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
+    public MapCanvas()
+    {
+        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
+        explorationTimer.Tick += (_, _) => InvalidateVisual();
+        Unloaded += (_, _) => explorationTimer.Stop();
+    }
 
     private static readonly Brush Ground = Ink(44, 68, 78);
     private static readonly Brush Mint = Ink(113, 227, 207);
@@ -48,6 +56,11 @@ public sealed class MapCanvas : FrameworkElement
     private Pen wallPen = Stroke(DarkWallInk, 2.5);
     private double wallWidth = 2.5;
     private WallPattern wallPattern;
+    private FloorPattern floorPattern;
+    private static readonly Brush LightTile = Tint(48, 255, 248, 219);
+    private static readonly Brush DarkTile = Tint(30, 20, 22, 26);
+    private static readonly Brush TileHighlight = Tint(87, 255, 248, 219);
+    private static readonly double[] RockProfile = [0, .6, -.3, .9, -.5, 0];
     internal int Theme { get; set; }
     private bool Parchment => Theme == 1;
 
@@ -65,10 +78,24 @@ public sealed class MapCanvas : FrameworkElement
         wallPattern = pattern;
         InvalidateVisual();
     }
+
+    internal void SetFloorPattern(FloorPattern pattern)
+    {
+        floorPattern = pattern;
+        InvalidateVisual();
+    }
     private Rect view;
     private Point origin;
     private double size;
     private double zoom = 1;
+    private bool detailView;
+    private readonly DispatcherTimer explorationTimer = new() { Interval = TimeSpan.FromMilliseconds(40) };
+    private (string? Name, int X, int Y, int Width)? explorationArea;
+    private readonly HashSet<int> exploredBefore = new();
+    private readonly Dictionary<int, long> recentTiles = new();
+    private static readonly Brush ForestAccent = Tint(50, 92, 130, 62);
+    private static readonly Brush MineAccent = Tint(55, 94, 130, 153);
+    private static readonly Brush TowerAccent = Tint(52, 192, 121, 46);
     private double noteWidth;
     internal bool ShowNotes { get; set; } = true;
     internal double NoteFontSize { get; set; } = 14;
@@ -122,6 +149,7 @@ public sealed class MapCanvas : FrameworkElement
         noteWidth = ShowNotes && map?.HasVisibleNotes == true && ActualWidth >= 215 ? Math.Clamp(ActualWidth * .25 + (NoteFontSize - 14) * 4, 92, Math.Min(290, ActualWidth * .5)) : 0;
         if (map == null || map.Tiles.Count == 0)
         {
+            TrackExploration(null);
             var message = new FormattedText("Noch keine Felder erfasst", CultureInfo.CurrentCulture,
                 FlowDirection.LeftToRight, new Typeface("Segoe UI"), 13, WaterInk, VisualTreeHelper.GetDpi(this).PixelsPerDip);
             dc.DrawText(message, new Point(Math.Max(0, (ActualWidth - message.Width) / 2), Math.Max(0, (ActualHeight - message.Height) / 2)));
@@ -136,7 +164,8 @@ public sealed class MapCanvas : FrameworkElement
         int bottom = map.Tiles.Max(tile => tile / map.Width);
         view = new Rect(left, top, right - left + 1, bottom - top + 1);
 
-        size = zoom * Math.Min((ActualWidth - noteWidth - 12) / view.Width, (ActualHeight - 12) / view.Height);
+        size = zoom * FitTileSize(ActualWidth - noteWidth - 12, ActualHeight - 12, view.Width, view.Height,
+            detailView && map.Underkeep);
         Point? currentCenter = FollowParty && Party >= 0 ? TileCenter(Party) : focus;
         origin = currentCenter is Point cameraCenter
             ? new Point(MapCenterX - (cameraCenter.X - view.X) * size, ActualHeight / 2 - (cameraCenter.Y - view.Y) * size)
@@ -161,20 +190,33 @@ public sealed class MapCanvas : FrameworkElement
             else
                 noteNumbers.Add(block, ++count);
         }
-        var visibleTiles = map.Tiles.Where(InView).ToArray();
+        var mapViewport = new Rect(noteWidth, 0, ActualWidth - noteWidth, ActualHeight);
+        mapViewport.Inflate(size, size);
+        var visibleTiles = map.Tiles.Where(block => mapViewport.IntersectsWith(Bounds(block))).ToArray();
+        Brush? areaAccent = map.Underkeep ? UnderkeepAccent(map.UnderkeepLevelName) : null;
+        TrackExploration(map.Underkeep ? map : null);
         bool surface = LevelMap.IsOverworld(map.Level);
         if (Parchment && !surface)
-            DrawPaperMap(dc, visibleTiles, map.Underkeep || map.Grimrock2);
+            DrawPaperMap(dc, visibleTiles, map.Underkeep || map.Grimrock2, areaAccent);
         else if (!surface)
             foreach (int block in visibleTiles)
-                dc.DrawRectangle(Theme == 2 ? BlueprintFloor : Ground, Theme == 2 ? BlueprintGrid : Grid, Bounds(block));
+            {
+                var bounds = Bounds(block);
+                dc.DrawRectangle(Theme == 2 ? BlueprintFloor : Ground,
+                    floorPattern != FloorPattern.Grid ? null : Theme == 2 ? BlueprintGrid : Grid, bounds);
+                if (areaAccent != null)
+                    dc.DrawRectangle(areaAccent, null, bounds);
+            }
 
         if (surface)
             DrawSurface(dc, map, visibleTiles);
         else
             foreach (int block in visibleTiles)
                 if (map.FillAt(block) is { } fill)
-                    dc.DrawRectangle(fill, Grid, Bounds(block));
+                    dc.DrawRectangle(fill, floorPattern == FloorPattern.Grid ? Grid : null, Bounds(block));
+
+        if (size >= 8 && floorPattern is FloorPattern.Rounded or FloorPattern.Slabs)
+            DrawFloorPattern(dc, visibleTiles);
 
         double lineWidth = wallWidth + (Parchment ? .35 : 0);
         var scaledWall = lineWidth != wallWidth || size < lineWidth * 2
@@ -185,6 +227,12 @@ public sealed class MapCanvas : FrameworkElement
         foreach (int block in visibleTiles)
         {
             var b = Bounds(block);
+            if (recentTiles.TryGetValue(block, out long discovered))
+            {
+                double fade = 1 - Stopwatch.GetElapsedTime(discovered).TotalSeconds / 1.2;
+                if (fade > 0)
+                    dc.DrawRectangle(Tint((byte)(fade * 96), 240, 184, 72), null, b);
+            }
             if (map.UnderkeepTerrain.TryGetValue(block, out var terrain))
                 DrawUnderkeepDetail(dc, terrain, Center(b), size);
             if (!surface)
@@ -197,13 +245,17 @@ public sealed class MapCanvas : FrameworkElement
                     var end = corners[(side + 1) % 4];
                     if (edge == DungeonEdge.Wall)
                     {
-                        if (inkShadow != null)
+                        bool rough = wallPattern == WallPattern.Rock && detailWall != null;
+                        if (inkShadow != null && !rough)
                         {
                             var offset = new Vector(.6, 1);
                             dc.DrawLine(inkShadow, start + offset, end + offset);
                         }
-                        dc.DrawLine(scaledWall, start, end);
-                        if (detailWall != null)
+                        if (rough)
+                            DrawRockEdge(dc, scaledWall, start, end);
+                        else
+                            dc.DrawLine(scaledWall, start, end);
+                        if (detailWall != null && !rough)
                             DrawWallPattern(dc, detailWall, start, end);
                     }
                     if (edge == DungeonEdge.Door || edge == DungeonEdge.DoorOpen)
@@ -307,9 +359,15 @@ public sealed class MapCanvas : FrameworkElement
         var along = (end - start) / size;
         var outside = new Vector(along.Y, -along.X);
         double depth = Math.Min(size * .24, Math.Max(3, wallWidth + 2));
-        if (wallPattern == WallPattern.DoubleLine)
+        if (wallPattern is WallPattern.DoubleLine or WallPattern.Masonry)
         {
             dc.DrawLine(detail, start + outside * depth - along * depth, end + outside * depth + along * depth);
+            if (wallPattern == WallPattern.Masonry)
+                for (int joint = 1; joint <= 3; joint++)
+                {
+                    var point = start + (end - start) * (joint / 4.0);
+                    dc.DrawLine(detail, point, point + outside * depth);
+                }
             return;
         }
         int marks = Math.Max(1, (int)(size / 6));
@@ -318,6 +376,42 @@ public sealed class MapCanvas : FrameworkElement
             double offset = (i + .5) * size / marks;
             dc.DrawLine(detail, start + along * offset,
                 start + along * Math.Min(size, offset + depth * .65) + outside * depth);
+        }
+    }
+
+    private void DrawRockEdge(DrawingContext dc, Pen pen, Point start, Point end)
+    {
+        if (start.X > end.X || start.Y > end.Y)
+            (start, end) = (end, start);
+        var axis = end - start;
+        var normal = new Vector(axis.Y, -axis.X) / size;
+        // Keep both corners on the grid so adjacent rock edges meet.
+        var previous = start;
+        for (int i = 1; i < RockProfile.Length; i++)
+        {
+            var next = start + axis * (i / (double)(RockProfile.Length - 1))
+                + normal * (RockProfile[i] * Math.Min(4, size * .12));
+            dc.DrawLine(pen, previous, next);
+            previous = next;
+        }
+    }
+
+    private void DrawFloorPattern(DrawingContext dc, int[] tiles)
+    {
+        var rim = Stroke(TileHighlight, Math.Clamp(size * .03, .6, 1.5));
+        foreach (int tile in tiles)
+        {
+            var bounds = Bounds(tile);
+            bounds.Inflate(-size * .09, -size * .09);
+            if (floorPattern == FloorPattern.Rounded)
+            {
+                dc.DrawRoundedRectangle(LightTile, rim, bounds, size * .18, size * .18);
+                continue;
+            }
+            var stone = tile % 3 == 0 ? LightTile : DarkTile;
+            dc.DrawRoundedRectangle(stone, null, bounds, size * .045, size * .045);
+            dc.DrawLine(rim, bounds.TopLeft, bounds.TopRight);
+            dc.DrawLine(rim, bounds.TopLeft, bounds.BottomLeft);
         }
     }
 
@@ -590,7 +684,7 @@ public sealed class MapCanvas : FrameworkElement
             if (start >= 0)
                 dc.DrawRectangle(brush, null, new Rect(Bounds(start).TopLeft, Bounds(end).BottomRight));
         }
-        if (size >= 7)
+        if (size >= 7 && floorPattern == FloorPattern.Grid)
         {
             for (double x = MapCenterX + (origin.X - MapCenterX) % size; x < ActualWidth; x += size)
                 dc.DrawLine(Grid, new Point(x, 0), new Point(x, ActualHeight));
@@ -601,7 +695,7 @@ public sealed class MapCanvas : FrameworkElement
         }
     }
 
-    private void DrawPaperMap(DrawingContext dc, int[] tiles, bool underkeep)
+    private void DrawPaperMap(DrawingContext dc, int[] tiles, bool underkeep, Brush? accent)
     {
         var silhouette = new GeometryGroup { FillRule = FillRule.Nonzero };
         foreach (int tile in tiles)
@@ -618,8 +712,12 @@ public sealed class MapCanvas : FrameworkElement
             dc.Pop();
         }
         dc.DrawGeometry(PaperFloor, underkeep ? Stroke(PaperWallInk, Math.Clamp(size * .12, .8, 2)) : null, outline);
+        if (accent != null)
+            dc.DrawGeometry(accent, null, outline);
 
         // Keep the paper grid aligned with the cells, including the margins around the map.
+        if (floorPattern != FloorPattern.Grid)
+            return;
         double step = size;
         while (step < 7)
             step *= 2;
@@ -1055,6 +1153,52 @@ public sealed class MapCanvas : FrameworkElement
 
     private double MapCenterX => (ActualWidth + noteWidth) / 2;
 
+    internal static double FitTileSize(double width, double height, double columns, double rows, bool detail)
+    {
+        double fit = Math.Min(width / columns, height / rows);
+        return detail ? Math.Max(fit, Math.Min(width / 20, height / 14)) : fit;
+    }
+
+    private static Brush? UnderkeepAccent(string? name)
+    {
+        if (name == null)
+            return null;
+        if (name.Contains("mine", StringComparison.OrdinalIgnoreCase))
+            return MineAccent;
+        if (name.Contains("tower", StringComparison.OrdinalIgnoreCase))
+            return TowerAccent;
+        return name.Contains("forest", StringComparison.OrdinalIgnoreCase) || name.Contains("woods", StringComparison.OrdinalIgnoreCase)
+            ? ForestAccent : null;
+    }
+
+    private void TrackExploration(LevelMap? map)
+    {
+        (string?, int, int, int)? area = map == null ? null : (map.UnderkeepLevelName, map.OriginX, map.OriginY, map.Width);
+        if (area != explorationArea)
+        {
+            explorationArea = area;
+            exploredBefore.Clear();
+            recentTiles.Clear();
+            if (map != null)
+                exploredBefore.UnionWith(map.Tiles);
+        }
+        else if (map != null && exploredBefore.Count != map.Tiles.Count)
+        {
+            long now = Stopwatch.GetTimestamp();
+            exploredBefore.IntersectWith(map.Tiles);
+            foreach (int block in map.Tiles)
+                if (exploredBefore.Add(block) && SystemParameters.ClientAreaAnimation)
+                    recentTiles[block] = now;
+        }
+        foreach (int block in recentTiles.Where(tile => Stopwatch.GetElapsedTime(tile.Value).TotalSeconds >= 1.2)
+            .Select(tile => tile.Key).ToArray())
+            recentTiles.Remove(block);
+        if (recentTiles.Count == 0)
+            explorationTimer.Stop();
+        else if (!explorationTimer.IsEnabled)
+            explorationTimer.Start();
+    }
+
     private Point CenteredOrigin() =>
         new(MapCenterX - size * view.Width / 2, (ActualHeight - size * view.Height) / 2);
 
@@ -1089,8 +1233,18 @@ public sealed class MapCanvas : FrameworkElement
 
     internal void Fit()
     {
+        detailView = false;
         zoom = 1;
         focus = null;
+        InvalidateVisual();
+    }
+
+    internal void ShowDetail()
+    {
+        detailView = true;
+        zoom = 1;
+        if (Party >= 0)
+            focus = TileCenter(Party);
         InvalidateVisual();
     }
 

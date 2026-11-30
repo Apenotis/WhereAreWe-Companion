@@ -12,6 +12,13 @@ Require(!(profile with { FogEntrySize = 4 }).FitsModule(0x43F630 + 28, 28, 12, 1
     "A fog entry must contain two coordinates.");
 Console.WriteLine("PASS Underkeep build selection and profile bounds.");
 
+double nearScale = MapCanvas.FitTileSize(800, 560, 40, 40, detail: true);
+Require(nearScale == 40 && nearScale == MapCanvas.FitTileSize(800, 560, 80, 100, detail: true),
+    "Discovering remote areas must not shrink the close view.");
+Require(MapCanvas.FitTileSize(800, 560, 80, 100, detail: false) == 5.6,
+    "Fit must still display the entire discovered map.");
+Console.WriteLine("PASS stable Underkeep close view and full map fit.");
+
 var map = new LevelMap { Underkeep = true, CustomWidth = 3, CustomHeight = 3 };
 map.Tiles.UnionWith([1, 4, 7]);
 

@@ -62,6 +62,15 @@
      <ComboBoxItem Content="Wandstil · Linie"/>
      <ComboBoxItem Content="Wandstil · Doppellinie"/>
      <ComboBoxItem Content="Wandstil · Schraffur"/>
+     <ComboBoxItem Content="Wandstil · Mauerwerk"/>
+     <ComboBoxItem Content="Wandstil · Felskante"/>
+    </ComboBox>
+    <ComboBox x:Name="FloorPatternPicker" Width="155" Margin="0,0,7,5"
+              SelectionChanged="SelectFloorPattern" AutomationProperties.Name="Bodendarstellung" ToolTip="Bodendarstellung">
+     <ComboBoxItem Content="Boden · Raster"/>
+     <ComboBoxItem Content="Boden · Ohne Raster"/>
+     <ComboBoxItem Content="Boden · Rundkacheln"/>
+     <ComboBoxItem Content="Boden · Steinplatten"/>
     </ComboBox>
     <Button x:Name="UnderkeepSaveButton" Click="OpenUnderkeepSave" Content="Underkeep-Spielstand…"/>
     <Button Click="OpenGrimrockSave" Content="Grimrock-Spielstand…"/>
@@ -93,6 +102,8 @@
     <WrapPanel DockPanel.Dock="Top" Margin="4,0,4,4">
      <Button x:Name="PartyButton" Click="CenterParty" Content="Gruppe folgen" IsEnabled="False"/>
      <Button Click="FitMap" Content="Einpassen"/>
+     <Button x:Name="DetailViewButton" Click="ShowMapDetail" Content="Nahansicht" Visibility="Collapsed"
+             ToolTip="Den Kartenausschnitt in gut lesbarer Größe anzeigen"/>
      <Button Click="ToggleLegend" Content="Legende"/>
      <ComboBox x:Name="Levels" Width="230" Margin="0,0,7,5" SelectionChanged="SelectLevel" AutomationProperties.Name="Kartenebene"/>
 
