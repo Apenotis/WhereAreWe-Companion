@@ -10,41 +10,51 @@ using WhereAreWe.EyeOfTheBeholder;
 
 namespace WhereAreWe.Wpf;
 
-internal sealed class UnderkeepLive(SafeProcessHandle handle, long address) : IDisposable
+internal sealed class UnderkeepLive(SafeProcessHandle handle, long address, UnderkeepBuildProfile profile) : IDisposable
 {
-    private const string SupportedHash = "556F696519DB3A948F1EF1F37E4FDC23293C330D00D93399380DD2C3606055BA";
-    private const int MapStateRva = 0x43F630;
-    // The save writer serializes this string as current_level.
-    private const int LevelNameRva = 0x43F558;
-    private const int FogStateRva = 0x43F610;
-    private const int FogEntrySize = 20;
+    private const int MapStateSize = 28;
+    private const int LevelNameSize = 12;
+    private const int FogStateSize = 16;
 
     internal sealed record Sample(int X, int Y, DungeonFacing Facing, (int X, int Y, int Width, int Height) Bounds,
         string? LevelName = null);
 
-    private readonly byte[] state = new byte[28];
-    private readonly byte[] level = new byte[12];
-    private readonly byte[] levelCheck = new byte[12];
-    private readonly byte[] fogHeader = new byte[16];
-    private readonly byte[] fogCheck = new byte[16];
+    private readonly byte[] state = new byte[MapStateSize];
+    private readonly byte[] level = new byte[LevelNameSize];
+    private readonly byte[] levelCheck = new byte[LevelNameSize];
+    private readonly byte[] fogHeader = new byte[FogStateSize];
+    private readonly byte[] fogCheck = new byte[FogStateSize];
     private readonly byte[] name = new byte[128];
     private string? fogLevel;
     private int fogCount = -1;
     private long fogAddress;
 
-    internal static UnderkeepLive? Connect(Process process)
+    internal static UnderkeepLive? Connect(Process process, out string? reason)
     {
+        reason = "Live-Zugriff fehlgeschlagen";
         try
         {
             using var module = process.MainModule;
-            if (module == null || module.ModuleMemorySize <= MapStateRva + 28)
+            if (module == null)
                 return null;
             using var executable = File.OpenRead(module.FileName);
-            if (Convert.ToHexString(SHA256.HashData(executable)) != SupportedHash)
+            var selectedProfile = UnderkeepBuildProfile.Find(Convert.ToHexString(SHA256.HashData(executable)));
+            if (selectedProfile == null)
+            {
+                reason = "Diese Spielversion wird live noch nicht unterstützt";
                 return null;
+            }
+            if (!selectedProfile.FitsModule(module.ModuleMemorySize, MapStateSize, LevelNameSize, FogStateSize))
+            {
+                reason = $"Live-Profil für Steam-Build {selectedProfile.SteamBuild} passt nicht zum geladenen Modul";
+                return null;
+            }
             var handle = OpenProcess(0x410, false, process.Id);
             if (!handle.IsInvalid)
-                return new UnderkeepLive(handle, module.BaseAddress.ToInt64());
+            {
+                reason = null;
+                return new UnderkeepLive(handle, module.BaseAddress.ToInt64(), selectedProfile);
+            }
             handle.Dispose();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException
@@ -54,8 +64,8 @@ internal sealed class UnderkeepLive(SafeProcessHandle handle, long address) : ID
 
     internal Sample? Read()
     {
-        if (!ReadBytes(address + LevelNameRva, level, level.Length)
-            || !ReadBytes(address + MapStateRva, state, state.Length))
+        if (!ReadBytes(address + profile.LevelNameRva, level, level.Length)
+            || !ReadBytes(address + profile.MapStateRva, state, state.Length))
             return null;
         long pointer = BinaryPrimitives.ReadInt64LittleEndian(level);
         int length = Int(level, 8);
@@ -64,14 +74,14 @@ internal sealed class UnderkeepLive(SafeProcessHandle handle, long address) : ID
         if (width is < 1 or > 512 || height is < 1 or > 512 || facing is < 0 or > 3
             || (long)x - left < 0 || (long)x - left >= width || (long)y - top < 0 || (long)y - top >= height
             || length is < 1 or > 128 || !ReadBytes(pointer, name, length)
-            || !ReadBytes(address + LevelNameRva, levelCheck, levelCheck.Length) || !level.AsSpan().SequenceEqual(levelCheck))
+            || !ReadBytes(address + profile.LevelNameRva, levelCheck, levelCheck.Length) || !level.AsSpan().SequenceEqual(levelCheck))
             return null;
         return new(x, y, (DungeonFacing)facing, (left, top, width, height), Encoding.UTF8.GetString(name, 0, length));
     }
 
     internal IReadOnlyList<(int X, int Y)> ReadNewFog(Sample sample)
     {
-        if (!ReadBytes(address + FogStateRva, fogHeader, fogHeader.Length))
+        if (!ReadBytes(address + profile.FogStateRva, fogHeader, fogHeader.Length))
             return [];
         int count = Int(fogHeader, 0);
         long pointer = BinaryPrimitives.ReadInt64LittleEndian(fogHeader.AsSpan(8));
@@ -79,14 +89,14 @@ internal sealed class UnderkeepLive(SafeProcessHandle handle, long address) : ID
             || (fogLevel == sample.LevelName && fogCount == count && fogAddress == pointer))
             return [];
 
-        var cells = new byte[count * FogEntrySize];
-        if (!ReadBytes(pointer, cells, cells.Length) || !ReadBytes(address + FogStateRva, fogCheck, fogCheck.Length)
+        var cells = new byte[count * profile.FogEntrySize];
+        if (!ReadBytes(pointer, cells, cells.Length) || !ReadBytes(address + profile.FogStateRva, fogCheck, fogCheck.Length)
             || !fogCheck.AsSpan().SequenceEqual(fogHeader)
-            || !ReadBytes(address + LevelNameRva, levelCheck, levelCheck.Length) || !level.AsSpan().SequenceEqual(levelCheck))
+            || !ReadBytes(address + profile.LevelNameRva, levelCheck, levelCheck.Length) || !level.AsSpan().SequenceEqual(levelCheck))
             return [];
 
         var result = new List<(int X, int Y)>(count);
-        for (int offset = 0; offset < cells.Length; offset += FogEntrySize)
+        for (int offset = 0; offset < cells.Length; offset += profile.FogEntrySize)
         {
             int x = Int(cells, offset), y = Int(cells, offset + 4);
             if ((long)x - sample.Bounds.X < 0 || (long)x - sample.Bounds.X >= sample.Bounds.Width

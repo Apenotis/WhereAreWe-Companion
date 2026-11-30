@@ -219,7 +219,7 @@ internal static class UnderkeepSave
         return (Read("de"), Read("en"));
     }
 
-    private static void ApplyLayout(Dictionary<object, object> layout, HashSet<string> wallTypes,
+    internal static void ApplyLayout(Dictionary<object, object> layout, HashSet<string> wallTypes,
         Dictionary<object, object> savedLevel, LevelMap map, Func<(int X, int Y), int> block,
         (Dictionary<object, object>? German, Dictionary<object, object>? English) texts)
     {

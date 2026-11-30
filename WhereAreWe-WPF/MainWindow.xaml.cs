@@ -70,6 +70,7 @@ public partial class MainWindow : Window
     private DateTime nextUnderkeepScan;
     private DateTime nextUnderkeepConnect;
     private (string Path, DateTime Modified, long Length) underkeepStamp;
+    private string? underkeepConnectionReason;
     private bool closed;
     private DateTime nextScan;
     private bool live;
@@ -477,6 +478,14 @@ public partial class MainWindow : Window
             : Overview.Map?.Underkeep == true ? (underkeepAutomatic ? (underkeepLiveLevel == level ? "Underkeep · Live-Position" : "Underkeep · wird beim Speichern aktualisiert") : "Underkeep · gespeicherter Kartenstand") : demo ? "Beispielkarte · ohne ScummVM" : imported != null ? (imported.GetValueOrDefault(level)?.Title != null ? "Kartenvorschau · Erics Kartenbuch" : "Kartenbuch · lokale Vorschau") : live && position != null
             ? $"Live · {(session is DosBoxEobSession ? "DOSBox" : "ScummVM")} · {MapLabel(position.Level)} · Feld {Coordinates(position.Level, position.Block)}"
             : "Warte auf eine geladene Partie in ScummVM oder DOSBox.";
+        if (!demo && (imported == null || underkeepAutomatic) && underkeepProcessId != 0
+            && Overview.Map?.Grimrock != true && !live)
+        {
+            if (Overview.Map?.Underkeep != true)
+                Status.Text = "Underkeep erkannt · warte auf eine geladene Partie";
+            if (underkeepConnectionReason is { } reason)
+                Status.Text += " · " + reason;
+        }
         ShowSelection();
         UpdateNoteSearch();
     }
@@ -745,12 +754,21 @@ public partial class MainWindow : Window
                 var stamp = (latest.FullName, latest.LastWriteTimeUtc, latest.Length);
                 if (stamp == previous)
                     return (pid, previous, (Dictionary<int, LevelMap>?)null, 0);
-                var loaded = UnderkeepSave.Load(latest.FullName);
-                return (pid, stamp, (Dictionary<int, LevelMap>?)loaded.Maps, loaded.Current);
+                try
+                {
+                    var loaded = UnderkeepSave.Load(latest.FullName);
+                    return (pid, stamp, (Dictionary<int, LevelMap>?)loaded.Maps, loaded.Current);
+                }
+                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or FormatException)
+                {
+                    // A save can be replaced during the read. Keep it eligible for retry without blocking live detection.
+                    return (pid, previous, (Dictionary<int, LevelMap>?)null, 0);
+                }
             });
             if (closed || demo || (imported != null && !underkeepAutomatic))
                 return;
-            if (underkeepProcessId != result.Item1)
+            bool statusChanged = underkeepProcessId != result.Item1;
+            if (statusChanged)
             {
                 underkeepConnection?.Dispose();
                 underkeepConnection = null;
@@ -758,19 +776,22 @@ public partial class MainWindow : Window
                 underkeepLiveLevel = 0;
                 underkeepSavedLevel = 0;
                 underkeepProcessId = result.Item1;
+                underkeepConnectionReason = null;
+                underkeepStamp = default;
                 nextUnderkeepConnect = default;
             }
             if (underkeepProcessId != 0 && underkeepConnection == null && DateTime.UtcNow >= nextUnderkeepConnect)
             {
                 nextUnderkeepConnect = DateTime.UtcNow.AddSeconds(15);
-                var connection = await Task.Run(() =>
+                var (connection, reason) = await Task.Run(() =>
                 {
                     try
                     {
                         using var process = Process.GetProcessById(result.Item1);
-                        return UnderkeepLive.Connect(process);
+                        var candidate = UnderkeepLive.Connect(process, out string? failure);
+                        return (candidate, failure);
                     }
-                    catch (ArgumentException) { return null; }
+                    catch (ArgumentException) { return ((UnderkeepLive?)null, "Spielprozess nicht mehr verfügbar"); }
                 });
                 if (closed || demo || (imported != null && !underkeepAutomatic))
                 {
@@ -778,6 +799,8 @@ public partial class MainWindow : Window
                     return;
                 }
                 underkeepConnection = connection;
+                statusChanged |= underkeepConnectionReason != reason;
+                underkeepConnectionReason = reason;
             }
             if (result.Item1 == 0)
             {
@@ -790,6 +813,8 @@ public partial class MainWindow : Window
                     UpdateLevels();
                     Refresh();
                 }
+                else if (statusChanged)
+                    Refresh();
                 return;
             }
             if (result.Item3 != null)
@@ -798,6 +823,8 @@ public partial class MainWindow : Window
                 underkeepAutomatic = true;
                 ShowUnderkeep(result.Item3, result.Item4);
             }
+            else if (statusChanged)
+                Refresh();
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or FormatException)
         {

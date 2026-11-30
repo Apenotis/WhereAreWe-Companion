@@ -17,6 +17,14 @@ Die Versionsprüfung im Code ist maßgeblich. ScummVM verwendet denselben geprü
 
 ## Ablauf nach einem Update
 
+Bei laufendem Underkeep sucht der Mapper etwa alle zwei Sekunden nach dem jüngsten Steam-Spielstand und liest ihn bei einer Änderung automatisch ein. Im Spiel speichern reicht daher aus, um gespeicherte Türzustände zu aktualisieren. Die Live-Verbindung liefert Position, Blickrichtung und Erkundung. Der manuelle Import ist für eine Vorschau ohne laufendes Spiel gedacht. Die Schaltfläche wird im automatischen Betrieb ausgeblendet.
+
+Der lokale Underkeep-Regressionstest läuft ohne Spielinstallation mit `dotnet run --project tests/AdapterChecks -c Release`.
+
+Für Underkeep stehen Steam-Build-ID, EXE-SHA-256, Speicherpositionen und die Größe eines Nebeleintrags in `UnderkeepBuildProfile.cs`. Der Live-Reader wählt das Profil anhand der EXE-Prüfsumme und prüft, ob dessen Lesezugriffe in das geladene Modul passen. Bei einer unbekannten Prüfsumme bleibt der automatische Spielstandimport verfügbar, sofern das Format noch unterstützt wird.
+
+Für einen neuen Build die alte und neue EXE lokal vergleichen und die drei Speicherpositionen gezielt prüfen. Wenn das Datenlayout weiterhin dem Reader entspricht, einen neuen Profileintrag neben den vorhandenen setzen. Danach den Regressionstest ausführen und im Spiel Bewegung, Drehung, Erkundung, Gebietswechsel und Wiederverbindung prüfen. Hat sich der Aufbau der Daten geändert, muss auch der Reader angepasst werden.
+
 1. Spiel- oder Emulatorversion, Steam-Build-ID und gegebenenfalls EXE-SHA-256 erfassen. Mit dem letzten Eintrag und der Prüfung im betroffenen Reader vergleichen.
 2. Einen vorhandenen Spielstand laden. Automatische Erkennung, Bewegung und Drehung ohne Speichern, sichtbare Erkundung und Ebenenwechsel prüfen. Danach das Spiel bei geöffnetem Mapper neu starten.
 3. Bei geänderter EXE die neuen Datenstrukturen anhand der Vergleichswerte bestätigen, bevor der Fingerabdruck freigegeben wird. Bei geändertem Spielstandformat den Import separat prüfen. Kartenbibliothek und Darstellung unabhängig vom Reader gegenprüfen.

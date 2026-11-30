@@ -5,11 +5,12 @@
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <PlatformTarget>x64</PlatformTarget>
-    <Version>0.2.2</Version>
+    <Version>0.2.3</Version>
     <ImplicitUsings>enable</ImplicitUsings>
     <LegacySource Condition="'$(LegacySource)' == ''">../Legacy/Games/Eye_of_the_Beholder</LegacySource>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="AdapterChecks" />
     <EmbeddedResource Include="$(LegacySource)/../../Resources/Might_and_Magic_3/Might_and_Magic_3.waw" LogicalName="Mm3Maps.xml" />
     <EmbeddedResource Include="Mm3German.xml" LogicalName="Mm3German.xml" />
     <EmbeddedResource Include="XeenMaps.xml" LogicalName="XeenMaps.xml" />
