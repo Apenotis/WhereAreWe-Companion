@@ -45,8 +45,10 @@
              ValueChanged="ChangeNoteSize" AutoToolTipPlacement="TopLeft" AutomationProperties.Name="Schriftgröße der Notizen"/>
     </StackPanel>
     <Button Click="ToggleSearch" Content="Suche" ToolTip="Notizen durchsuchen"/>
-    <ComboBox x:Name="PalettePicker" Width="115" Margin="0,0,7,5" SelectionChanged="SelectPalette" AutomationProperties.Name="Kartenstil">
+    <ComboBox x:Name="PalettePicker" Width="155" Margin="0,0,7,5" SelectionChanged="SelectPalette" AutomationProperties.Name="Kartenstil">
      <ComboBoxItem Content="Dunkel"/><ComboBoxItem Content="Pergament"/><ComboBoxItem Content="Blaupause"/>
+     <ComboBoxItem Content="Silbergravur"/><ComboBoxItem Content="Alter Schrein"/>
+     <ComboBoxItem Content="Federzeichnung"/><ComboBoxItem Content="Kalksteinhöhle"/>
     </ComboBox>
     <ComboBox x:Name="WallWidthPicker" Width="132" Margin="0,0,7,5"
               SelectionChanged="SelectWallWidth" AutomationProperties.Name="Wandstärke"
@@ -64,6 +66,9 @@
      <ComboBoxItem Content="Wandstil · Schraffur"/>
      <ComboBoxItem Content="Wandstil · Mauerwerk"/>
      <ComboBoxItem Content="Wandstil · Felskante"/>
+     <ComboBoxItem Content="Wandstil · Geröllsaum"/>
+     <ComboBoxItem Content="Wandstil · Stichsaum"/>
+     <ComboBoxItem Content="Wandstil · Quaderfugen"/>
     </ComboBox>
     <ComboBox x:Name="FloorPatternPicker" Width="155" Margin="0,0,7,5"
               SelectionChanged="SelectFloorPattern" AutomationProperties.Name="Bodendarstellung" ToolTip="Bodendarstellung">
@@ -71,6 +76,8 @@
      <ComboBoxItem Content="Boden · Ohne Raster"/>
      <ComboBoxItem Content="Boden · Rundkacheln"/>
      <ComboBoxItem Content="Boden · Steinplatten"/>
+     <ComboBoxItem Content="Boden · Kopfstein"/>
+     <ComboBoxItem Content="Boden · Rasterkreuze"/>
     </ComboBox>
     <Button x:Name="UnderkeepSaveButton" Click="OpenUnderkeepSave" Content="Underkeep-Spielstand…"/>
     <Button Click="OpenGrimrockSave" Content="Grimrock-Spielstand…"/>

@@ -10,6 +10,8 @@
 
 WhereAreWe Mapper ist eine Windows-App für die 2D-Automap klassischer Rollenspiele und Underkeep. Öffne das Spiel und lade eine Partie. Der Mapper erkennt unterstützte Spiele automatisch und zeigt je nach Spiel erkundete Felder, die Gruppe, Wände, Türen und weitere Kartendetails.
 
+Unter **Kartenstil** findest du auch Silbergravur, Alter Schrein, Federzeichnung und Kalksteinhöhle. Für Wand- und Bodendarstellung gibt es eigene Menüs. Im Stil Pergament hebt ein leichtes Relief erkundete Innenbereiche vom Papier ab.
+
 | Spiel | Anbindung |
 | --- | --- |
 | Eye of the Beholder I | ScummVM 2026.4.0 (Windows x64) oder DOSBox 0.74-3. Deutsche und englische DOS-Ausgaben. |
@@ -36,6 +38,8 @@ Eigene Notizen und Kategoriesymbole sind in allen unterstützten Spielen per Rec
 ## English
 
 WhereAreWe Mapper is a Windows 2D automapper for classic RPGs and Underkeep. Run the game separately and load a save. Depending on the game, the mapper shows explored tiles, the party, walls, doors, and other map details.
+
+The **Kartenstil** (map style) menu includes Silver Engraving, Old Shrine, Pen Drawing, and Limestone Cave. Walls and floors have their own appearance menus. The Parchment style adds subtle relief to explored indoor areas.
 
 | Game | Connection |
 | --- | --- |

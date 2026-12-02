@@ -10,10 +10,10 @@ using WhereAreWe.EyeOfTheBeholder;
 
 namespace WhereAreWe.Wpf;
 
-internal enum WallPattern { Line, DoubleLine, Hatched, Masonry, Rock }
-internal enum FloorPattern { Grid, Plain, Rounded, Slabs }
+internal enum WallPattern { Line, DoubleLine, Hatched, Masonry, Rock, Stipple, Engraving, Ashlar }
+internal enum FloorPattern { Grid, Plain, Rounded, Slabs, Cobble, Crosses }
 
-public sealed class MapCanvas : FrameworkElement
+public sealed partial class MapCanvas : FrameworkElement
 {
     public MapCanvas()
     {
@@ -41,15 +41,18 @@ public sealed class MapCanvas : FrameworkElement
     };
     private static readonly Brush PaperWallInk = Ink(53, 34, 18);
     private static readonly Brush PaperWallShadow = Tint(68, 58, 34, 13);
+    private static readonly Brush PaperReliefShade = Tint(54, 75, 43, 21);
+    private static readonly Brush PaperReliefLight = Tint(116, 255, 247, 215);
     private static readonly Pen PaperDoor = Stroke(Ink(132, 73, 27), 3);
     private static readonly Brush PaperParty = Ink(13, 91, 82);
     private static readonly Brush PaperObject = Ink(103, 46, 125);
     private static readonly Brush PaperFixture = Ink(109, 56, 15);
     private static readonly Brush PaperWater = Ink(33, 83, 126);
     private static readonly Brush PaperStairs = Ink(51, 98, 42);
-    private Brush FixtureInk => Parchment ? PaperFixture : Amber;
-    private Brush ObjectInk => Parchment ? PaperObject : Lilac;
-    private Brush WaterInk => Parchment ? PaperWater : Ice;
+    private bool DarkSymbols => Parchment || ReferenceStyle != null;
+    private Brush FixtureInk => DarkSymbols ? PaperFixture : Amber;
+    private Brush ObjectInk => DarkSymbols ? PaperObject : Lilac;
+    private Brush WaterInk => DarkSymbols ? PaperWater : Ice;
     private static readonly Brush BlueprintFloor = Ink(38, 82, 140);
     private static readonly Pen BlueprintGrid = Stroke(Ink(69, 117, 176), .65);
     private static readonly Brush BlueprintWallInk = Ink(218, 235, 254);
@@ -68,7 +71,7 @@ public sealed class MapCanvas : FrameworkElement
     {
         wallWidth = double.IsFinite(width) ? Math.Clamp(width, 1, 7) : 2.5;
         Brush ink = color is Color custom ? Ink(custom.R, custom.G, custom.B)
-            : Parchment ? PaperWallInk : Theme == 2 ? BlueprintWallInk : DarkWallInk;
+            : ReferenceStyle is { } style ? style.Wall : Parchment ? PaperWallInk : Theme == 2 ? BlueprintWallInk : DarkWallInk;
         wallPen = Stroke(ink, wallWidth);
         InvalidateVisual();
     }
@@ -134,7 +137,8 @@ public sealed class MapCanvas : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
-        dc.DrawRectangle(Parchment ? ParchmentPaper : Brushes.Transparent, null, new Rect(RenderSize));
+        var reference = ReferenceStyle;
+        dc.DrawRectangle(reference?.Background ?? (Parchment ? ParchmentPaper : Brushes.Transparent), null, new Rect(RenderSize));
 
         size = 0;
         var map = Map;
@@ -196,7 +200,9 @@ public sealed class MapCanvas : FrameworkElement
         Brush? areaAccent = map.Underkeep ? UnderkeepAccent(map.UnderkeepLevelName) : null;
         TrackExploration(map.Underkeep ? map : null);
         bool surface = LevelMap.IsOverworld(map.Level);
-        if (Parchment && !surface)
+        if (reference != null && !surface)
+            DrawReferenceFloor(dc, map, visibleTiles, reference);
+        else if (Parchment && !surface)
             DrawPaperMap(dc, visibleTiles, map.Underkeep || map.Grimrock2, areaAccent);
         else if (!surface)
             foreach (int block in visibleTiles)
@@ -213,10 +219,13 @@ public sealed class MapCanvas : FrameworkElement
         else
             foreach (int block in visibleTiles)
                 if (map.FillAt(block) is { } fill)
-                    dc.DrawRectangle(fill, floorPattern == FloorPattern.Grid ? Grid : null, Bounds(block));
+                    dc.DrawRectangle(fill, floorPattern == FloorPattern.Grid ? reference?.Grid ?? Grid : null, Bounds(block));
 
-        if (size >= 8 && floorPattern is FloorPattern.Rounded or FloorPattern.Slabs)
+        if (size >= 8 && floorPattern is FloorPattern.Rounded or FloorPattern.Slabs or FloorPattern.Cobble or FloorPattern.Crosses)
             DrawFloorPattern(dc, visibleTiles);
+
+        var shapedEdges = reference != null && !surface
+            ? DrawReferenceWalls(dc, map, visibleTiles, reference) : null;
 
         double lineWidth = wallWidth + (Parchment ? .35 : 0);
         var scaledWall = lineWidth != wallWidth || size < lineWidth * 2
@@ -243,9 +252,9 @@ public sealed class MapCanvas : FrameworkElement
                     var edge = map.Edge(block, side);
                     var start = corners[side];
                     var end = corners[(side + 1) % 4];
-                    if (edge == DungeonEdge.Wall)
+                    if (edge == DungeonEdge.Wall && shapedEdges?.Contains(block * 4 + side) != true)
                     {
-                        bool rough = wallPattern == WallPattern.Rock && detailWall != null;
+                        bool rough = wallPattern == WallPattern.Rock && size >= 10;
                         if (inkShadow != null && !rough)
                         {
                             var offset = new Vector(.6, 1);
@@ -337,7 +346,7 @@ public sealed class MapCanvas : FrameworkElement
             var center = Center(Bounds(Party));
             var facing = new Vector[] { new(0, -1), new(1, 0), new(0, 1), new(-1, 0) }[(int)Facing];
             var cross = new Vector(-facing.Y, facing.X);
-            Polygon(dc, Parchment ? PaperParty : Mint, center + facing * (size * .35),
+            Polygon(dc, DarkSymbols ? PaperParty : Mint, center + facing * (size * .35),
                 center - facing * (size * .25) + cross * (size * .25),
                 center - facing * (size * .25) - cross * (size * .25));
         }
@@ -359,6 +368,45 @@ public sealed class MapCanvas : FrameworkElement
         var along = (end - start) / size;
         var outside = new Vector(along.Y, -along.X);
         double depth = Math.Min(size * .24, Math.Max(3, wallWidth + 2));
+        if (wallPattern == WallPattern.Stipple)
+        {
+            double radius = Math.Clamp(size * .035, .6, 2.2);
+            foreach (var (alongEdge, outward) in MapPatternGeometry.BorderDots)
+            {
+                var dot = start + (end - start) * alongEdge + outside * (size * outward);
+                dc.DrawEllipse(detail.Brush, null, dot, radius, radius);
+            }
+            return;
+        }
+        if (wallPattern == WallPattern.Engraving)
+        {
+            int row = 0;
+            foreach (var (from, to, reach) in WallOrnaments.Engraving)
+            {
+                bool inner = row++ % 2 == 0;
+                var a = start + (end - start) * (inner ? from : to) + outside * (size * (inner ? .045 : .095));
+                var b = start + (end - start) * (inner ? to : from) + outside * (size * reach);
+                dc.DrawLine(detail, a, b);
+            }
+            return;
+        }
+        if (wallPattern == WallPattern.Ashlar)
+        {
+            foreach (var (from, to, height) in WallOrnaments.Ashlar)
+            {
+                var a = start + (end - start) * from + outside * (size * .045);
+                var b = start + (end - start) * to + outside * (size * .045);
+                var top = outside * (size * height);
+                var block = new StreamGeometry();
+                using (var path = block.Open())
+                {
+                    path.BeginFigure(a, true, true);
+                    path.PolyLineTo([a + top, b + top, b], true, false);
+                }
+                dc.DrawGeometry(DarkTile, detail, block);
+            }
+            return;
+        }
         if (wallPattern is WallPattern.DoubleLine or WallPattern.Masonry)
         {
             dc.DrawLine(detail, start + outside * depth - along * depth, end + outside * depth + along * depth);
@@ -402,6 +450,31 @@ public sealed class MapCanvas : FrameworkElement
         foreach (int tile in tiles)
         {
             var bounds = Bounds(tile);
+            if (floorPattern == FloorPattern.Cobble)
+            {
+                var points = MapPatternGeometry.CobbleOutline;
+                var geometry = new StreamGeometry();
+                using (var path = geometry.Open())
+                {
+                    Point At((double X, double Y) p) => bounds.TopLeft + new Vector(size * p.X, size * p.Y);
+                    path.BeginFigure(At(points[0]), true, true);
+                    foreach (var point in points[1..])
+                        path.LineTo(At(point), true, false);
+                }
+                dc.DrawGeometry(tile % 3 == 0 ? DarkTile : LightTile, rim, geometry);
+                continue;
+            }
+            if (floorPattern == FloorPattern.Crosses)
+            {
+                double arm = Math.Clamp(size * .045, .7, 3.2);
+                foreach (var (x, y) in MapPatternGeometry.WayCrosses)
+                {
+                    var center = bounds.TopLeft + new Vector(size * x, size * y);
+                    dc.DrawLine(rim, center - new Vector(arm, 0), center + new Vector(arm, 0));
+                    dc.DrawLine(rim, center - new Vector(0, arm), center + new Vector(0, arm));
+                }
+                continue;
+            }
             bounds.Inflate(-size * .09, -size * .09);
             if (floorPattern == FloorPattern.Rounded)
             {
@@ -711,9 +784,18 @@ public sealed class MapCanvas : FrameworkElement
             dc.DrawGeometry(PaperShadows[layer], Stroke(PaperShadows[layer], spread * 2), outline);
             dc.Pop();
         }
+        double lift = Math.Clamp(size * .055, .65, 2.4);
+        dc.PushTransform(new TranslateTransform(lift * .65, lift));
+        dc.DrawGeometry(PaperReliefShade, null, outline);
+        dc.Pop();
         dc.DrawGeometry(PaperFloor, underkeep ? Stroke(PaperWallInk, Math.Clamp(size * .12, .8, 2)) : null, outline);
         if (accent != null)
             dc.DrawGeometry(accent, null, outline);
+        dc.PushClip(outline);
+        dc.PushTransform(new TranslateTransform(lift * .65, lift));
+        dc.DrawGeometry(null, Stroke(PaperReliefLight, lift), outline);
+        dc.Pop();
+        dc.Pop();
 
         // Keep the paper grid aligned with the cells, including the margins around the map.
         if (floorPattern != FloorPattern.Grid)
@@ -774,7 +856,7 @@ public sealed class MapCanvas : FrameworkElement
         double halfDepth = Math.Max(length * .08, 1.25);
         var left = center - axis * halfWidth;
         var right = center + axis * halfWidth;
-        var pen = Stroke(Parchment ? PaperWallInk : DarkWallInk, Math.Clamp(length * .045, 1, 2.5));
+        var pen = Stroke(ReferenceStyle?.Wall ?? (Parchment ? PaperWallInk : DarkWallInk), Math.Clamp(length * .045, 1, 2.5));
         dc.DrawLine(pen, start, left);
         dc.DrawLine(pen, right, end);
 
@@ -875,7 +957,7 @@ public sealed class MapCanvas : FrameworkElement
                 if (Map?.Grimrock2 == true && Grimrock2Sprites.Draw(dc, 12,
                     feature == DungeonTileFeature.StairsUp ? 0 : 4, p, tileSize * .68))
                     break;
-                var stairInk = Parchment ? PaperStairs : Lime;
+                var stairInk = DarkSymbols ? PaperStairs : Lime;
                 var stairPen = Stroke(stairInk, Math.Clamp(r * .19, 1, 2.1));
                 double sign = feature == DungeonTileFeature.StairsUp ? -1 : 1;
                 var start = new Point(x - r * 1.10, y + r * .72);
@@ -1106,7 +1188,7 @@ public sealed class MapCanvas : FrameworkElement
             });
         }
 
-        Add(PartyLegend, "Gruppe", (dc, p) => Polygon(dc, Parchment ? PaperParty : Mint,
+        Add(PartyLegend, "Gruppe", (dc, p) => Polygon(dc, DarkSymbols ? PaperParty : Mint,
             new Point(p.X, p.Y - 6), new Point(p.X - 5, p.Y + 5), new Point(p.X + 5, p.Y + 5)));
         Add(EdgeLegend(DungeonEdge.Door), "Tür geschlossen", (dc, p) => DrawDoor(dc, DungeonEdge.Door,
             new Point(p.X - 8, p.Y), new Point(p.X + 8, p.Y)));

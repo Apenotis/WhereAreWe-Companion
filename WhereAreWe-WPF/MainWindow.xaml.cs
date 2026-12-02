@@ -138,7 +138,7 @@ public partial class MainWindow : Window
             Top = y;
         }
         SetLayout(settings.Compact, false);
-        PalettePicker.SelectedIndex = Math.Clamp(settings.Theme, 0, 2);
+        PalettePicker.SelectedIndex = Math.Clamp(settings.Theme, 0, PalettePicker.Items.Count - 1);
         ShowWallWidth();
         WallPatternPicker.SelectedIndex = Math.Clamp(settings.WallPattern, 0, WallPatternPicker.Items.Count - 1);
         FloorPatternPicker.SelectedIndex = Math.Clamp(settings.FloorPattern, 0, FloorPatternPicker.Items.Count - 1);
@@ -1216,6 +1216,8 @@ public partial class MainWindow : Window
             return;
         settings.Theme = PalettePicker.SelectedIndex;
         ApplyPalette();
+        if (IsLoaded)
+            Persist();
     }
 
     private void ApplyPalette()
