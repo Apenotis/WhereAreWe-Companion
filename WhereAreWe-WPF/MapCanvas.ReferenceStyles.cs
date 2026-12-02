@@ -17,12 +17,12 @@ public sealed partial class MapCanvas
 
     private static readonly ReferencePalette[] ReferencePalettes =
     [
-        new(0, Texture(0, 29, 29, 33), Ink(235, 231, 220), Ink(218, 215, 208),
-            Ink(55, 55, 60), Texture(3, 170, 170, 174), Stroke(Tint(122, 91, 87, 84), .75)),
+        new(0, Texture(0, 24, 29, 34), Ink(231, 237, 241), Ink(222, 230, 235),
+            Ink(39, 45, 50), Ink(155, 169, 180), Stroke(Tint(105, 76, 91, 105), .69)),
         new(1, Texture(1, 103, 90, 67), Ink(192, 172, 124), Ink(176, 152, 100),
             Ink(63, 47, 29), Texture(1, 136, 117, 77), Stroke(Tint(150, 73, 56, 36), .85)),
-        new(2, Texture(2, 231, 226, 216), Ink(253, 252, 248), Ink(250, 249, 244),
-            Ink(35, 32, 29), Ink(35, 32, 29), Stroke(Tint(100, 92, 83, 75), .7)),
+        new(2, Ink(252, 252, 252), Ink(249, 249, 249), Ink(247, 247, 247),
+            Ink(31, 31, 31), Ink(31, 31, 31), Stroke(Tint(192, 35, 35, 35), .7)),
         new(3, Texture(2, 225, 224, 219), Ink(252, 251, 248), Ink(247, 246, 242),
             Ink(45, 43, 40), Texture(3, 145, 143, 138), Stroke(Tint(120, 89, 84, 78), .75))
     ];
@@ -61,22 +61,14 @@ public sealed partial class MapCanvas
         {
             Rect tile = Bounds(block);
             uint grain = TileVariation(block);
-            if (size >= 8)
+            bool clip = size >= 8 && !manualWallPattern;
+            if (clip)
                 dc.PushClip(ReferenceTileShape(map, block, tile, style));
             dc.DrawRectangle(grain % 5 == 0 ? style.Alternate : style.Floor, null, tile);
             if (size < 8 || floorPattern != FloorPattern.Grid)
             {
-                if (size >= 8)
+                if (clip)
                     dc.Pop();
-                continue;
-            }
-            if (style.Kind == 2)
-            {
-                // Small corner marks evoke a pencil grid without filling the corridors with lines.
-                double leg = size * .26;
-                dc.DrawLine(style.Grid, tile.TopLeft, tile.TopLeft + new Vector(leg, 0));
-                dc.DrawLine(style.Grid, tile.TopLeft, tile.TopLeft + new Vector(0, leg));
-                dc.Pop();
                 continue;
             }
             dc.DrawLine(style.Grid, tile.TopLeft, tile.TopRight);
@@ -84,12 +76,13 @@ public sealed partial class MapCanvas
             if (style.Kind == 1 && grain % 7 == 0)
                 dc.DrawLine(style.Grid, tile.TopLeft + new Vector(size * .53, 0),
                     tile.TopLeft + new Vector(size * .7, size * .25));
-            dc.Pop();
+            if (clip)
+                dc.Pop();
         }
     }
 
     private double ReferenceTrim(ReferencePalette style) =>
-        size * (style.Kind switch { 0 => .26, 1 => .25, 2 => .18, _ => .39 });
+        size * (style.Kind switch { 0 => .31, 1 => .25, 2 => 0, _ => .39 });
 
     private static bool ReferenceBoundary(LevelMap map, int block, int side)
     {
@@ -147,6 +140,7 @@ public sealed partial class MapCanvas
         var edges = new List<(int Key, Point Start, Point End)>();
         var joints = new Dictionary<Point, List<Point>>();
         var doorCorners = new HashSet<Point>();
+        var openings = new List<(Point Start, Point End)>();
         foreach (int block in tiles)
         {
             int column = block % map.Width, row = block / map.Width;
@@ -160,6 +154,8 @@ public sealed partial class MapCanvas
                 {
                     doorCorners.Add(a);
                     doorCorners.Add(b);
+                    if (style.Kind == 2)
+                        openings.Add((a, b));
                 }
                 if (!ReferenceBoundary(map, block, side))
                     continue;
@@ -177,6 +173,12 @@ public sealed partial class MapCanvas
             if (!joints.TryGetValue(at, out var neighbors))
                 joints[at] = neighbors = new List<Point>(2);
             neighbors.Add(toward);
+        }
+
+        if (style.Kind == 2)
+        {
+            PaintLimestoneWalls(dc, map, tiles, Pixel, edges, openings);
+            return edges.Select(e => e.Key).ToHashSet();
         }
 
         foreach (var (key, a, b) in edges)
@@ -198,25 +200,23 @@ public sealed partial class MapCanvas
                     else
                         Polygon(dc, style.Border, start, start + edge, start + edge + rim, start + rim);
                     if (style.Kind == 0)
-                        dc.DrawLine(seam, start + rim, start + edge + rim);
+                    {
+                        var bright = Stroke(Ink(225, 235, 241), Math.Clamp(size * .047, .75, 1.65));
+                        var groove = Stroke(Ink(78, 93, 106), Math.Clamp(size * .035, .65, 1.15));
+                        dc.DrawLine(groove, start + rim, end + rim);
+                        dc.DrawLine(bright, start + rim * .77, end + rim * .77);
+                        dc.DrawLine(groove, start + rim * .35, end + rim * .35);
+                        dc.DrawLine(bright, start + rim * .21, end + rim * .21);
+                    }
                 }
-                int marks = style.Kind switch { 2 => 13, 3 => 9, _ => 5 };
+                int marks = style.Kind switch { 0 => 0, 3 => 9, _ => 5 };
                 for (int i = 0; i < marks; i++)
                 {
                     variation = unchecked(variation * 1664525u + 1013904223u);
                     double along = .08 + .84 * (variation & 255) / 255.0;
                     double offset = .27 + .65 * ((variation >> 8) & 255) / 255.0;
                     Point point = start + edge * along + outside * (depth * offset);
-                    if (style.Kind == 2)
-                    {
-                        double slant = (i % 4 < 2 ? .12 : -.12);
-                        dc.DrawLine(seam, point - outside * (depth * .24),
-                            point + outside * (depth * .44) + edge * slant);
-                    }
-                    else if (style.Kind == 0)
-                        dc.DrawLine(seam, point - outside * (depth * .16), point + outside * (depth * .16));
-                    else
-                        dc.DrawEllipse(style.Wall, null, point, i % 3 == 0 ? 1.15 : .65, .65);
+                    dc.DrawEllipse(style.Wall, null, point, i % 3 == 0 ? 1.15 : .65, .65);
                 }
                 dc.DrawLine(border, start, end);
                 if (wallPattern is not (WallPattern.Line or WallPattern.Rock))

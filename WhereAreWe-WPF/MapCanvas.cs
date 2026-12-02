@@ -11,13 +11,14 @@ using WhereAreWe.EyeOfTheBeholder;
 namespace WhereAreWe.Wpf;
 
 internal enum WallPattern { Line, DoubleLine, Hatched, Masonry, Rock, Stipple, Engraving, Ashlar }
-internal enum FloorPattern { Grid, Plain, Rounded, Slabs, Cobble, Crosses }
+internal enum FloorPattern { Grid, Plain, Rounded, Slabs, Cobble, Crosses, Limestone }
 
 public sealed partial class MapCanvas : FrameworkElement
 {
     public MapCanvas()
     {
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
+        AddVisualChild(markerOverlay);
         explorationTimer.Tick += (_, _) => InvalidateVisual();
         Unloaded += (_, _) => explorationTimer.Stop();
     }
@@ -59,6 +60,7 @@ public sealed partial class MapCanvas : FrameworkElement
     private Pen wallPen = Stroke(DarkWallInk, 2.5);
     private double wallWidth = 2.5;
     private WallPattern wallPattern;
+    private bool manualWallPattern;
     private FloorPattern floorPattern;
     private static readonly Brush LightTile = Tint(48, 255, 248, 219);
     private static readonly Brush DarkTile = Tint(30, 20, 22, 26);
@@ -68,6 +70,9 @@ public sealed partial class MapCanvas : FrameworkElement
     internal bool EnglishUi { get; set; } = true;
     private bool Parchment => Theme == 1;
     private Brush? customBackground;
+    private int paperSheet;
+    private Rect mapInkArea;
+    private Color paperSheetColor;
     internal Color DefaultMapBackgroundColor => Theme switch
     {
         1 => Color.FromRgb(206, 171, 131),
@@ -79,9 +84,24 @@ public sealed partial class MapCanvas : FrameworkElement
         _ => Color.FromRgb(24, 37, 45)
     };
 
-    internal void SetMapBackground(Color? color)
+    internal Color BackgroundBaseColor(int paper) => paper switch
     {
-        customBackground = color is not { } rgb ? null
+        1 => Color.FromRgb(186, 152, 100),
+        2 => Color.FromRgb(203, 169, 124),
+        3 => Color.FromRgb(217, 207, 182),
+        4 => Color.FromRgb(226, 199, 148),
+        5 => Color.FromRgb(201, 185, 153),
+        6 => Color.FromRgb(238, 230, 207),
+        _ => DefaultMapBackgroundColor
+    };
+
+    internal void SetMapBackground(Color? color, int paper = 0)
+    {
+        paperSheet = paper is >= 4 and <= 6 ? paper : 0;
+        paperSheetColor = color ?? BackgroundBaseColor(paper);
+        int grain = paperSheet == 6 ? 4 : paperSheet != 0 ? 2 : paper;
+        customBackground = grain is >= 1 and <= 4 ? PaperBackground.Create(grain, paperSheetColor)
+            : color is not { } rgb ? null
             : ReferenceStyle is { Kind: 1 } ? Texture(1, rgb.R, rgb.G, rgb.B)
             : Ink(rgb.R, rgb.G, rgb.B);
         InvalidateVisual();
@@ -96,9 +116,10 @@ public sealed partial class MapCanvas : FrameworkElement
         InvalidateVisual();
     }
 
-    internal void SetWallPattern(WallPattern pattern)
+    internal void SetWallPattern(WallPattern pattern, bool useOverride = false)
     {
         wallPattern = pattern;
+        manualWallPattern = useOverride;
         InvalidateVisual();
     }
 
@@ -132,6 +153,8 @@ public sealed partial class MapCanvas : FrameworkElement
     private Rect noteScrollThumb = Rect.Empty;
     private double? noteScrollGrab;
     internal event Action<int>? NoteMarkerClicked;
+    internal event Func<int, bool>? TransitionClicked;
+    internal Func<int, bool>? CanJumpTransition { get; set; }
     internal bool EnglishNotes { get; set; }
 
     internal void ScrollToNote(int block)
@@ -160,8 +183,14 @@ public sealed partial class MapCanvas : FrameworkElement
     {
         base.OnRender(dc);
         var reference = ReferenceStyle;
-        dc.DrawRectangle(customBackground ?? reference?.Background
-            ?? (Parchment ? ParchmentPaper : Brushes.Transparent), null, new Rect(RenderSize));
+        noteWidth = NotePaneWidth;
+        var paperArea = new Rect(noteWidth, 0, Math.Max(0, ActualWidth - noteWidth), ActualHeight);
+        mapInkArea = PaperSheetEdge.ContentArea(paperArea, paperSheet);
+        if (paperSheet != 0 && customBackground != null)
+            PaperSheetEdge.Draw(dc, paperArea, paperSheet, paperSheetColor, customBackground);
+        else
+            dc.DrawRectangle(customBackground ?? reference?.Background
+                ?? (Parchment ? ParchmentPaper : Brushes.Transparent), null, paperArea);
 
         size = 0;
         var map = Map;
@@ -173,9 +202,9 @@ public sealed partial class MapCanvas : FrameworkElement
             noteOffset = 0;
             hoveredNote = null;
         }
-        noteWidth = NotePaneWidth;
         if (map == null || map.Tiles.Count == 0)
         {
+            UpdateMarkerOverlay();
             TrackExploration(null);
             var message = new FormattedText(EnglishUi ? "No tiles mapped yet" : "Noch keine Felder erfasst", CultureInfo.CurrentCulture,
                 FlowDirection.LeftToRight, new Typeface("Segoe UI"), 13, WaterInk, VisualTreeHelper.GetDpi(this).PixelsPerDip);
@@ -183,7 +212,10 @@ public sealed partial class MapCanvas : FrameworkElement
             return;
         }
         if (ActualWidth < 14 || ActualHeight < 14)
+        {
+            UpdateMarkerOverlay();
             return;
+        }
 
         int left = map.Tiles.Min(tile => tile % map.Width);
         int top = map.Tiles.Min(tile => tile / map.Width);
@@ -191,14 +223,14 @@ public sealed partial class MapCanvas : FrameworkElement
         int bottom = map.Tiles.Max(tile => tile / map.Width);
         view = new Rect(left, top, right - left + 1, bottom - top + 1);
 
-        size = zoom * FitTileSize(ActualWidth - noteWidth - 12, ActualHeight - 12, view.Width, view.Height,
+        size = zoom * FitTileSize(mapInkArea.Width - 12, mapInkArea.Height - 12, view.Width, view.Height,
             detailView && map.Underkeep);
         Point? currentCenter = FollowParty && Party >= 0 ? TileCenter(Party) : focus;
         origin = currentCenter is Point cameraCenter
             ? new Point(MapCenterX - (cameraCenter.X - view.X) * size, ActualHeight / 2 - (cameraCenter.Y - view.Y) * size)
             : CenteredOrigin();
 
-        dc.PushClip(new RectangleGeometry(new Rect(noteWidth, 0, ActualWidth - noteWidth, ActualHeight)));
+        dc.PushClip(new RectangleGeometry(mapInkArea));
 
         var noteNumbers = new Dictionary<int, int>();
         var sharedNumbers = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -223,7 +255,11 @@ public sealed partial class MapCanvas : FrameworkElement
         Brush? areaAccent = map.Underkeep ? UnderkeepAccent(map.UnderkeepLevelName) : null;
         TrackExploration(map.Underkeep ? map : null);
         bool surface = LevelMap.IsOverworld(map.Level);
-        if (reference != null && !surface)
+        if (!surface && floorPattern == FloorPattern.Limestone)
+        {
+            PaintLimestoneFloor(dc, map, visibleTiles);
+        }
+        else if (reference != null && !surface)
             DrawReferenceFloor(dc, map, visibleTiles, reference);
         else if (Parchment && !surface)
             DrawPaperMap(dc, visibleTiles, map.Underkeep || map.Grimrock2, areaAccent);
@@ -247,7 +283,7 @@ public sealed partial class MapCanvas : FrameworkElement
         if (size >= 8 && floorPattern is FloorPattern.Rounded or FloorPattern.Slabs or FloorPattern.Cobble or FloorPattern.Crosses)
             DrawFloorPattern(dc, visibleTiles);
 
-        var shapedEdges = reference != null && !surface
+        var shapedEdges = reference != null && !surface && !manualWallPattern
             ? DrawReferenceWalls(dc, map, visibleTiles, reference) : null;
 
         double lineWidth = wallWidth + (Parchment ? .35 : 0);
@@ -315,7 +351,11 @@ public sealed partial class MapCanvas : FrameworkElement
             if (map.UnderkeepLandmarks.TryGetValue(block, out var landmark))
                 DrawUnderkeepDetail(dc, landmark, Center(b), size);
             if (noteNumbers.TryGetValue(block, out int number))
+            {
                 DrawMapNote(dc, map, block, b, number);
+            }
+            if (size >= 12 && CanJumpTransition?.Invoke(block) == true)
+                dc.DrawEllipse(null, Stroke(WaterInk, 1.4), Center(b), size * .39, size * .39);
             if (block == Selection)
                 dc.DrawRectangle(null, Selected, b);
         }
@@ -373,6 +413,7 @@ public sealed partial class MapCanvas : FrameworkElement
                 center - facing * (size * .25) + cross * (size * .25),
                 center - facing * (size * .25) - cross * (size * .25));
         }
+        UpdateMarkerOverlay();
         dc.Pop();
         if (noteWidth > 0)
             DrawNotes(dc, map, noteNumbers);
@@ -521,7 +562,7 @@ public sealed partial class MapCanvas : FrameworkElement
         var ink = Parchment ? PaperWallInk : Ice;
         var accent = Parchment ? PaperWater : Mint;
         var line = Stroke(Parchment ? Tint(100, 33, 83, 126) : Tint(100, 157, 198, 245), .85);
-        var fill = Parchment ? Tint(96, 246, 221, 168) : Ink(30, 47, 57);
+        var fill = Parchment ? Ink(235, 213, 171) : Ink(30, 47, 57);
         var headingFill = Parchment ? Tint(42, 90, 56, 22) : Ink(44, 65, 76);
         var markerArea = new Rect(noteWidth, 0, ActualWidth - noteWidth, ActualHeight);
         dc.DrawRectangle(fill, null, new Rect(0, 0, noteWidth - 4, ActualHeight));
@@ -1399,7 +1440,11 @@ public sealed partial class MapCanvas : FrameworkElement
         if (dragStart == null)
             return;
         if (!moved)
-            MapClicked?.Invoke();
+        {
+            var point = e.GetPosition(this);
+            if (EditableTileAt(point) is not int block || TransitionClicked?.Invoke(block) != true)
+                MapClicked?.Invoke();
+        }
         ReleaseMouseCapture();
         e.Handled = true;
     }
@@ -1409,7 +1454,7 @@ public sealed partial class MapCanvas : FrameworkElement
         base.OnLostMouseCapture(e);
         dragStart = null;
         noteScrollGrab = null;
-        Cursor = null;
+        Cursor = markerPlacement != null ? Cursors.Cross : null;
     }
 
     internal void PanFrom(Point center, Vector distance, double scale)
@@ -1440,6 +1485,11 @@ public sealed partial class MapCanvas : FrameworkElement
             }
             return;
         }
+        if (markerPlacement != null)
+        {
+            UpdateMarkerPointer(e.GetPosition(this));
+            return;
+        }
         int? next = NoteAt(e.GetPosition(this));
         if (next != hoveredNote)
         {
@@ -1451,6 +1501,11 @@ public sealed partial class MapCanvas : FrameworkElement
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
+        if (markerPointer.HasValue)
+        {
+            markerPointer = null;
+            UpdateMarkerOverlay();
+        }
         if (hoveredNote.HasValue)
         {
             hoveredNote = null;
@@ -1462,6 +1517,12 @@ public sealed partial class MapCanvas : FrameworkElement
     {
         base.OnMouseLeftButtonDown(e);
         var point = e.GetPosition(this);
+        if (markerPlacement is int tool)
+        {
+            TryPlaceMarkerAt(tool, point);
+            e.Handled = true;
+            return;
+        }
         if (noteScrollTrack.Contains(point) && CaptureMouse())
         {
             noteScrollGrab = noteScrollThumb.Contains(point) ? point.Y - noteScrollThumb.Top : noteScrollThumb.Height / 2;
@@ -1514,7 +1575,7 @@ public sealed partial class MapCanvas : FrameworkElement
     {
         if (point.X < noteWidth)
             return NoteAt(point);
-        if (size <= 0 || Map == null)
+        if (size <= 0 || Map == null || !mapInkArea.Contains(point))
             return null;
         int x = (int)Math.Floor((point.X - origin.X) / size + view.X);
         int y = (int)Math.Floor((point.Y - origin.Y) / size + view.Y);

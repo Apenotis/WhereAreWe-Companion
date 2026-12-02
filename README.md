@@ -10,7 +10,7 @@
 
 WhereAreWe Mapper ist eine Windows-App für die 2D-Automap klassischer Rollenspiele und Underkeep. Öffne das Spiel und lade eine Partie. Der Mapper erkennt unterstützte Spiele automatisch und zeigt je nach Spiel erkundete Felder, die Gruppe, Wände, Türen und weitere Kartendetails.
 
-Unter **Darstellung** findest du Kartenstil, Wand- und Bodendarstellung sowie den Farbkreis für den Kartenhintergrund. **Hilfe** erklärt die Bedienung direkt im Mapper. Oben rechts wechselst du zwischen Englisch (Standard) und Deutsch.
+Unter **Darstellung** lädt ein Kartenpreset Wände, Boden und Hintergrund gemeinsam. Passe sie darunter einzeln an und übernimm deine Kombination mit **Preset speichern**. Papiertextur und Hintergrundfarbe sind getrennte Einstellungen. In der ein- und ausklappbaren Markerleiste rechts wählst du einen Marker per Klick oder ziehst ihn direkt auf ein erkundetes Feld. **Hilfe** erklärt die Bedienung. Oben rechts wechselst du zwischen Englisch (Standard) und Deutsch.
 
 | Spiel | Anbindung |
 | --- | --- |
@@ -39,7 +39,7 @@ Eigene Notizen und Kategoriesymbole sind in allen unterstützten Spielen per Rec
 
 WhereAreWe Mapper is a Windows 2D automapper for classic RPGs and Underkeep. Run the game separately and load a save. Depending on the game, the mapper shows explored tiles, the party, walls, doors, and other map details.
 
-Open **Appearance** for map, wall, and floor styles and the background color wheel. **Help** explains the controls. Use the top-right menu to switch between English (the default) and German.
+Under **Appearance**, a map preset sets the walls, floor, and background together. Adjust each separately and choose **Save preset** to keep your combination. Paper texture and background color have separate controls. Use the collapsible marker toolbar on the right to select a marker or drag it directly onto an explored tile. **Help** explains the controls. Use the top-right menu to switch between English (the default) and German.
 
 | Game | Connection |
 | --- | --- |
@@ -52,7 +52,7 @@ Open **Appearance** for map, wall, and floor styles and the background color whe
 | Legend of Grimrock | First game, native Windows Steam edition, build 687244. Live map with automatic reading of saved map data. |
 | Legend of Grimrock 2 | Native Windows Steam edition, build 588981. Live map and island overview with automatic reading of saved map data. |
 
-Extract the entire Windows x64 ZIP and run `WhereAreWe.Wpf.exe`. The build requires the **.NET 8 Desktop Runtime (x64)**. Select **Gruppe folgen** to follow the party, drag with the left mouse button to pan, use the scroll wheel to zoom, and right-click to add a tile note. Some game profiles use save data to initialize mapping. The map library contains explored maps and reference maps where available. Reference maps may contain spoilers. Underkeep sprites and labels are read from your local game installation. Game or emulator updates can affect live detection.
+Extract the entire Windows x64 ZIP and run `WhereAreWe.Wpf.exe`. The build requires the **.NET 8 Desktop Runtime (x64)**. Select **Follow party** to follow the party, drag with the left mouse button to pan, use the scroll wheel to zoom, and right-click to add a tile note. Some game profiles use save data to initialize mapping. The map library contains explored maps and reference maps where available. Reference maps may contain spoilers. Underkeep sprites and labels are read from your local game installation. Game or emulator updates can affect live detection.
 
 Grimrock's live map shows explored tiles, facing, door states, stairs, inscription icons, and keyholes. Load your save in the game as usual.
 

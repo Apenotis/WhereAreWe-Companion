@@ -1,0 +1,146 @@
+
+#nullable enable
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace WhereAreWe.Wpf;
+
+public partial class MainWindow
+{
+    private sealed record MarkerTool(int Id, string Glyph, string De, string En, string Color);
+    private static readonly MarkerTool[] MarkerTools =
+    [
+        new(0, "✎", "Notiz schreiben", "Write note", "#E4D6B2"),
+        new(5, "×", "Gesperrt markieren", "Mark blocked", "#FF7873"),
+        new(6, "?", "Unklar markieren", "Mark unknown", "#77C8FF"),
+        new(7, "!", "Wichtig markieren", "Mark important", "#FFE073"),
+        new(1, "ℹ", "Hinweis markieren", "Mark hint", "#95DAFA"),
+        new(2, "⚿", "Schlüssel markieren", "Mark key", "#F8CB72"),
+        new(3, "↗", "Offen markieren", "Mark open", "#7DE1C1"),
+        new(4, "✓", "Erledigt markieren", "Mark done", "#9AE389")
+    ];
+
+    private static readonly Dictionary<int, Brush> MarkerBrushes = MarkerTools.ToDictionary(tool => tool.Id, MarkerBrush);
+    private readonly Dictionary<int, Button> markerButtons = new();
+    private int? activeMarkerTool;
+    private (Button Button, Point Start)? markerDragStart;
+
+    private void InitializeMarkerTools()
+    {
+        foreach (var tool in MarkerTools)
+        {
+            var button = new Button
+            {
+                Content = new TextBlock
+                {
+                    Text = tool.Glyph, FontSize = 21, FontWeight = FontWeights.SemiBold,
+                    HorizontalAlignment = HorizontalAlignment.Center, Foreground = MarkerBrushes[tool.Id]
+                },
+                Width = 33, Height = 32, Margin = new Thickness(0,0,0,3),
+                Padding = new Thickness(0), Tag = tool.Id
+            };
+            button.Click += (_, _) => ActivateMarkerTool(activeMarkerTool == tool.Id ? null : tool.Id);
+            button.PreviewMouseLeftButtonDown += (_, e) => markerDragStart = (button, e.GetPosition(button));
+            button.PreviewMouseLeftButtonUp += (_, _) => markerDragStart = null;
+            button.PreviewMouseMove += StartMarkerDrag;
+            MarkerToolList.Children.Add(button);
+            markerButtons.Add(tool.Id, button);
+        }
+        Overview.MarkerPlaceRequested += PlaceMarkerTool;
+        Overview.MarkerPreviewStyle = id =>
+        {
+            var tool = MarkerTools.FirstOrDefault(t => t.Id == id);
+            return tool == null ? null : (tool.Glyph, MarkerBrushes[tool.Id]);
+        };
+        Overview.SizeChanged += (_, e) => MarkerToolsScroll.MaxHeight = Math.Max(28, e.NewSize.Height - 42);
+        UpdateMarkerToolLabels();
+    }
+
+    private static Brush MarkerBrush(MarkerTool tool)
+    {
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(tool.Color));
+        brush.Freeze();
+        return brush;
+    }
+
+    private void StartMarkerDrag(object sender, MouseEventArgs e)
+    {
+        if (sender is not Button button || e.LeftButton != MouseButtonState.Pressed ||
+            markerDragStart is not { } origin || !ReferenceEquals(origin.Button, button))
+            return;
+        var delta = e.GetPosition(button) - origin.Start;
+        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        markerDragStart = null;
+        e.Handled = true;
+        button.ReleaseMouseCapture();
+        ActivateMarkerTool(null);
+        var data = new DataObject(MapCanvas.MarkerDragFormat, (int)button.Tag);
+        DragDrop.DoDragDrop(button, data, DragDropEffects.Copy);
+    }
+
+    private void ActivateMarkerTool(int? id)
+    {
+        activeMarkerTool = id;
+        Overview.SetMarkerPlacement(id);
+        foreach (var (toolId, button) in markerButtons)
+        {
+            button.Background = toolId == id ? new SolidColorBrush(Color.FromRgb(54,91,99)) :
+                new SolidColorBrush(Color.FromRgb(38,54,65));
+            AutomationProperties.SetItemStatus(button, toolId == id ? Ui("Aktiv", "Active") : "");
+        }
+        MarkerToolsPanel.ToolTip = id.HasValue
+            ? Ui("Ein erkundetes Feld anklicken. Esc bricht ab.", "Click an explored tile. Esc cancels.")
+            : null;
+    }
+
+    private bool PlaceMarkerTool(int id, int block)
+    {
+        int level = shownLevel;
+        if (level == Grimrock2Save.WorldMapLevel || MapForLevel(level) is not { } map || !map.Tiles.Contains(block))
+            return false;
+        if (id == 0)
+        {
+            SelectTile(level, block);
+            Note.Focus();
+            Note.CaretIndex = Note.Text.Length;
+        }
+        else if (!SetTileCategory(level, block, id))
+            return false;
+        ActivateMarkerTool(null);
+        return true;
+    }
+
+    private void ToggleMarkerTools(object sender, RoutedEventArgs e)
+    {
+        bool open = MarkerToolsPanel.Visibility != Visibility.Visible;
+        MarkerToolsPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (!open)
+            ActivateMarkerTool(null);
+        UpdateMarkerToolLabels();
+    }
+
+    private void UpdateMarkerToolLabels()
+    {
+        if (MarkerToolsToggle == null || MarkerToolsPanel == null)
+            return;
+        bool open = MarkerToolsPanel.Visibility == Visibility.Visible;
+        string action = open ? Ui("Markerleiste zuklappen", "Collapse marker tools") :
+            Ui("Markerleiste aufklappen", "Expand marker tools");
+        MarkerToolsToggle.Content = open ? "›" : "‹";
+        MarkerToolsToggle.ToolTip = action;
+        AutomationProperties.SetName(MarkerToolsToggle, action);
+        foreach (var tool in MarkerTools)
+            if (markerButtons.TryGetValue(tool.Id, out var button))
+            {
+                string name = Ui(tool.De, tool.En);
+                AutomationProperties.SetName(button, name);
+                button.ToolTip = name + " · " + Ui("Klicken oder auf ein Kartenfeld ziehen", "Click or drag onto a map tile");
+            }
+    }
+}

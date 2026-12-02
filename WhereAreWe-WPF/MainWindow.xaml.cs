@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<int, LevelMap> maps = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(160) };
     private static readonly string SettingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WhereAreWe.Wpf", "settings.json");
+    private readonly string preferencesPath;
     private Preferences settings = new();
     private DungeonPosition? position;
     private IEobLiveSession? session;
@@ -93,10 +94,13 @@ public partial class MainWindow : Window
 
     static MainWindow() => System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
 
-    public MainWindow()
+    public MainWindow() : this(SettingsPath) { }
+
+    internal MainWindow(string preferencesPath)
     {
+        this.preferencesPath = preferencesPath;
         InitializeComponent();
-        try { if (File.Exists(SettingsPath)) settings = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(SettingsPath)) ?? new(); }
+        try { if (File.Exists(preferencesPath)) settings = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(preferencesPath)) ?? new(); }
         catch (IOException) { }
         catch (JsonException) { }
         LoadExploration();
@@ -112,11 +116,18 @@ public partial class MainWindow : Window
         };
         Overview.NoteSelected += block => SelectTile(shownLevel, block);
         Overview.NoteEditRequested += OpenMarkerMenu;
+        InitializeMarkerTools();
+        Overview.TransitionClicked += FollowMapTransition;
         Overview.MapClicked += CloseFieldPanel;
         Overview.CameraMovedByUser += StopFollowing;
         PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape && FieldPanel.Visibility == Visibility.Visible)
+            if (e.Key == Key.Escape && activeMarkerTool != null)
+            {
+                ActivateMarkerTool(null);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape && FieldPanel.Visibility == Visibility.Visible)
             {
                 CloseFieldPanel();
                 e.Handled = true;
@@ -137,10 +148,12 @@ public partial class MainWindow : Window
             Top = y;
         }
         SetLayout(settings.Compact, false);
-        PalettePicker.SelectedIndex = Math.Clamp(settings.Theme, 0, PalettePicker.Items.Count - 1);
-        ShowWallWidth();
-        WallPatternPicker.SelectedIndex = Math.Clamp(settings.WallPattern, 0, WallPatternPicker.Items.Count - 1);
-        FloorPatternPicker.SelectedIndex = Math.Clamp(settings.FloorPattern, 0, FloorPatternPicker.Items.Count - 1);
+        if (!VisibleMapStyles.Contains(settings.Theme))
+            settings.Theme = 0;
+        if (settings.ManualWallPattern is null && settings.Theme == 5 && settings.FloorPattern == (int)FloorPattern.Grid)
+            settings.FloorPattern = (int)FloorPattern.Limestone;
+        settings.ManualWallPattern ??= settings.WallPattern != (int)WallPattern.Line;
+        SyncMapAppearanceControls();
         NoteSizeSlider.Value = Math.Clamp(settings.NoteFontSize, 12, 22);
         ApplyNoteFontSize(NoteSizeSlider.Value);
         ApplyPalette();
@@ -452,7 +465,7 @@ public partial class MainWindow : Window
     private void Refresh()
     {
         DemoButton.Visibility = underkeepAutomatic || grimrockAutomatic ? Visibility.Collapsed : Visibility.Visible;
-        int level = demo ? 1 : SelectedMap() is > 0 and var activeMap ? activeMap
+        int level = demo ? demoLevel : SelectedMap() is > 0 and var activeMap ? activeMap
             : imported != null && underkeepSavedLevel > 0 && imported.GetValueOrDefault(underkeepSavedLevel)?.Underkeep == true
                 ? underkeepLiveLevel > 0 ? underkeepLiveLevel : underkeepSavedLevel
                 : imported?.GetValueOrDefault(grimrockSavedLevel)?.Grimrock == true ? grimrockSavedLevel
@@ -463,6 +476,7 @@ public partial class MainWindow : Window
         if (selectedLevel != shownLevel)
             selected = -1;
         UpdateCanvas(Overview, shownLevel);
+        UpdateExplorationTools();
         MapHeading.Text = VisibleMapName(level);
         MapHeading.Visibility = string.IsNullOrWhiteSpace(MapHeading.Text) ? Visibility.Collapsed : Visibility.Visible;
         ApplyNotesVisibility();
@@ -516,11 +530,11 @@ public partial class MainWindow : Window
 
     private void UpdateCanvas(MapCanvas canvas, int level)
     {
-        canvas.Map = demo ? example : (imported ?? maps).GetValueOrDefault(level);
+        canvas.Map = MapForLevel(level);
         DetailViewButton.Visibility = canvas.Map?.Underkeep == true ? Visibility.Visible : Visibility.Collapsed;
         if (!demo && imported == null && game == Game.Xeen && level == 28 && canvas.Map is { Reference: null } vertigo)
             vertigo.Reference = MapBookImport.LoadXeenMaps()[28];
-        canvas.Party = demo ? DemoPartyBlock : imported == null && position?.Level == level ? position.Block : canvas.Map?.PreviewParty ?? -1;
+        canvas.Party = demo ? (level == 1 ? DemoPartyBlock : -1) : imported == null && position?.Level == level ? position.Block : canvas.Map?.PreviewParty ?? -1;
         canvas.Facing = demo ? DungeonFacing.East
             : canvas.Map is { } preview && (preview.Underkeep || preview.Grimrock) ? preview.PreviewFacing
             : position?.Facing ?? DungeonFacing.North;
@@ -587,7 +601,7 @@ public partial class MainWindow : Window
     private void OpenMarkerMenu(int block)
     {
         int level = shownLevel;
-        var map = demo ? example : (imported ?? maps).GetValueOrDefault(level);
+        var map = MapForLevel(level);
         if (map == null)
             return;
         if (level == Grimrock2Save.WorldMapLevel)
@@ -655,6 +669,7 @@ public partial class MainWindow : Window
             nextGrimrockScan = default;
         }
         demo = !backToLive;
+        demoLevel = 1;
         selected = -1;
         DemoButton.Content = demo ? Ui("Zur Live-Karte", "Back to live map") : Ui("Beispielkarte", "Example map");
         Levels.IsEnabled = !demo;
@@ -908,7 +923,10 @@ public partial class MainWindow : Window
 
         int level = map?.Level ?? 0;
         if (!changed && sample == underkeepPosition && level == underkeepLiveLevel)
+        {
+            TrackNativeTransitions();
             return;
+        }
         underkeepPosition = sample;
         underkeepLiveLevel = level;
         Refresh();
@@ -1103,7 +1121,10 @@ public partial class MainWindow : Window
             && previous.Features.AsSpan().SequenceEqual(sample.Features);
         if (sameGrid && previous!.Block == sample.Block && previous.Facing == sample.Facing
             && imported?.GetValueOrDefault(sample.Level)?.PreviewParty == sample.Block)
+        {
+            TrackNativeTransitions();
             return;
+        }
         if (imported == null)
             return;
         if (imported.Count != 0 && imported.Values.First().Grimrock2 != sample.SecondGame)
@@ -1156,6 +1177,11 @@ public partial class MainWindow : Window
     {
         bool open = MapAppearancePanel.Visibility != Visibility.Visible;
         MapAppearancePanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (open && MoreToolbarPanel.Visibility == Visibility.Visible)
+        {
+            MoreToolbarPanel.Visibility = Visibility.Collapsed;
+            UpdateMoreToolbarButton();
+        }
         UpdateAppearanceButton();
     }
 
@@ -1171,17 +1197,30 @@ public partial class MainWindow : Window
         settings.EnglishUi = UiLanguagePicker.SelectedIndex == 1;
         Overview.EnglishUi = settings.EnglishUi;
         UpdateAppearanceButton();
-        MapAppearanceButton.ToolTip = Ui("Kartenstil, Farben und Notizdarstellung", "Map style, colors and note display");
+        MapAppearanceButton.ToolTip = Ui("Kartenpreset und Einzelanpassungen", "Map preset and individual adjustments");
+        UpdateMoreToolbarButton();
+        UpdateMarkerToolLabels();
+        PresetHeading.Text = Ui("Kartenpreset", "Map preset");
+        SavePresetButton.Content = Ui("Preset speichern", "Save preset");
+        SavePresetButton.ToolTip = Ui("Aktuelle Wände, Boden und Hintergrund in diesem Preset speichern",
+            "Save the current walls, floor and background in this preset");
+        MapAdjustmentsHeading.Text = Ui("Einzelanpassung", "Individual adjustments");
+        WallSectionHeading.Text = Ui("Wände", "Walls");
+        FloorSectionHeading.Text = Ui("Boden", "Floor");
+        BackgroundSectionHeading.Text = Ui("Hintergrund", "Background");
+        UpdatePresetStatus();
         HelpButton.Content = Ui("_Hilfe", "_Help");
         HelpButton.ToolTip = Ui("Bedienungsanleitung öffnen", "Open the user guide");
         LibraryButton.Content = Ui("Kartenbibliothek…", "Map library…");
-        BackgroundButton.Content = Ui("Kartenhintergrund…", "Map background…");
-        BackgroundButton.ToolTip = Ui("Hintergrundfarbe für den gewählten Kartenstil einstellen", "Set the background color for this map style");
+        BackgroundColorLabel.Text = Ui("Farbe …", "Color …");
+        System.Windows.Automation.AutomationProperties.SetName(BackgroundButton, Ui("Hintergrundfarbe", "Background color"));
+        BackgroundButton.ToolTip = Ui("Farbkreis für den Kartenhintergrund öffnen", "Open the map background color wheel");
         SearchButton.ToolTip = Ui("Notizen durchsuchen", "Search notes");
         System.Windows.Automation.AutomationProperties.SetName(SearchButton, (string)SearchButton.ToolTip);
         SearchAllLevels.Content = Ui("Alle Ebenen", "All levels");
         FitButton.Content = Ui("Einpassen", "Fit map");
         LegendButton.Content = Ui("Legende", "Legend");
+        UpdateExplorationLabels();
         DetailViewButton.Content = Ui("Nahansicht", "Close view");
         DetailViewButton.ToolTip = Ui("Den Kartenausschnitt in gut lesbarer Größe anzeigen", "Show a readable section of the map");
         RemoveNoteButton.Content = Ui("Marker entfernen", "Remove marker");
@@ -1204,18 +1243,24 @@ public partial class MainWindow : Window
         }
 
         SetOptions(PalettePicker, Ui("Kartenstil", "Map style"),
-            Ui("Dunkel", "Dark"), Ui("Pergament", "Parchment"), Ui("Blaupause", "Blueprint"), Ui("Silbergravur", "Silver engraving"),
-            Ui("Alter Schrein", "Old shrine"), Ui("Federzeichnung", "Pen drawing"), Ui("Kalksteinhöhle", "Limestone cave"));
+            Ui("Dunkel", "Dark"), Ui("Pergament", "Parchment"), Ui("Silbergravur", "Silver engraving"),
+            Ui("Kalkstein", "Limestone"), Ui("Kalksteinhöhle", "Limestone cave"));
         string thickness = Ui("Wandstärke", "Wall thickness");
         SetOptions(WallWidthPicker, thickness, Ui("Wände · Fein", "Walls · Thin"), Ui("Wände · Normal", "Walls · Normal"),
             Ui("Wände · Kräftig", "Walls · Thick"), Ui("Wände · Sehr kräftig", "Walls · Extra thick"), Ui("Wände · Individuell", "Walls · Custom"));
         SetOptions(WallPatternPicker, Ui("Wanddarstellung", "Wall style"),
             Ui("Wandstil · Linie", "Walls · Line"), Ui("Wandstil · Doppellinie", "Walls · Double line"),
             Ui("Wandstil · Schraffur", "Walls · Hatching"), Ui("Wandstil · Mauerwerk", "Walls · Masonry"), Ui("Wandstil · Felskante", "Walls · Rock edge"),
-            Ui("Wandstil · Geröllsaum", "Walls · Rubble"), Ui("Wandstil · Stichsaum", "Walls · Engraving"), Ui("Wandstil · Quaderfugen", "Walls · Ashlar"));
+            Ui("Wandstil · Geröllsaum", "Walls · Rubble"), Ui("Wandstil · Stichsaum", "Walls · Engraving"), Ui("Wandstil · Quaderfugen", "Walls · Ashlar"),
+            Ui("Wandstil · Preset", "Walls · Preset"));
+        SetOptions(BackgroundTexturePicker, Ui("Hintergrund / Papier", "Background / paper"),
+            Ui("Standard", "Default"), Ui("Papyrus", "Papyrus"), Ui("Gealtertes Papier", "Aged paper"),
+            Ui("Leinenpapier", "Linen paper"), Ui("Schriftrolle", "Scroll"),
+            Ui("Gefaltete Reisekarte", "Folded travel map"), Ui("Handgeschöpftes Papier", "Handmade paper"));
         SetOptions(FloorPatternPicker, Ui("Bodendarstellung", "Floor style"),
             Ui("Boden · Raster", "Floor · Grid"), Ui("Boden · Ohne Raster", "Floor · No grid"), Ui("Boden · Rundkacheln", "Floor · Rounded tiles"),
-            Ui("Boden · Steinplatten", "Floor · Stone slabs"), Ui("Boden · Kopfstein", "Floor · Cobblestone"), Ui("Boden · Rasterkreuze", "Floor · Grid crosses"));
+            Ui("Boden · Steinplatten", "Floor · Stone slabs"), Ui("Boden · Kopfstein", "Floor · Cobblestone"), Ui("Boden · Rasterkreuze", "Floor · Grid crosses"),
+            Ui("Boden · Kalkstein", "Floor · Limestone"));
         System.Windows.Automation.AutomationProperties.SetName(NoteLanguage, Ui("Sprache der Kartenhinweise", "Map hint language"));
         System.Windows.Automation.AutomationProperties.SetName(NoteSizeSlider, Ui("Schriftgröße der Notizen", "Note font size"));
         UpdateLevels(SelectedMap());
@@ -1229,14 +1274,14 @@ public partial class MainWindow : Window
         new MapHelpWindow(settings.EnglishUi) { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner }.ShowDialog();
     }
 
+    // Keep saved style IDs stable when hiding entries from the picker.
+    private static readonly int[] VisibleMapStyles = [0, 1, 3, 5, 6];
+
     private void SelectPalette(object sender, SelectionChangedEventArgs e)
     {
-        if (Overview == null || PalettePicker.SelectedIndex < 0)
+        if (syncingMapAppearance || Overview == null || PalettePicker.SelectedIndex < 0)
             return;
-        settings.Theme = PalettePicker.SelectedIndex;
-        ApplyPalette();
-        if (IsLoaded)
-            Persist();
+        ApplyMapPreset(VisibleMapStyles[PalettePicker.SelectedIndex]);
     }
 
     private void ApplyPalette()
@@ -1250,10 +1295,13 @@ public partial class MainWindow : Window
         OverviewPanel.Background = background;
         OverviewPanel.SetValue(TextBlock.ForegroundProperty, settings.Theme == 1 ? Brushes.SaddleBrown : Foreground);
         Overview.Theme = settings.Theme;
-        Overview.SetMapBackground(ParseMapColor(settings.MapBackgrounds?.GetValueOrDefault(settings.Theme)));
+        Overview.SetMapBackground(ParseMapColor(settings.MapBackgrounds?.GetValueOrDefault(settings.Theme)),
+            settings.MapPapers?.GetValueOrDefault(settings.Theme) ?? 0);
         displayedLegend = null;
         RefreshLegend();
-        Overview.SetWallStyle(settings.WallWidth, ParseMapColor(settings.WallColor));
+        ApplyWallSettings();
+        Overview.SetFloorPattern((FloorPattern)settings.FloorPattern);
+        UpdatePresetStatus();
     }
 
     private static Color? ParseMapColor(string? value)
@@ -1268,13 +1316,14 @@ public partial class MainWindow : Window
         int theme = settings.Theme;
         Color? original = ParseMapColor(settings.MapBackgrounds?.GetValueOrDefault(theme));
         Color? selected = original;
-        var wheel = new BackgroundColorWheel(original ?? Overview.DefaultMapBackgroundColor);
+        int originalPaper = Math.Clamp(settings.MapPapers?.GetValueOrDefault(theme) ?? 0, 0, 6);
+        var wheel = new BackgroundColorWheel(original ?? Overview.BackgroundBaseColor(originalPaper));
         System.Windows.Automation.AutomationProperties.SetName(wheel,
             Ui("Farbkreis, mit Pfeiltasten verschiebbar", "Color wheel, use the arrow keys to move the selection"));
         var panel = new StackPanel { Margin = new Thickness(16) };
         var dialog = new Window
         {
-            Owner = this, Title = Ui("Kartenhintergrund", "Map background"), Content = panel, Width = 280,
+            Owner = this, Title = Ui("Hintergrundfarbe", "Background color"), Content = panel, Width = 280,
             SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
             WindowStartupLocation = WindowStartupLocation.Manual, Left = Left + 16, Top = Top + 64
         };
@@ -1299,17 +1348,17 @@ public partial class MainWindow : Window
         void Preview(Color? color)
         {
             selected = color;
-            Color display = color ?? Overview.DefaultMapBackgroundColor;
+            Color display = color ?? Overview.BackgroundBaseColor(originalPaper);
             sample.Background = new SolidColorBrush(display);
-            rgb.Text = color.HasValue ? $"#{display.R:X2}{display.G:X2}{display.B:X2}" : Ui("Kartenstil-Standard", "Map style default");
-            Overview.SetMapBackground(color);
+            rgb.Text = color.HasValue ? $"#{display.R:X2}{display.G:X2}{display.B:X2}" : Ui("Standardfarbe", "Default color");
+            Overview.SetMapBackground(color, originalPaper);
         }
 
         wheel.ColorChanged += color => Preview(color);
         brightness.ValueChanged += (_, _) => wheel.Brightness = brightness.Value;
         reset.Click += (_, _) =>
         {
-            wheel.SetColor(Overview.DefaultMapBackgroundColor);
+            wheel.SetColor(Overview.BackgroundBaseColor(originalPaper));
             brightness.Value = wheel.Brightness;
             Preview(null);
         };
@@ -1322,27 +1371,52 @@ public partial class MainWindow : Window
                 backgrounds[theme] = $"#{color.R:X2}{color.G:X2}{color.B:X2}";
             else
                 backgrounds.Remove(theme);
+            UpdatePresetStatus();
             Persist();
         }
-        Overview.SetMapBackground(ParseMapColor(settings.MapBackgrounds?.GetValueOrDefault(theme)));
+        else
+            Overview.SetMapBackground(original, originalPaper);
+    }
+
+    private void SelectBackgroundTexture(object sender, SelectionChangedEventArgs e)
+    {
+        if (syncingMapAppearance || Overview == null || BackgroundTexturePicker.SelectedIndex < 0)
+            return;
+        int theme = settings.Theme;
+        int paper = BackgroundTexturePicker.SelectedIndex;
+        if (paper == 0)
+            settings.MapPapers?.Remove(theme);
+        else
+            (settings.MapPapers ??= new())[theme] = paper;
+        Overview.SetMapBackground(ParseMapColor(settings.MapBackgrounds?.GetValueOrDefault(theme)), paper);
+        UpdatePresetStatus();
+        if (IsLoaded)
+            Persist();
     }
 
     private void SelectWallPattern(object sender, SelectionChangedEventArgs e)
     {
-        if (Overview == null || WallPatternPicker.SelectedIndex < 0)
+        if (syncingMapAppearance || Overview == null || WallPatternPicker.SelectedIndex < 0)
             return;
-        settings.WallPattern = WallPatternPicker.SelectedIndex;
-        Overview.SetWallPattern((WallPattern)settings.WallPattern);
+        bool usePresetWall = WallPatternPicker.SelectedIndex == WallPatternPicker.Items.Count - 1;
+        var preset = EffectiveMapPreset(settings.Theme);
+        settings.WallPattern = usePresetWall ? (int)preset.Wall : WallPatternPicker.SelectedIndex;
+        settings.ManualWallPattern = !usePresetWall || preset.ManualWall;
+        if (usePresetWall && preset.ManualWall)
+            SyncMapAppearanceControls();
+        Overview.SetWallPattern((WallPattern)settings.WallPattern, useOverride: UsesManualWall);
+        UpdatePresetStatus();
         if (IsLoaded)
             Persist();
     }
 
     private void SelectFloorPattern(object sender, SelectionChangedEventArgs e)
     {
-        if (Overview == null || FloorPatternPicker.SelectedIndex < 0)
+        if (syncingMapAppearance || Overview == null || FloorPatternPicker.SelectedIndex < 0)
             return;
         settings.FloorPattern = FloorPatternPicker.SelectedIndex;
         Overview.SetFloorPattern((FloorPattern)settings.FloorPattern);
+        UpdatePresetStatus();
         if (IsLoaded)
             Persist();
     }
@@ -1357,7 +1431,7 @@ public partial class MainWindow : Window
 
     private void SelectWallWidth(object sender, SelectionChangedEventArgs e)
     {
-        if (updatingWallWidth || Overview == null || WallWidthPicker.SelectedIndex < 0)
+        if (syncingMapAppearance || updatingWallWidth || Overview == null || WallWidthPicker.SelectedIndex < 0)
             return;
         int index = WallWidthPicker.SelectedIndex;
         if (index == WallWidths.Length)
@@ -1367,8 +1441,10 @@ public partial class MainWindow : Window
         }
 
         settings.WallWidth = WallWidths[index];
-        ApplyPalette();
-        Persist();
+        ApplyWallSettings();
+        UpdatePresetStatus();
+        if (IsLoaded)
+            Persist();
     }
 
     private void ReopenWallAdjustment(object sender, MouseButtonEventArgs e) => ReopenSelectedWallAdjustment(e);
@@ -1439,7 +1515,8 @@ public partial class MainWindow : Window
             settings.WallColor = color.Text.Length == 0 ? null : color.Text;
             Persist();
         }
-        ApplyPalette();
+        ApplyWallSettings();
+        UpdatePresetStatus();
         ShowWallWidth();
     }
 
@@ -1573,12 +1650,12 @@ public partial class MainWindow : Window
     {
         if (SearchPanel?.Visibility != Visibility.Visible || SearchResults == null || NoteQuery == null)
             return;
-        var source = demo ? new Dictionary<int, LevelMap> { [1] = example } : imported ?? maps;
+        var source = ViewMaps();
         string query = NoteQuery.Text.Trim();
         var hits = source.Where(entry => SearchAllLevels.IsChecked == true || entry.Key == shownLevel)
             .OrderBy(entry => entry.Key)
             .SelectMany(entry => entry.Value.Notes.Keys.Union(entry.Value.Categories.Keys).Order()
-                .Where(entry.Value.Tiles.Contains)
+                .Where(block => entry.Value.Tiles.Contains(block))
                 .Select(block => new SearchHit(entry.Key, block,
                     MapCanvas.NoteLabel(entry.Value, block, entry.Value.Notes.GetValueOrDefault(block) ?? ""))))
             .Where(hit => hit.Label.Contains(query, StringComparison.CurrentCultureIgnoreCase))
@@ -1598,7 +1675,12 @@ public partial class MainWindow : Window
     private void GoToTile(int level, int block)
     {
         StopFollowing();
-        if (!demo)
+        if (demo)
+        {
+            demoLevel = level;
+            Refresh();
+        }
+        else
             Levels.SelectedIndex = Array.IndexOf(levelIds, level) + 1;
         SelectTile(level, block);
         Overview.CenterTile(block);
@@ -1608,29 +1690,36 @@ public partial class MainWindow : Window
     {
         if (updatingNote || Note?.IsEnabled != true || Note.IsReadOnly || NoteCategory.SelectedIndex < 0)
             return;
-        var map = demo ? example : (imported ?? maps).GetValueOrDefault(selectedLevel);
-        if (map == null)
-            return;
-        string key = NoteKey(map, selectedLevel, selected);
-        if (NoteCategory.SelectedIndex == 0)
+        SetTileCategory(selectedLevel, selected, NoteCategory.SelectedIndex);
+    }
+
+    private bool SetTileCategory(int level, int block, int categoryIndex)
+    {
+        if (level == Grimrock2Save.WorldMapLevel || MapForLevel(level) is not { } map
+            || !map.Tiles.Contains(block) || categoryIndex < 0 || categoryIndex >= NoteCategories.Length)
+            return false;
+        string key = NoteKey(map, level, block);
+        if (categoryIndex == 0)
         {
-            map.Categories.Remove(selected);
+            map.Categories.Remove(block);
             if (!demo) NoteStore(map).Categories.Remove(key);
         }
         else
         {
-            string category = NoteCategories[NoteCategory.SelectedIndex];
+            string category = NoteCategories[categoryIndex];
             if (!map.HasVisibleNotes)
                 settings.HideNotes = false;
-            map.Categories[selected] = category;
+            map.Categories[block] = category;
             if (!demo) NoteStore(map).Categories[key] = category;
         }
         Overview.InvalidateVisual();
         ApplyNotesVisibility();
         RefreshLegend();
-        UpdateRemoveNoteButton(map);
+        if (selectedLevel == level && selected == block)
+            ShowSelection();
         UpdateNoteSearch();
         if (!demo) Persist();
+        return true;
     }
 
     private void UpdateRemoveNoteButton(LevelMap? map)
@@ -1644,7 +1733,7 @@ public partial class MainWindow : Window
     {
         if (!Note.IsEnabled || Note.IsReadOnly)
             return;
-        var map = demo ? example : (imported ?? maps).GetValueOrDefault(selectedLevel);
+        var map = MapForLevel(selectedLevel);
         if (map == null)
             return;
         map.Notes.Remove(selected);
@@ -1682,8 +1771,7 @@ public partial class MainWindow : Window
         return true;
     }
 
-    private TransitionTarget? SelectedTransition() => demo || imported != null || selected < 0
-        ? null : CurrentExploration.Transitions.GetValueOrDefault($"{selectedLevel}:{selected}");
+    private TransitionTarget? SelectedTransition() => selected < 0 ? null : MapTransition(selectedLevel, selected);
 
     private bool IsVertigoEntrance => selected == XeenSession.SurfaceBlock(23, 2 * 32 + 10)
         && shownLevel == XeenSession.CloudsideSurface && imported?.GetValueOrDefault(shownLevel)?.Title != null;
@@ -1706,7 +1794,7 @@ public partial class MainWindow : Window
     private void ShowSelection()
     {
         updatingNote = true;
-        var map = demo ? example : (imported ?? maps).GetValueOrDefault(selectedLevel);
+        var map = MapForLevel(selectedLevel);
         Note.IsEnabled = map != null && selected >= 0 && map.Tiles.Contains(selected);
         Note.IsReadOnly = selectedLevel == Grimrock2Save.WorldMapLevel;
         NoteCategory.IsEnabled = Note.IsEnabled && !Note.IsReadOnly;
@@ -1744,7 +1832,7 @@ public partial class MainWindow : Window
     {
         if (updatingNote || Note?.IsEnabled != true || Note.IsReadOnly)
             return;
-        var map = demo ? example : (imported ?? maps).GetValueOrDefault(selectedLevel);
+        var map = MapForLevel(selectedLevel);
         if (map == null)
             return;
         string key = NoteKey(map, selectedLevel, selected);
@@ -1763,6 +1851,7 @@ public partial class MainWindow : Window
         ApplyNotesVisibility();
         RefreshLegend();
         UpdateRemoveNoteButton(map);
+        UpdateExplorationTools();
         UpdateNoteSearch();
 
         if (!demo) Persist();
@@ -1838,17 +1927,21 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Persist()
+    private void Persist() => TryPersist();
+
+    private bool TryPersist()
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-            string temp = SettingsPath + "." + Environment.ProcessId + ".tmp";
+            Directory.CreateDirectory(Path.GetDirectoryName(preferencesPath)!);
+            string temp = preferencesPath + "." + Environment.ProcessId + ".tmp";
             File.WriteAllText(temp, JsonSerializer.Serialize(settings));
-            File.Move(temp, SettingsPath, true);
+            File.Move(temp, preferencesPath, true);
+            return true;
         }
         catch (IOException) { Status.Text = "Die Einstellungen konnten nicht gespeichert werden."; }
         catch (UnauthorizedAccessException) { Status.Text = "Die Einstellungen konnten nicht gespeichert werden."; }
+        return false;
     }
 
     private static string FloorName(DungeonTileFeature feature) => feature switch
@@ -1867,7 +1960,7 @@ public partial class MainWindow : Window
 
     private static LevelMap MakeDemo()
     {
-        var map = new LevelMap();
+        var map = new LevelMap { Level = 1 };
         const int grid = DungeonPosition.GridSize;
         int[] adjacent = { -grid, 1, grid, -1 };
         string[] rows =
@@ -1945,6 +2038,8 @@ public partial class MainWindow : Window
         }
         map.Geometry = new DungeonGeometry(blocks, passability, wallTypes, floorFeatures: floor);
         map.Notes[DemoPartyBlock] = "Hier beginnt die Erkundung.";
+        map.Notes[11 * 32 + 8] = "Hebel geprüft • Lever checked";
+        map.Notes[11 * 32 + 11] = "Schlüssel fehlt • Key needed";
         return map;
     }
 
@@ -1969,9 +2064,12 @@ public partial class MainWindow : Window
         public int Theme { get; set; }
         public double WallWidth { get; set; } = 2.5;
         public int WallPattern { get; set; }
+        public bool? ManualWallPattern { get; set; }
         public int FloorPattern { get; set; }
         public string? WallColor { get; set; }
         public Dictionary<int, string>? MapBackgrounds { get; set; }
+        public Dictionary<int, int>? MapPapers { get; set; }
+        public Dictionary<int, MapPreset>? SavedMapPresets { get; set; }
         public bool Topmost { get; set; }
         public bool HideNotes { get; set; }
         public bool EnglishNotes { get; set; }
