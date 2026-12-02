@@ -11,11 +11,15 @@ public sealed partial class MapCanvas
     private sealed record ReferencePalette(int Kind, Brush Background, Brush Floor, Brush Alternate,
         Brush Wall, Brush Border, Pen Grid);
 
+    private const int TextureSide = 128;
+    private static readonly int[] ShrineGrain = Enumerable.Range(0, TextureSide * TextureSide)
+        .Select(index => ReferenceTexture.Grain(index % TextureSide, index / TextureSide, 1)).ToArray();
+
     private static readonly ReferencePalette[] ReferencePalettes =
     [
         new(0, Texture(0, 29, 29, 33), Ink(235, 231, 220), Ink(218, 215, 208),
             Ink(55, 55, 60), Texture(3, 170, 170, 174), Stroke(Tint(122, 91, 87, 84), .75)),
-        new(1, Texture(1, 103, 90, 67), Texture(1, 192, 172, 124), Texture(1, 176, 152, 100),
+        new(1, Texture(1, 103, 90, 67), Ink(192, 172, 124), Ink(176, 152, 100),
             Ink(63, 47, 29), Texture(1, 136, 117, 77), Stroke(Tint(150, 73, 56, 36), .85)),
         new(2, Texture(2, 231, 226, 216), Ink(253, 252, 248), Ink(250, 249, 244),
             Ink(35, 32, 29), Ink(35, 32, 29), Stroke(Tint(100, 92, 83, 75), .7)),
@@ -28,12 +32,12 @@ public sealed partial class MapCanvas
 
     private static Brush Texture(int style, int red, int green, int blue)
     {
-        const int side = 128;
+        const int side = TextureSide;
         var pixels = new byte[side * side * 4];
         for (int y = 0; y < side; y++)
             for (int x = 0; x < side; x++)
             {
-                int grain = ReferenceTexture.Grain(x, y, style);
+                int grain = style == 1 ? ShrineGrain[y * side + x] : ReferenceTexture.Grain(x, y, style);
                 int offset = (y * side + x) * 4;
                 pixels[offset] = (byte)Math.Clamp(blue + grain, 0, 255);
                 pixels[offset + 1] = (byte)Math.Clamp(green + grain, 0, 255);

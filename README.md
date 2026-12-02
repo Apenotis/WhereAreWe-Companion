@@ -10,7 +10,7 @@
 
 WhereAreWe Mapper ist eine Windows-App für die 2D-Automap klassischer Rollenspiele und Underkeep. Öffne das Spiel und lade eine Partie. Der Mapper erkennt unterstützte Spiele automatisch und zeigt je nach Spiel erkundete Felder, die Gruppe, Wände, Türen und weitere Kartendetails.
 
-Unter **Kartenstil** findest du auch Silbergravur, Alter Schrein, Federzeichnung und Kalksteinhöhle. Für Wand- und Bodendarstellung gibt es eigene Menüs. Im Stil Pergament hebt ein leichtes Relief erkundete Innenbereiche vom Papier ab.
+Unter **Darstellung** findest du Kartenstil, Wand- und Bodendarstellung sowie den Farbkreis für den Kartenhintergrund. **Hilfe** erklärt die Bedienung direkt im Mapper. Oben rechts wechselst du zwischen Englisch (Standard) und Deutsch.
 
 | Spiel | Anbindung |
 | --- | --- |
@@ -20,8 +20,8 @@ Unter **Kartenstil** findest du auch Silbergravur, Alter Schrein, Federzeichnung
 | Might and Magic III: Isles of Terra | DOSBox 0.74-3. Deutsche und englische DOS-Ausgaben. |
 | Might and Magic IV–V: World of Xeen | ScummVM 2026.4.0 (Windows x64). Deutsche und englische DOS-Ausgaben. |
 | Underkeep | Native Windows-Steam-Ausgabe, Build 26770834. Live-Karte, Gebietswechsel und erkundete Kartendetails. Deutsche und englische Kartenbeschriftungen. |
-| Legend of Grimrock | Erster Teil, native Windows-Steam-Ausgabe, Build 687244. Live-Karte und manueller Import von Spielständen im Format 6. |
-| Legend of Grimrock 2 | Native Windows-Steam-Ausgabe, Build 588981. Live-Karte, Inselübersicht und manueller Import von Spielständen in den Formaten 15 und 17. |
+| Legend of Grimrock | Erster Teil, native Windows-Steam-Ausgabe, Build 687244. Live-Karte mit automatischer Nutzung gespeicherter Kartendaten. |
+| Legend of Grimrock 2 | Native Windows-Steam-Ausgabe, Build 588981. Live-Karte und Inselübersicht mit automatischer Nutzung gespeicherter Kartendaten. |
 
 1. Entpacke das Windows-x64-ZIP vollständig und starte `WhereAreWe.Wpf.exe`. Der Build benötigt die **.NET 8 Desktop Runtime (x64)**.
 2. Starte das Spiel separat. Bei speicherbasierter Erkennung lade oder speichere eine Partie.
@@ -29,7 +29,7 @@ Unter **Kartenstil** findest du auch Silbergravur, Alter Schrein, Federzeichnung
 
 Die Kartenbibliothek zeigt spielabhängig erkundete Karten und vorhandene Referenzkarten. Referenzkarten können Spoiler enthalten. Die Sprachauswahl für Kartenbeschriftungen und unterstützte Hinweise ist im Mapper verfügbar. Unterkeep lädt Kartensymbole und Beschriftungen aus deiner lokalen Installation. Bei abweichenden Programmversionen kann die Live-Erkennung ausfallen.
 
-In Grimrock zeigt die Live-Karte erkundete Felder, Blickrichtung, Türzustände, Treppen, Wandinschriften als Symbol und Schlüssellöcher. Über **Grimrock-Spielstand…** lässt sich ein gespeicherter Kartenstand öffnen.
+In Grimrock zeigt die Live-Karte erkundete Felder, Blickrichtung, Türzustände, Treppen, Wandinschriften als Symbol und Schlüssellöcher. Lade den Spielstand wie gewohnt im Spiel.
 
 Grimrock 2 ergänzt Truhen, Speicherkristalle und eine **Inselübersicht**, die erkundete Oberflächengebiete zusammenführt. Der Mapper lädt verfügbare Originalsymbole aus der lokalen Steam-Installation.
 
@@ -39,7 +39,7 @@ Eigene Notizen und Kategoriesymbole sind in allen unterstützten Spielen per Rec
 
 WhereAreWe Mapper is a Windows 2D automapper for classic RPGs and Underkeep. Run the game separately and load a save. Depending on the game, the mapper shows explored tiles, the party, walls, doors, and other map details.
 
-The **Kartenstil** (map style) menu includes Silver Engraving, Old Shrine, Pen Drawing, and Limestone Cave. Walls and floors have their own appearance menus. The Parchment style adds subtle relief to explored indoor areas.
+Open **Appearance** for map, wall, and floor styles and the background color wheel. **Help** explains the controls. Use the top-right menu to switch between English (the default) and German.
 
 | Game | Connection |
 | --- | --- |
@@ -49,12 +49,12 @@ The **Kartenstil** (map style) menu includes Silver Engraving, Old Shrine, Pen D
 | Might and Magic III: Isles of Terra | DOSBox 0.74-3. German and English DOS editions. |
 | Might and Magic IV–V: World of Xeen | ScummVM 2026.4.0 (Windows x64). German and English DOS editions. |
 | Underkeep | Native Windows Steam edition, build 26770834. Live mapping, area changes and explored map details. German and English map labels. |
-| Legend of Grimrock | First game, native Windows Steam edition, build 687244. Live map and manual import of version 6 saves. |
-| Legend of Grimrock 2 | Native Windows Steam edition, build 588981. Live map, island overview, and manual import of version 15 and 17 saves. |
+| Legend of Grimrock | First game, native Windows Steam edition, build 687244. Live map with automatic reading of saved map data. |
+| Legend of Grimrock 2 | Native Windows Steam edition, build 588981. Live map and island overview with automatic reading of saved map data. |
 
 Extract the entire Windows x64 ZIP and run `WhereAreWe.Wpf.exe`. The build requires the **.NET 8 Desktop Runtime (x64)**. Select **Gruppe folgen** to follow the party, drag with the left mouse button to pan, use the scroll wheel to zoom, and right-click to add a tile note. Some game profiles use save data to initialize mapping. The map library contains explored maps and reference maps where available. Reference maps may contain spoilers. Underkeep sprites and labels are read from your local game installation. Game or emulator updates can affect live detection.
 
-Grimrock's live map shows explored tiles, facing, door states, stairs, inscription icons, and keyholes. Use **Grimrock-Spielstand…** to view a saved map.
+Grimrock's live map shows explored tiles, facing, door states, stairs, inscription icons, and keyholes. Load your save in the game as usual.
 
 Grimrock 2 adds chests, save crystals, and an **Island overview** that joins explored surface areas. The mapper loads available original icons from the local Steam installation.
 

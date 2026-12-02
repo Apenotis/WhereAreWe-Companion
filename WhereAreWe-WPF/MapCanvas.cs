@@ -65,7 +65,27 @@ public sealed partial class MapCanvas : FrameworkElement
     private static readonly Brush TileHighlight = Tint(87, 255, 248, 219);
     private static readonly double[] RockProfile = [0, .6, -.3, .9, -.5, 0];
     internal int Theme { get; set; }
+    internal bool EnglishUi { get; set; } = true;
     private bool Parchment => Theme == 1;
+    private Brush? customBackground;
+    internal Color DefaultMapBackgroundColor => Theme switch
+    {
+        1 => Color.FromRgb(206, 171, 131),
+        2 => Color.FromRgb(20, 47, 90),
+        3 => Color.FromRgb(29, 29, 33),
+        4 => Color.FromRgb(103, 90, 67),
+        5 => Color.FromRgb(231, 226, 216),
+        6 => Color.FromRgb(225, 224, 219),
+        _ => Color.FromRgb(24, 37, 45)
+    };
+
+    internal void SetMapBackground(Color? color)
+    {
+        customBackground = color is not { } rgb ? null
+            : ReferenceStyle is { Kind: 1 } ? Texture(1, rgb.R, rgb.G, rgb.B)
+            : Ink(rgb.R, rgb.G, rgb.B);
+        InvalidateVisual();
+    }
 
     internal void SetWallStyle(double width, Color? color)
     {
@@ -101,6 +121,8 @@ public sealed partial class MapCanvas : FrameworkElement
     private static readonly Brush TowerAccent = Tint(52, 192, 121, 46);
     private double noteWidth;
     internal bool ShowNotes { get; set; } = true;
+    internal double NotePaneWidth => ShowNotes && Map?.HasVisibleNotes == true && ActualWidth >= 215
+        ? Math.Clamp(ActualWidth * .25 + (NoteFontSize - 14) * 4, 92, Math.Min(290, ActualWidth * .5)) : 0;
     internal double NoteFontSize { get; set; } = 14;
     internal bool FollowParty { get; set; }
     internal event Action? CameraMovedByUser;
@@ -138,7 +160,8 @@ public sealed partial class MapCanvas : FrameworkElement
     {
         base.OnRender(dc);
         var reference = ReferenceStyle;
-        dc.DrawRectangle(reference?.Background ?? (Parchment ? ParchmentPaper : Brushes.Transparent), null, new Rect(RenderSize));
+        dc.DrawRectangle(customBackground ?? reference?.Background
+            ?? (Parchment ? ParchmentPaper : Brushes.Transparent), null, new Rect(RenderSize));
 
         size = 0;
         var map = Map;
@@ -150,11 +173,11 @@ public sealed partial class MapCanvas : FrameworkElement
             noteOffset = 0;
             hoveredNote = null;
         }
-        noteWidth = ShowNotes && map?.HasVisibleNotes == true && ActualWidth >= 215 ? Math.Clamp(ActualWidth * .25 + (NoteFontSize - 14) * 4, 92, Math.Min(290, ActualWidth * .5)) : 0;
+        noteWidth = NotePaneWidth;
         if (map == null || map.Tiles.Count == 0)
         {
             TrackExploration(null);
-            var message = new FormattedText("Noch keine Felder erfasst", CultureInfo.CurrentCulture,
+            var message = new FormattedText(EnglishUi ? "No tiles mapped yet" : "Noch keine Felder erfasst", CultureInfo.CurrentCulture,
                 FlowDirection.LeftToRight, new Typeface("Segoe UI"), 13, WaterInk, VisualTreeHelper.GetDpi(this).PixelsPerDip);
             dc.DrawText(message, new Point(Math.Max(0, (ActualWidth - message.Width) / 2), Math.Max(0, (ActualHeight - message.Height) / 2)));
             return;
@@ -535,7 +558,8 @@ public sealed partial class MapCanvas : FrameworkElement
                 double height = Math.Max(27, entry.Text.Height + 12) + (heading == null ? 0 : headingHeight);
                 return (entry.Block, entry.Number, entry.Text, Heading: heading, Height: height);
             })).ToArray();
-        dc.DrawText(NoteText($"Notizen ({rows.Length})", 12, ink, noteWidth - 16, true), new Point(8, 7));
+        dc.DrawText(NoteText(EnglishUi ? $"Notes ({rows.Length})" : $"Notizen ({rows.Length})",
+            12, ink, noteWidth - 43, true), new Point(8, 7));
         double viewportHeight = Math.Max(0, ActualHeight - top - 4);
         if (viewportHeight == 0)
             return;
@@ -788,6 +812,12 @@ public sealed partial class MapCanvas : FrameworkElement
         dc.PushTransform(new TranslateTransform(lift * .65, lift));
         dc.DrawGeometry(PaperReliefShade, null, outline);
         dc.Pop();
+        if (customBackground != null)
+        {
+            dc.PushClip(outline);
+            dc.DrawRectangle(ParchmentPaper, null, new Rect(RenderSize));
+            dc.Pop();
+        }
         dc.DrawGeometry(PaperFloor, underkeep ? Stroke(PaperWallInk, Math.Clamp(size * .12, .8, 2)) : null, outline);
         if (accent != null)
             dc.DrawGeometry(accent, null, outline);
