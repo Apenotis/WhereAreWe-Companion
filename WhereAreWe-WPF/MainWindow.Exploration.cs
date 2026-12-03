@@ -29,24 +29,6 @@ public partial class MainWindow
             ? maps.Where(entry => !classicUnverifiedLevels.Contains(entry.Key)).ToDictionary()
             : maps);
 
-    private static LevelMap MakeLowerDemo()
-    {
-        var map = new LevelMap { Level = 2 };
-        for (int y = 8; y <= 13; y++)
-        for (int x = 5; x <= 16; x++)
-            if (x is >= 6 and <= 8 || y == 11 || x is >= 13 and <= 16 && y >= 10)
-                map.Tiles.Add(y * 32 + x);
-        int[] offsets = [-32, 1, 32, -1];
-        foreach (int block in map.Tiles)
-            for (int side = 0; side < offsets.Length; side++)
-                if (!map.Tiles.Contains(block + offsets[side]))
-                    map.SavedEdges[block * 4 + side] = DungeonEdge.Wall;
-        map.SavedFloors[DemoArrival] = DungeonTileFeature.StairsUp;
-        map.SavedFloors[DemoTeleporterArrival] = DungeonTileFeature.Teleporter;
-        map.Notes[11 * 32 + 14] = "Archiv • Archive";
-        return map;
-    }
-
     private void UpdateExplorationLabels()
     {
         RegionsButton.Content = Ui("Gebiete ▾", "Regions ▾");

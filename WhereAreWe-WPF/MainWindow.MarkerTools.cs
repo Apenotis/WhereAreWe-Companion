@@ -35,7 +35,6 @@ public partial class MainWindow
         {
             var button = new Button
             {
-                Content = CreateMarkerToolContent(tool),
                 Width = 33, Height = 32, Margin = new Thickness(0,0,0,3),
                 Padding = new Thickness(0), Tag = tool.Id
             };
@@ -46,6 +45,7 @@ public partial class MainWindow
             MarkerToolList.Children.Add(button);
             markerButtons.Add(tool.Id, button);
         }
+        RefreshMarkerToolPalette();
         Overview.MarkerPlaceRequested += PlaceMarkerTool;
         Overview.MarkerPreviewStyle = id =>
         {

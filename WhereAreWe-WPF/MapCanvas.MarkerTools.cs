@@ -21,10 +21,14 @@ public sealed partial class MapCanvas
     private readonly DrawingVisual markerOverlay = new MarkerOverlayVisual();
     private bool markerOverlayVisible;
 
-    protected override int VisualChildrenCount => 1;
+    protected override int VisualChildrenCount => 5;
     protected override Visual GetVisualChild(int index) => index switch
     {
-        0 => markerOverlay,
+        0 => fogVisual,
+        1 => worldClip,
+        2 => notesVisual,
+        3 => noteLinesVisual,
+        4 => markerOverlay,
         _ => throw new ArgumentOutOfRangeException(nameof(index))
     };
 
@@ -129,16 +133,21 @@ public sealed partial class MapCanvas
             dc.DrawRectangle(Tint(46,111,225,199), Stroke(Ink(59,163,138), 1.4), bounds);
         }
 
-        Point badge = new(Math.Min(pointer.X + 15, mapInkArea.Right - 12),
-            Math.Min(pointer.Y + 15, mapInkArea.Bottom - 12));
-        dc.DrawEllipse(Ink(27,41,49), Stroke(Ink(148,185,196), 1), badge, 11, 11);
+        // Keep the placement badge visible in compact map panes, even at the largest symbol size.
+        double scale = Math.Min(MapSymbolScale, Math.Min(mapInkArea.Width, mapInkArea.Height) / 24);
+        if (scale <= 0)
+            return;
+        double radius = 11 * scale;
+        Point badge = new(Math.Clamp(pointer.X + radius + 4, mapInkArea.Left + radius, mapInkArea.Right - radius),
+            Math.Clamp(pointer.Y + radius + 4, mapInkArea.Top + radius, mapInkArea.Bottom - radius));
+        dc.DrawEllipse(Ink(27,41,49), Stroke(Ink(148,185,196), 1), badge, radius, radius);
         if (MarkerPreviewSprite?.Invoke(id) is ImageSource sprite)
         {
-            dc.DrawImage(sprite, new Rect(badge.X - 9, badge.Y - 9, 18, 18));
+            dc.DrawImage(sprite, CenteredSpriteRect(badge, 18 * scale));
             return;
         }
         var text = new FormattedText(style.Glyph, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-            new Typeface("Segoe UI Symbol"), 15, style.Color, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            new Typeface("Segoe UI Symbol"), 15 * scale, style.Color, VisualTreeHelper.GetDpi(this).PixelsPerDip);
         dc.DrawText(text, badge - new Vector(text.Width / 2, text.Height / 2));
     }
 }

@@ -4,7 +4,7 @@
  xmlns:local="clr-namespace:WhereAreWe.Wpf"
  Title="WhereAreWe · Kartenprototyp" Width="1080" Height="720" MinWidth="300" MinHeight="370"
  Background="#10191F" Foreground="#E5EDF1" FontFamily="Segoe UI" FontSize="14"
- UseLayoutRounding="True">
+ UseLayoutRounding="True" Icon="Assets/WhereAreWe.ico">
  <Window.Resources>
   <Style TargetType="Button">
    <Setter Property="Foreground" Value="#E5EDF1"/>

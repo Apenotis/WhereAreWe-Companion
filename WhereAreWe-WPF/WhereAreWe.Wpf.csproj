@@ -5,9 +5,10 @@
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <PlatformTarget>x64</PlatformTarget>
-    <Version>0.2.8</Version>
+    <Version>0.2.9</Version>
     <ImplicitUsings>enable</ImplicitUsings>
     <LegacySource Condition="'$(LegacySource)' == ''">../Legacy/Games/Eye_of_the_Beholder</LegacySource>
+    <ApplicationIcon>Assets/WhereAreWe.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="AdapterChecks" />
@@ -16,6 +17,7 @@
     <EmbeddedResource Include="XeenMaps.xml" LogicalName="XeenMaps.xml" />
     <Compile Include="$(LegacySource)/ScummVmLivePosition.cs;$(LegacySource)/IEobLiveSession.cs;$(LegacySource)/DungeonExploration.cs;$(LegacySource)/EobCharacter.cs;$(LegacySource)/EobEncounter.cs;$(LegacySource)/EobPartyDetails.cs" Link="ScummVM/%(Filename)%(Extension)" />
     <Compile Include="$(LegacySource)/DosEobLayout.cs;$(LegacySource)/DosEobSnapshot.cs;$(LegacySource)/AesopLiveMap.cs;$(LegacySource)/AesopSaveMap.cs;$(LegacySource)/AesopParty.cs;$(LegacySource)/AesopSpells.cs;$(LegacySource)/AesopEncounters.cs;$(LegacySource)/../../Extensions/EmulatorSupport.cs" Link="DOSBox/%(Filename)%(Extension)" />
+    <Resource Include="Assets/WhereAreWe.ico" />
   </ItemGroup>
 </Project>
 

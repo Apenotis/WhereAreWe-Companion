@@ -2,7 +2,7 @@
 
 [Deutsch](#deutsch) · [English](#english) · [Downloads](https://github.com/Apenotis/WhereAreWe-Mapper/releases)
 
-![Das alte Gewölbe im Kalkstein-Stil: verzweigte Gänge, Türen, Treppe und Legende](docs/automap-preview.png)
+![Das alte Gewölbe im Kalkstein-Stil mit Dungeon-Nebel, verzweigten Gängen, Türen und Treppe](docs/automap-preview.png)
 
 [Pergamentansicht ansehen · Parchment preview](docs/parchment-preview.png)
 

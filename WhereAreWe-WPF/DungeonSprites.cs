@@ -5,7 +5,7 @@ using System.Windows.Media;
 namespace WhereAreWe.Wpf;
 
 // Original, grid-aligned map art. Cached drawings: no bitmap assets or runtime generation per frame.
-internal static class DungeonSprites
+internal static partial class DungeonSprites
 {
     internal static readonly string[] Objects = ["button", "door", "switch", "pit", "lever"];
     internal static readonly int[] Presets = [0, 1, 3, 5, 6];
@@ -40,7 +40,22 @@ internal static class DungeonSprites
     };
 
     private static readonly Dictionary<int, Dictionary<string, ImageSource>> Images = Finishes.ToDictionary(
-        material => material.Key, material => Shapes.ToDictionary(shape => shape.Key, shape => Build(shape.Value, material.Value)));
+        material => material.Key, material =>
+        {
+            var silhouettes = ToolSilhouettes(material.Key);
+            var unframed = material.Value with { Plate = null, Rim = null };
+            var toolFinish = unframed with { Mix = material.Key == 3 ? .32 : .15 };
+            var images = Shapes.ToDictionary(shape => shape.Key, shape =>
+            {
+                if (shape.Key is [>= '0' and <= '7'])
+                    return Build(silhouettes?[shape.Key[0] - '0'] ?? shape.Value, toolFinish);
+                var art = MapSilhouette(material.Key, shape.Key);
+                return Build(art ?? shape.Value, unframed);
+            });
+            foreach (var (key, icon) in BuildExtraMapIcons(Array.IndexOf(Presets, material.Key), unframed))
+                images.Add(key, icon);
+            return images;
+        });
 
     internal static ImageSource Tool(int id, int preset = 5) => Object(id.ToString(System.Globalization.CultureInfo.InvariantCulture), preset);
     internal static ImageSource Object(string key, int preset = 5) => (Images.GetValueOrDefault(preset) ?? Images[5])[key];

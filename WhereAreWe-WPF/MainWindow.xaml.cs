@@ -82,6 +82,16 @@ public partial class MainWindow : Window
     private ulong? displayedLegend;
     private static readonly string[] NoteCategories =
         { "Ohne Kategorie", "Hinweis", "Schlüssel", "Offen", "Erledigt", "× Gesperrt", "? Unklar", "! Wichtig" };
+    private static readonly string[] EnglishNoteCategories =
+        ["Uncategorized", "Hint", "Key", "Open", "Done", "✖ Blocked", "? Unclear", "! Important"];
+
+    internal static int MarkerCategoryId(string? category) => Array.IndexOf(NoteCategories, category);
+    internal static string NoteCategoryLabel(string category, bool english)
+    {
+        int index = english ? MarkerCategoryId(category) : -1;
+        return index >= 0 ? EnglishNoteCategories[index] : category;
+    }
+    internal static string UncategorizedNoteLabel(bool english) => NoteCategoryLabel(NoteCategories[0], english);
     private sealed record SearchHit(int Level, int Block, string Label);
     private bool updatingWallWidth;
     private static readonly double[] WallWidths = { 1.5, 2.5, 4.0, 6.0 };
@@ -104,7 +114,8 @@ public partial class MainWindow : Window
         catch (IOException) { }
         catch (JsonException) { }
         LoadExploration();
-        NoteCategory.ItemsSource = NoteCategories;
+        foreach (string category in NoteCategories)
+            NoteCategory.Items.Add(new ComboBoxItem { Content = category });
         SearchCategory.SelectedIndex = 0;
         ApplyNotesVisibility();
         UpdateLevels();
@@ -499,7 +510,7 @@ public partial class MainWindow : Window
     private string? VisibleMapName(int level)
     {
         if (demo)
-            return null;
+            return level == 2 ? Ui("Das untere Archiv", "The lower archive") : Ui("Das alte Gewölbe", "The old vault");
         if (imported != null)
         {
             string? title = imported.GetValueOrDefault(level)?.LocalTitle(settings.EnglishNotes);
@@ -516,6 +527,7 @@ public partial class MainWindow : Window
     private void UpdateCanvas(MapCanvas canvas, int level)
     {
         canvas.Map = MapForLevel(level);
+        canvas.FitInset = demo ? 34 : 12;
         DetailViewButton.Visibility = canvas.Map?.Underkeep == true ? Visibility.Visible : Visibility.Collapsed;
         if (!demo && imported == null && game == Game.Xeen && level == 28 && canvas.Map is { Reference: null } vertigo)
             vertigo.Reference = MapBookImport.LoadXeenMaps()[28];
@@ -607,7 +619,7 @@ public partial class MainWindow : Window
         for (int i = 1; i < NoteCategories.Length; i++)
         {
             int category = i;
-            Add(symbols, NoteCategories[i], () => ChangeMarker(category));
+            Add(symbols, NoteCategoryLabel(NoteCategories[i], settings.EnglishUi), () => ChangeMarker(category));
         }
         Add(menu, Ui("Notiz bearbeiten", "Edit note"), () =>
         {
@@ -1181,6 +1193,13 @@ public partial class MainWindow : Window
             return;
         settings.EnglishUi = UiLanguagePicker.SelectedIndex == 1;
         Overview.EnglishUi = settings.EnglishUi;
+        displayedLegend = null;
+        for (int i = 0; i < NoteCategory.Items.Count; i++)
+            ((ComboBoxItem)NoteCategory.Items[i]).Content = NoteCategoryLabel(NoteCategories[i], settings.EnglishUi);
+        System.Windows.Automation.AutomationProperties.SetName(NoteCategory, Ui("Notizkategorie", "Note category"));
+        System.Windows.Automation.AutomationProperties.SetName(Note, Ui("Kartennotiz", "Map note"));
+        System.Windows.Automation.AutomationProperties.SetName(EricNote, Ui("Hinweis aus Erics Kartenbuch", "Hint from Eric's map book"));
+        System.Windows.Automation.AutomationProperties.SetName(NoteQuery, Ui("Suchtext", "Search text"));
         UpdateAppearanceButton();
         MapAppearanceButton.ToolTip = Ui("Kartenpreset und Einzelanpassungen", "Map preset and individual adjustments");
         UpdateMoreToolbarButton();
@@ -1530,7 +1549,9 @@ public partial class MainWindow : Window
         }
         else if (demo)
         {
-            symbols = MapCanvas.DemoLegend;
+            symbols = MapCanvas.ObservedSymbols(Overview.Map);
+            if (Overview.Party >= 0)
+                symbols |= MapCanvas.PartyLegend;
         }
         else if (imported != null)
         {
@@ -1667,7 +1688,7 @@ public partial class MainWindow : Window
                 .Where(block => entry.Value.Tiles.Contains(block) &&
                     (category == null || entry.Value.Categories.GetValueOrDefault(block) == category))
                 .Select(block => new SearchHit(entry.Key, block,
-                    MapCanvas.NoteLabel(entry.Value, block, entry.Value.Notes.GetValueOrDefault(block) ?? ""))))
+                    MapCanvas.NoteLabel(entry.Value, block, entry.Value.Notes.GetValueOrDefault(block) ?? "", settings.EnglishUi))))
             .Where(hit => hit.Label.Contains(query, StringComparison.CurrentCultureIgnoreCase))
             .Select(hit => hit with { Label = $"{MapLabel(hit.Level)} · {Coordinates(hit.Level, hit.Block)} · {hit.Label}" })
             .ToArray();
@@ -1813,12 +1834,12 @@ public partial class MainWindow : Window
         var transition = SelectedTransition();
         TransitionButton.Visibility = transition == null && !IsVertigoEntrance ? Visibility.Collapsed : Visibility.Visible;
         if (IsVertigoEntrance)
-            TransitionButton.Content = "Vertigo ansehen";
+            TransitionButton.Content = Ui("Vertigo ansehen", "View Vertigo");
         else if (transition != null)
-            TransitionButton.Content = $"Zum Ziel · Ebene {transition.Level}";
+            TransitionButton.Content = Ui($"Zum Ziel · Ebene {transition.Level}", $"Go to destination · Level {transition.Level}");
         Selection.Text = Note.IsEnabled
-            ? $"{MapLabel(selectedLevel)} · Feld {Coordinates(selectedLevel, selected)}"
-            : "Wähle ein erkundetes Feld.";
+            ? $"{MapLabel(selectedLevel)} · {Ui("Feld", "Tile")} {Coordinates(selectedLevel, selected)}"
+            : Ui("Wähle ein erkundetes Feld.", "Select an explored tile.");
         if (Note.IsEnabled && map != null)
         {
             var floor = map.Floor(selected);
@@ -1969,107 +1990,26 @@ public partial class MainWindow : Window
         return false;
     }
 
-    private static string FloorName(DungeonTileFeature feature) => feature switch
+    private string FloorName(DungeonTileFeature feature) => feature switch
     {
-        DungeonTileFeature.StairsUp => "Treppe nach oben", DungeonTileFeature.StairsDown => "Treppe nach unten",
-        DungeonTileFeature.PressurePlate => "Druckplatte", DungeonTileFeature.Pit => "Fallgrube",
-        DungeonTileFeature.Teleporter => "Teleporter", _ => "Kraftwand"
+        DungeonTileFeature.StairsUp => Ui("Treppe nach oben", "Stairs up"),
+        DungeonTileFeature.StairsDown => Ui("Treppe nach unten", "Stairs down"),
+        DungeonTileFeature.PressurePlate => Ui("Druckplatte", "Pressure plate"),
+        DungeonTileFeature.Pit => Ui("Fallgrube", "Pit"),
+        DungeonTileFeature.Teleporter => Ui("Teleporter", "Teleporter"),
+        _ => Ui("Kraftwand", "Wall of force")
     };
-    private static string WallName(DungeonWallFeature feature) => feature switch
+    private string WallName(DungeonWallFeature feature) => feature switch
     {
-        DungeonWallFeature.Niche => "Wandnische", DungeonWallFeature.InteractiveObject => "Wandobjekt",
-        DungeonWallFeature.Inscription => "Inschrift", DungeonWallFeature.DrainGrate => "Abflussrost",
-        DungeonWallFeature.StonePortal => "Steinportal", DungeonWallFeature.Keyhole => "Schlüsselloch",
-        DungeonWallFeature.DoorButton => "Türknopf", _ => "Hebel"
+        DungeonWallFeature.Niche => Ui("Wandnische", "Wall niche"),
+        DungeonWallFeature.InteractiveObject => Ui("Wandobjekt", "Wall object"),
+        DungeonWallFeature.Inscription => Ui("Inschrift", "Inscription"),
+        DungeonWallFeature.DrainGrate => Ui("Abflussrost", "Drain grate"),
+        DungeonWallFeature.StonePortal => Ui("Steinportal", "Stone portal"),
+        DungeonWallFeature.Keyhole => Ui("Schlüsselloch", "Keyhole"),
+        DungeonWallFeature.DoorButton => Ui("Türknopf", "Door button"),
+        _ => Ui("Hebel", "Lever")
     };
-
-    private static LevelMap MakeDemo()
-    {
-        var map = new LevelMap { Level = 1 };
-        const int grid = DungeonPosition.GridSize;
-        int[] adjacent = { -grid, 1, grid, -1 };
-        string[] rows =
-        {
-            "######......#####.",
-            "N#####......###U#.",
-            "#############O###.",
-            "####D###########B.",
-            "##..###.###.#####.",
-            "#####.#.#.###.....",
-            "....#.#.#.P##.....",
-            ".####.#.#####.....",
-            ".####.#.....#####.",
-            ".###D.##...######.",
-            ".######T######H##.",
-            ".L############....",
-            "..#####..###..#...",
-            "......####.W#E#..."
-        };
-        var blocks = new byte[DungeonGeometry.BlockDataSize];
-        var passability = new byte[DungeonGeometry.WallFlagCount];
-        var wallTypes = new byte[DungeonGeometry.WallFlagCount];
-        var floor = new DungeonTileFeature[grid * grid];
-        const int range = 12;
-        passability[0] = 1;
-        passability[2] = 8;
-        passability[7] = 9;
-        wallTypes[3] = 1;
-        wallTypes[4] = 3;
-        wallTypes[5] = 10;
-        wallTypes[6] = 2;
-
-        var symbols = new Dictionary<int, char>();
-        for (int y = 0; y < rows.Length; y++)
-        for (int x = 0; x < rows[y].Length; x++)
-        {
-            char symbol = rows[y][x];
-            if (symbol == '.')
-                continue;
-            int block = (y + 8) * grid + x + 4;
-            map.Tiles.Add(block);
-            symbols.Add(block, symbol);
-        }
-        foreach (var (block, symbol) in symbols)
-        {
-            int exterior = -1;
-            for (int side = 0; side < adjacent.Length; side++)
-            {
-                int neighbor = block + adjacent[side];
-                if (map.Tiles.Contains(neighbor))
-                    continue;
-                blocks[neighbor * range + (side ^ 2)] = 1;
-                if (exterior < 0)
-                    exterior = side;
-            }
-
-            floor[block] = symbol switch
-            {
-                'U' => DungeonTileFeature.StairsUp, 'E' => DungeonTileFeature.StairsDown,
-                'P' => DungeonTileFeature.PressurePlate, 'H' => DungeonTileFeature.Pit,
-                'T' => DungeonTileFeature.Teleporter, _ => DungeonTileFeature.None
-            };
-
-            if (symbol is 'D' or 'O')
-            {
-                int side = Array.FindIndex(adjacent, delta => map.Tiles.Contains(block + delta));
-                byte door = symbol == 'O' ? (byte)7 : (byte)2;
-                blocks[block * range + side] = door;
-                blocks[(block + adjacent[side]) * range + (side ^ 2)] = door;
-            }
-
-            byte wall = symbol switch { 'B' => 3, 'L' => 4, 'N' => 5, 'W' => 6, _ => 0 };
-            if (wall != 0 && exterior >= 0)
-                blocks[(block + adjacent[exterior]) * range + (exterior ^ 2)] = wall;
-        }
-        map.Geometry = new DungeonGeometry(blocks, passability, wallTypes, floorFeatures: floor);
-        map.Notes[DemoPartyBlock] = "Hier beginnt die Erkundung.";
-        map.Categories[DemoPartyBlock] = NoteCategories[7];
-        map.Categories[11 * 32 + 8] = NoteCategories[6];
-        map.Categories[11 * 32 + 11] = NoteCategories[3];
-        map.Notes[11 * 32 + 8] = "Hebel geprüft • Lever checked";
-        map.Notes[11 * 32 + 11] = "Schlüssel fehlt • Key needed";
-        return map;
-    }
 
     internal sealed class SavedLevel
     {
@@ -2102,6 +2042,10 @@ public partial class MainWindow : Window
         public bool HideNotes { get; set; }
         public bool ShowDungeonFog { get; set; }
         public bool UseDungeonSprites { get; set; }
+        public int? MapObjectStyle { get; set; }
+        public int MapSymbolSizePercent { get; set; } = MapSymbolSize.Default;
+        public Dictionary<string, int>? MapObjectStyles { get; set; }
+        public Dictionary<int, int?>? MarkerToolStyles { get; set; }
         public bool EnglishNotes { get; set; }
         public bool EnglishUi { get; set; } = true;
         public double NoteFontSize { get; set; } = 14;

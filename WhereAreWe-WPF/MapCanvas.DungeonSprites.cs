@@ -7,48 +7,158 @@ namespace WhereAreWe.Wpf;
 
 public sealed partial class MapCanvas
 {
-    private bool useDungeonSprites;
-    internal bool UsesDungeonSprites => useDungeonSprites;
+    internal static readonly (string Key, string De, string En)[] MapSymbolKinds =
+    [
+        ("door", "Tür", "Door"), ("button", "Türknopf", "Door button"), ("lever", "Hebel", "Lever"),
+        ("switch", "Wandobjekt", "Wall object"), ("keyhole", "Schlüsselloch", "Keyhole"),
+        ("niche", "Nische", "Niche"), ("inscription", "Inschrift", "Inscription"),
+        ("grate", "Abflussrost", "Drain grate"), ("stoneportal", "Steinportal", "Stone portal"),
+        ("stairs", "Treppe", "Stairs"), ("plate", "Druckplatte", "Pressure plate"),
+        ("pit", "Fallgrube", "Pit"), ("teleporter", "Teleporter", "Teleporter"),
+        ("forcewall", "Kraftwand", "Wall of force"), ("chest", "Truhe", "Chest"), ("crystal", "Speicherkristall", "Save crystal")
+    ];
 
-    internal void SetDungeonSpriteStyle(bool useThemedSprites)
+    private Dictionary<string, int?>? resolvedSymbolStyles;
+    // A full snapshot also represents a Classic (null) default, not just fixed themed choices.
+    private Dictionary<string, int?>? previewSymbolStyles;
+    internal int? DungeonSpritePreset { get; private set; }
+    private double savedSymbolScale = 1;
+    private double? previewSymbolScale;
+    internal double MapSymbolScale => previewSymbolScale ?? savedSymbolScale;
+
+    internal void PreviewMapSymbolSize(int? percent)
     {
-        useDungeonSprites = useThemedSprites;
+        double previous = MapSymbolScale;
+        previewSymbolScale = percent is int value ? MapSymbolSize.Factor(value) : null;
+        if (MapSymbolScale != previous)
+            InvalidateVisual();
+    }
+
+    internal void SetDungeonSpriteStyle(int? preset, IReadOnlyDictionary<string, int>? choices = null,
+        int sizePercent = MapSymbolSize.Default)
+    {
+        DungeonSpritePreset = preset;
+        savedSymbolScale = MapSymbolSize.Factor(sizePercent);
+        // Resolution happens when style settings change, not during tile rendering.
+        resolvedSymbolStyles = choices is { Count: > 0 } ? ResolveSymbolStyles(preset, choices) : null;
         UpdateMarkerOverlay();
         InvalidateVisual();
     }
 
-    private bool DrawThemedWallSprite(DrawingContext dc, DungeonWallFeature feature,
-        Point wall, Vector axis, Vector inward, double tileSize)
+    internal void PreviewDungeonSpriteStyle(int? preset, IReadOnlyDictionary<string, int> choices)
     {
-        if (!useDungeonSprites || tileSize < 16)
-            return false; // The classic geometry remains legible at distant zoom.
+        previewSymbolStyles = ResolveSymbolStyles(preset, choices);
+        InvalidateVisual();
+    }
 
-        string? sprite = feature switch
-        {
-            DungeonWallFeature.DoorButton => "button",
-            DungeonWallFeature.Lever => "lever-neutral",
-            DungeonWallFeature.LeverOn or DungeonWallFeature.LeverOff => "lever",
-            _ => null
-        };
-        if (sprite == null)
+    internal void ClearDungeonSpriteStylePreview()
+    {
+        if (previewSymbolStyles == null)
+            return;
+        previewSymbolStyles = null;
+        InvalidateVisual();
+    }
+
+    private static Dictionary<string, int?> ResolveSymbolStyles(int? preset, IReadOnlyDictionary<string, int> choices) =>
+        MapSymbolKinds.ToDictionary(kind => kind.Key,
+            kind => MapSymbolPalette.Resolve(kind.Key, choices, DungeonSprites.Presets, preset), StringComparer.Ordinal);
+
+    internal int? ObjectStyle(string kind)
+    {
+        if (previewSymbolStyles != null && previewSymbolStyles.TryGetValue(kind, out int? preview))
+            return preview;
+        return resolvedSymbolStyles != null && resolvedSymbolStyles.TryGetValue(kind, out int? saved)
+            ? saved : DungeonSpritePreset;
+    }
+
+    internal ImageSource? ConfiguredObjectSprite(string kind, string symbol) =>
+        ObjectStyle(kind) is int preset ? DungeonSprites.Object(symbol, preset) : null;
+
+    private bool DrawConfiguredImage(DrawingContext dc, string kind, string symbol, Point center, double width, double symbolScale = 1)
+    {
+        if (width < 10 || ConfiguredObjectSprite(kind, symbol) is not { } image)
             return false;
+        dc.DrawImage(image, CenteredSpriteRect(center, width * symbolScale));
+        return true;
+    }
 
-        // The lever's base points toward its host wall, as in the classic glyph.
-        // Mirroring only the tangent makes off/on consistently left/right along that wall.
+    private static string? WallSymbolKind(DungeonWallFeature feature) => feature switch
+    {
+        DungeonWallFeature.DoorButton => "button",
+        DungeonWallFeature.Lever or DungeonWallFeature.LeverOn or DungeonWallFeature.LeverOff => "lever",
+        DungeonWallFeature.InteractiveObject => "switch",
+        DungeonWallFeature.Inscription => "inscription",
+        DungeonWallFeature.StonePortal => "stoneportal",
+        DungeonWallFeature.Keyhole => "keyhole",
+        DungeonWallFeature.DrainGrate => "grate",
+        DungeonWallFeature.Niche => "niche",
+        _ => null
+    };
+
+    private bool DrawThemedWallSprite(DrawingContext dc, DungeonWallFeature feature,
+        Point wall, Vector axis, Vector inward, double tileSize, double symbolScale)
+    {
+        if (tileSize < 16 || WallSymbolKind(feature) is not { } kind ||
+            ConfiguredObjectSprite(kind, feature == DungeonWallFeature.Lever ? "lever-neutral" : kind) is not { } image)
+            return false;
+        // The lever's base still follows the host wall; on/off only mirrors the tangent.
         var tangent = feature == DungeonWallFeature.LeverOff ? -axis : axis;
         var center = wall + inward * (tileSize * .27 + 1);
         dc.PushTransform(new MatrixTransform(tangent.X, tangent.Y, -inward.X, -inward.Y, center.X, center.Y));
-        dc.DrawImage(DungeonSprites.Object(sprite, Theme), CenteredSpriteRect(new Point(), Math.Min(tileSize * .54, 25)));
+        dc.DrawImage(image, CenteredSpriteRect(new Point(), Math.Min(tileSize * .54, 25) * symbolScale));
         dc.Pop();
         return true;
     }
 
-    private bool DrawThemedPitSprite(DrawingContext dc, DungeonTileFeature feature, Point center, double tileSize)
+    private bool DrawThemedFloorSprite(DrawingContext dc, DungeonTileFeature feature, Point center, double tileSize, double symbolScale)
     {
-        if (!useDungeonSprites || tileSize < 16 || feature != DungeonTileFeature.Pit)
+        if (tileSize < 16)
             return false;
-        dc.DrawImage(DungeonSprites.Object("pit", Theme), CenteredSpriteRect(center, Math.Min(tileSize * .66, 27)));
-        return true;
+        var (kind, symbol) = feature switch
+        {
+            DungeonTileFeature.Pit => ("pit", "pit"),
+            DungeonTileFeature.PressurePlate => ("plate", "plate"),
+            DungeonTileFeature.Teleporter => ("teleporter", "teleporter"),
+            DungeonTileFeature.WallOfForce => ("forcewall", "forcewall"),
+            DungeonTileFeature.StairsUp => ("stairs", "stairs-up"),
+            DungeonTileFeature.StairsDown => ("stairs", "stairs-down"),
+            _ => ("", "")
+        };
+        return kind.Length > 0 && DrawConfiguredImage(dc, kind, symbol, center, Math.Min(tileSize * .66, 27), symbolScale);
+    }
+
+    // Called on a separate, classic-only canvas to show the original glyphs.
+    internal ImageSource ClassicObjectPreview(string kind)
+    {
+        var image = new DrawingGroup();
+        using (var context = image.Open())
+        {
+            context.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, 24, 24));
+            var center = new Point(12, 12);
+            switch (kind)
+            {
+                case "door": DrawDoor(context, DungeonEdge.Door, new Point(2, 12), new Point(22, 12)); break;
+                case "stairs": DrawFloor(context, DungeonTileFeature.StairsUp, center, 24); break;
+                case "plate": DrawFloor(context, DungeonTileFeature.PressurePlate, center, 24); break;
+                case "pit": DrawFloor(context, DungeonTileFeature.Pit, center, 24); break;
+                case "teleporter": DrawFloor(context, DungeonTileFeature.Teleporter, center, 24); break;
+                case "forcewall": DrawFloor(context, DungeonTileFeature.WallOfForce, center, 24); break;
+                case "chest": case "crystal": DrawGrimrockMarker(context, center, 19, crystal: kind == "crystal"); break;
+                default:
+                    var wall = kind switch
+                    {
+                        "button" => DungeonWallFeature.DoorButton, "lever" => DungeonWallFeature.LeverOn,
+                        "switch" => DungeonWallFeature.InteractiveObject, "keyhole" => DungeonWallFeature.Keyhole,
+                        "niche" => DungeonWallFeature.Niche, "inscription" => DungeonWallFeature.Inscription,
+                        "grate" => DungeonWallFeature.DrainGrate, _ => DungeonWallFeature.StonePortal
+                    };
+                    DrawWallFeature(context, wall, new Point(2, 11), new Point(22, 11), 24);
+                    break;
+            }
+        }
+        var result = new DrawingImage(image);
+        result.Freeze();
+        return result;
     }
 
     private static Rect CenteredSpriteRect(Point p, double size) => new(p.X - size * .5, p.Y - size * .5, size, size);

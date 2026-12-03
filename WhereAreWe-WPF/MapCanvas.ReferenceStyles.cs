@@ -138,8 +138,8 @@ public sealed partial class MapCanvas
         var border = Stroke(wallPen.Brush, Math.Min(wallWidth, size * .25));
         double trim = ReferenceTrim(style);
         var edges = new List<(int Key, Point Start, Point End)>();
-        var joints = new Dictionary<Point, List<Point>>();
-        var doorCorners = new HashSet<Point>();
+        var joints = style.Kind == 2 ? null : new Dictionary<Point, List<Point>>();
+        var doorCorners = style.Kind == 2 ? null : new HashSet<Point>();
         var openings = new List<(Point Start, Point End)>();
         foreach (int block in tiles)
         {
@@ -152,25 +152,30 @@ public sealed partial class MapCanvas
                 var b = corners[(side + 1) % 4];
                 if (kind is DungeonEdge.Door or DungeonEdge.DoorOpen)
                 {
-                    doorCorners.Add(a);
-                    doorCorners.Add(b);
+                    doorCorners?.Add(a);
+                    doorCorners?.Add(b);
                     if (style.Kind == 2)
                         openings.Add((a, b));
                 }
                 if (!ReferenceBoundary(map, block, side))
                     continue;
                 edges.Add((block * 4 + side, a, b));
-                AddJoint(a, b);
-                AddJoint(b, a);
+                if (style.Kind == 2)
+                    shaped.Add(block * 4 + side);
+                else
+                {
+                    AddJoint(a, b);
+                    AddJoint(b, a);
+                }
             }
         }
 
         Point Pixel(Point p) => new(origin.X + (p.X - view.X) * size, origin.Y + (p.Y - view.Y) * size);
-        bool IsCorner(Point p) => !doorCorners.Contains(p) && joints[p] is { Count: 2 } pair
+        bool IsCorner(Point p) => !doorCorners!.Contains(p) && joints![p] is { Count: 2 } pair
             && Vector.Multiply(pair[0] - p, pair[1] - p) == 0;
         void AddJoint(Point at, Point toward)
         {
-            if (!joints.TryGetValue(at, out var neighbors))
+            if (!joints!.TryGetValue(at, out var neighbors))
                 joints[at] = neighbors = new List<Point>(2);
             neighbors.Add(toward);
         }
@@ -178,7 +183,7 @@ public sealed partial class MapCanvas
         if (style.Kind == 2)
         {
             PaintLimestoneWalls(dc, map, tiles, Pixel, edges, openings);
-            return edges.Select(e => e.Key).ToHashSet();
+            return shaped;
         }
 
         foreach (var (key, a, b) in edges)
@@ -223,7 +228,7 @@ public sealed partial class MapCanvas
                     DrawWallPattern(dc, seam, start, end);
         }
 
-        foreach (var (vertex, neighbors) in joints)
+        foreach (var (vertex, neighbors) in joints!)
         {
             if (!IsCorner(vertex))
                 continue;

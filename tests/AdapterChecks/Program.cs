@@ -52,6 +52,8 @@ Require(map.Markers[4] == "UnderkeepDoorOpen", "The saved state must override th
 
 Console.WriteLine("PASS Underkeep wall geometry, door orientation and saved door states.");
 
+MarkerPaletteChecks.Run();
+
 VerifyClassicReload();
 Console.WriteLine("PASS classic same-save and different-save rollback, notes and archive, sector scope and AESOP fallback.");
 
