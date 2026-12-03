@@ -105,6 +105,7 @@ public partial class MainWindow : Window
         catch (JsonException) { }
         LoadExploration();
         NoteCategory.ItemsSource = NoteCategories;
+        SearchCategory.SelectedIndex = 0;
         ApplyNotesVisibility();
         UpdateLevels();
         NoteLanguage.SelectedIndex = settings.EnglishNotes ? 1 : 0;
@@ -154,6 +155,8 @@ public partial class MainWindow : Window
             settings.FloorPattern = (int)FloorPattern.Limestone;
         settings.ManualWallPattern ??= settings.WallPattern != (int)WallPattern.Line;
         SyncMapAppearanceControls();
+        DungeonFogToggle.IsChecked = settings.ShowDungeonFog;
+        Overview.SetDungeonFog(settings.ShowDungeonFog);
         NoteSizeSlider.Value = Math.Clamp(settings.NoteFontSize, 12, 22);
         ApplyNoteFontSize(NoteSizeSlider.Value);
         ApplyPalette();
@@ -295,6 +298,8 @@ public partial class MainWindow : Window
         if (game != Game.Beholder)
             settings.OtherGames.TryAdd(game.ToString(), new Exploration());
         maps.Clear();
+        classicSampledScopes.Clear();
+        classicUnverifiedLevels.Clear();
         LoadExploration();
         position = null;
         shownLevel = 0;
@@ -357,40 +362,7 @@ public partial class MainWindow : Window
             return;
         if (session != null && session.TryReadMap(out var next, out var geometry))
         {
-            bool wasLive = live;
-            live = true;
-            if (!maps.TryGetValue(next.Level, out var map))
-            {
-                maps[next.Level] = map = new LevelMap { Level = next.Level };
-                RestoreNotes(CurrentExploration, next.Level, map);
-            }
-            if (LevelMap.IsOverworld(next.Level))
-                ApplySurfaceColors(map);
-            bool changed = geometry.SurfaceVisited is { } surface
-                ? !surface.IsSubsetOf(map.Tiles) : !geometry.SameMap(map.Geometry);
-            if (changed)
-            {
-                if (geometry.SurfaceVisited is { } visited)
-                    map.Tiles.UnionWith(visited);
-                else
-                    for (int i = 0; i < 1024; i++)
-                        if (geometry.WasVisited(i))
-                            map.Tiles.Add(i);
-                map.Geometry = geometry.SurfaceVisited == null ? geometry : null;
-            }
-            changed |= map.Tiles.Add(next.Block);
-            bool moved = position?.Level != next.Level || position?.Block != next.Block || position?.Facing != next.Facing;
-            if (changed || !wasLive)
-                CurrentExploration.DiscoveredSymbols |= MapCanvas.ObservedSymbols(map) | MapCanvas.PartyLegend;
-            if (game is not (Game.Xeen or Game.Mm3))
-                changed |= RememberTransition(next, wasLive);
-            position = next;
-            if (changed || moved || !wasLive)
-            {
-                if (game is Game.Xeen or Game.Mm3 && Levels.Items.Count != maps.Count + 1)
-                    UpdateLevels(SelectedMap());
-                Refresh();
-            }
+            ApplyClassicLiveSample(next, geometry);
             return;
         }
         if (live)
@@ -469,13 +441,15 @@ public partial class MainWindow : Window
             : imported != null && underkeepSavedLevel > 0 && imported.GetValueOrDefault(underkeepSavedLevel)?.Underkeep == true
                 ? underkeepLiveLevel > 0 ? underkeepLiveLevel : underkeepSavedLevel
                 : imported?.GetValueOrDefault(grimrockSavedLevel)?.Grimrock == true ? grimrockSavedLevel
-                : imported?.Keys.Min() ?? position?.Level ?? maps.Keys.DefaultIfEmpty(0).Min();
+                // Saved exploration is a manual preview, not a live map.
+                : imported?.Keys.Min() ?? (live ? position?.Level ?? 0 : 0);
         if (shownLevel != level)
             Overview.Fit();
         shownLevel = level;
         if (selectedLevel != shownLevel)
             selected = -1;
         UpdateCanvas(Overview, shownLevel);
+        UpdateMarkerToolsVisibility();
         UpdateExplorationTools();
         MapHeading.Text = VisibleMapName(level);
         MapHeading.Visibility = string.IsNullOrWhiteSpace(MapHeading.Text) ? Visibility.Collapsed : Visibility.Visible;
@@ -498,7 +472,9 @@ public partial class MainWindow : Window
                 : Ui("Kartenbuch · lokale Vorschau", "Map book · Local preview"))
             : live && position != null
             ? $"Live · {(session is DosBoxEobSession ? "DOSBox" : "ScummVM")} · {MapLabel(position.Level)} · {Ui("Feld", "Tile")} {Coordinates(position.Level, position.Block)}"
-            : Ui("Warte auf eine geladene Partie.", "Waiting for a loaded game.");
+            : Overview.Map != null ? Ui("Gespeicherte Karte · keine Livekarte", "Saved map · not live")
+            : session != null ? Ui("Warte auf eine geladene Partie.", "Waiting for a loaded game.")
+            : Ui("Noch kein Spiel gefunden.", "No game detected yet.");
         if (!demo && (imported == null || underkeepAutomatic) && underkeepProcessId != 0
             && Overview.Map?.Grimrock != true && !live)
         {
@@ -507,6 +483,15 @@ public partial class MainWindow : Window
             if (underkeepConnectionReason is { } reason)
                 Status.Text += " · " + reason;
         }
+
+        bool waitingForMap = level == 0 && Overview.Map == null;
+        Overview.Visibility = waitingForMap ? Visibility.Hidden : Visibility.Visible;
+        WaitingForMapNotice.Visibility = waitingForMap ? Visibility.Visible : Visibility.Collapsed;
+        if (waitingForMap)
+            WaitingForMapNotice.Text = Status.Text + "\n" + Ui(
+                "Starte ein unterstütztes Spiel und lade eine Partie, um die Livekarte anzuzeigen.",
+                "Start a supported game and load a save to see the live map.");
+
         ShowSelection();
         UpdateNoteSearch();
     }
@@ -1208,6 +1193,9 @@ public partial class MainWindow : Window
         WallSectionHeading.Text = Ui("Wände", "Walls");
         FloorSectionHeading.Text = Ui("Boden", "Floor");
         BackgroundSectionHeading.Text = Ui("Hintergrund", "Background");
+        DungeonFogToggle.Content = Ui("Dungeon-Nebel", "Dungeon fog");
+        DungeonFogToggle.ToolTip = Ui("Unerforschte Bereiche mit ruhigem Nebel abdunkeln.",
+            "Darken unexplored areas with still fog.");
         UpdatePresetStatus();
         HelpButton.Content = Ui("_Hilfe", "_Help");
         HelpButton.ToolTip = Ui("Bedienungsanleitung öffnen", "Open the user guide");
@@ -1218,6 +1206,11 @@ public partial class MainWindow : Window
         SearchButton.ToolTip = Ui("Notizen durchsuchen", "Search notes");
         System.Windows.Automation.AutomationProperties.SetName(SearchButton, (string)SearchButton.ToolTip);
         SearchAllLevels.Content = Ui("Alle Ebenen", "All levels");
+        string[] categories = [Ui("Alle Markierungen", "All markers"), Ui("Offen", "Open"),
+            Ui("Unklar", "Unclear"), Ui("Wichtig", "Important")];
+        for (int i = 0; i < categories.Length; i++)
+            ((ComboBoxItem)SearchCategory.Items[i]).Content = categories[i];
+        System.Windows.Automation.AutomationProperties.SetName(SearchCategory, Ui("Marker filtern", "Filter markers"));
         FitButton.Content = Ui("Einpassen", "Fit map");
         LegendButton.Content = Ui("Legende", "Legend");
         UpdateExplorationLabels();
@@ -1295,6 +1288,7 @@ public partial class MainWindow : Window
         OverviewPanel.Background = background;
         OverviewPanel.SetValue(TextBlock.ForegroundProperty, settings.Theme == 1 ? Brushes.SaddleBrown : Foreground);
         Overview.Theme = settings.Theme;
+        ApplyDungeonSpriteStyle();
         Overview.SetMapBackground(ParseMapColor(settings.MapBackgrounds?.GetValueOrDefault(settings.Theme)),
             settings.MapPapers?.GetValueOrDefault(settings.Theme) ?? 0);
         displayedLegend = null;
@@ -1309,6 +1303,13 @@ public partial class MainWindow : Window
         if (value == null || !System.Text.RegularExpressions.Regex.IsMatch(value, "^#[0-9a-fA-F]{6}$"))
             return null;
         return (Color)ColorConverter.ConvertFromString(value);
+    }
+
+    private void ToggleDungeonFog(object sender, RoutedEventArgs e)
+    {
+        settings.ShowDungeonFog = DungeonFogToggle.IsChecked == true;
+        Overview.SetDungeonFog(settings.ShowDungeonFog);
+        Persist();
     }
 
     private void CustomizeMapBackground(object sender, RoutedEventArgs e)
@@ -1523,7 +1524,11 @@ public partial class MainWindow : Window
     private void RefreshLegend()
     {
         ulong symbols;
-        if (demo)
+        if (Overview.Map == null)
+        {
+            symbols = 0;
+        }
+        else if (demo)
         {
             symbols = MapCanvas.DemoLegend;
         }
@@ -1652,10 +1657,15 @@ public partial class MainWindow : Window
             return;
         var source = ViewMaps();
         string query = NoteQuery.Text.Trim();
+        string? category = SearchCategory?.SelectedIndex switch
+        {
+            1 => NoteCategories[3], 2 => NoteCategories[6], 3 => NoteCategories[7], _ => null
+        };
         var hits = source.Where(entry => SearchAllLevels.IsChecked == true || entry.Key == shownLevel)
             .OrderBy(entry => entry.Key)
             .SelectMany(entry => entry.Value.Notes.Keys.Union(entry.Value.Categories.Keys).Order()
-                .Where(block => entry.Value.Tiles.Contains(block))
+                .Where(block => entry.Value.Tiles.Contains(block) &&
+                    (category == null || entry.Value.Categories.GetValueOrDefault(block) == category))
                 .Select(block => new SearchHit(entry.Key, block,
                     MapCanvas.NoteLabel(entry.Value, block, entry.Value.Notes.GetValueOrDefault(block) ?? ""))))
             .Where(hit => hit.Label.Contains(query, StringComparison.CurrentCultureIgnoreCase))
@@ -1923,6 +1933,21 @@ public partial class MainWindow : Window
                         saved.Walls[key] = wall;
                 }
             }
+            // The archive is an explicit historical view, not an input to an authoritative live snapshot.
+            // Retain already archived tiles and their geometry when a game reload hides them again.
+            if (CurrentExploration.Maps.TryGetValue(level, out var archived) && archived.Width == saved.Width)
+            {
+                foreach (var (key, edge) in archived.Edges)
+                    if (!map.Tiles.Contains(key / 4))
+                        saved.Edges[key] = edge;
+                foreach (var (key, wall) in archived.Walls)
+                    if (!map.Tiles.Contains(key / 4))
+                        saved.Walls[key] = wall;
+                foreach (var (block, floor) in archived.Floors)
+                    if (!map.Tiles.Contains(block))
+                        saved.Floors[block] = floor;
+                saved.Tiles = saved.Tiles.Union(archived.Tiles).OrderBy(tile => tile).ToArray();
+            }
             CurrentExploration.Maps[level] = saved;
         }
     }
@@ -2038,6 +2063,9 @@ public partial class MainWindow : Window
         }
         map.Geometry = new DungeonGeometry(blocks, passability, wallTypes, floorFeatures: floor);
         map.Notes[DemoPartyBlock] = "Hier beginnt die Erkundung.";
+        map.Categories[DemoPartyBlock] = NoteCategories[7];
+        map.Categories[11 * 32 + 8] = NoteCategories[6];
+        map.Categories[11 * 32 + 11] = NoteCategories[3];
         map.Notes[11 * 32 + 8] = "Hebel geprüft • Lever checked";
         map.Notes[11 * 32 + 11] = "Schlüssel fehlt • Key needed";
         return map;
@@ -2072,6 +2100,8 @@ public partial class MainWindow : Window
         public Dictionary<int, MapPreset>? SavedMapPresets { get; set; }
         public bool Topmost { get; set; }
         public bool HideNotes { get; set; }
+        public bool ShowDungeonFog { get; set; }
+        public bool UseDungeonSprites { get; set; }
         public bool EnglishNotes { get; set; }
         public bool EnglishUi { get; set; } = true;
         public double NoteFontSize { get; set; } = 14;

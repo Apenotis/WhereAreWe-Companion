@@ -140,6 +140,10 @@
         </WrapPanel>
        </StackPanel>
       </Border>
+      <WrapPanel Margin="0,7,0,0">
+       <CheckBox x:Name="DungeonFogToggle" Click="ToggleDungeonFog" Content="Dungeon-Nebel"
+                 Foreground="#E5EDF1" Margin="0,0,12,5" Padding="4,1"/>
+      </WrapPanel>
       <WrapPanel Margin="0,4,0,0">
       <ComboBox x:Name="NoteLanguage" Width="108" Margin="0,0,7,5" Visibility="Collapsed"
                 AutomationProperties.Name="Sprache der Kartenhinweise" SelectionChanged="ChangeNoteLanguage">
@@ -196,13 +200,20 @@
                 Checked="SearchScopeChanged" Unchecked="SearchScopeChanged"/>
       <TextBox x:Name="NoteQuery" TextChanged="SearchNotesChanged" AutomationProperties.Name="Suchtext"/>
      </DockPanel>
+     <ComboBox x:Name="SearchCategory" HorizontalAlignment="Left" MinWidth="145" Margin="0,4,0,4"
+               SelectionChanged="SearchScopeChanged" AutomationProperties.Name="Marker filtern">
+      <ComboBoxItem Content="Alle Markierungen"/>
+      <ComboBoxItem Content="Offen"/>
+      <ComboBoxItem Content="Unklar"/>
+      <ComboBoxItem Content="Wichtig"/>
+     </ComboBox>
      <ListBox x:Name="SearchResults" MaxHeight="120" DisplayMemberPath="Label" SelectionChanged="JumpSearchResult"/>
     </StackPanel>
     <TextBlock x:Name="MapHeading" DockPanel.Dock="Top" Margin="6,0,6,5"
                FontSize="16" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"
                Visibility="Collapsed" AutomationProperties.HeadingLevel="Level2"/>
     <DockPanel>
-     <StackPanel DockPanel.Dock="Right" Width="43" Margin="4,0,0,0">
+     <StackPanel x:Name="MarkerToolsRail" DockPanel.Dock="Right" Width="43" Margin="4,0,0,0" Visibility="Collapsed">
       <Button x:Name="MarkerToolsToggle" Content="›" Click="ToggleMarkerTools" Padding="6,3" Margin="0,0,0,5"
               FontSize="18" ToolTip="Markerleiste zuklappen" AutomationProperties.Name="Markerleiste zuklappen"/>
       <Border x:Name="MarkerToolsPanel" Background="#1B2A32" BorderBrush="#526773"
@@ -215,6 +226,11 @@
      <Grid>
      <local:MapCanvas x:Name="Overview" SizeChanged="UpdateNoteSearchButton" AllowDrop="True"
                       ToolTip="Mausrad: Zoom · Linke Maustaste halten und ziehen: Karte verschieben · Rechtsklick: Notiz"/>
+     <TextBlock x:Name="WaitingForMapNotice" Visibility="Collapsed"
+                HorizontalAlignment="Center" VerticalAlignment="Center"
+                Margin="20" MaxWidth="420" TextWrapping="Wrap" TextAlignment="Center"
+                Foreground="#E5EDF1" FontSize="15" IsHitTestVisible="False"
+                AutomationProperties.LiveSetting="Polite"/>
      <Button x:Name="SearchButton" Click="ToggleSearch" Width="26" Height="22" Padding="5,3"
              HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed"
              ToolTip="Notizen durchsuchen" AutomationProperties.Name="Notizen durchsuchen">

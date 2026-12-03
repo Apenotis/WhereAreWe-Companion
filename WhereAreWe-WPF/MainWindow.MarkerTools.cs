@@ -30,15 +30,12 @@ public partial class MainWindow
 
     private void InitializeMarkerTools()
     {
+        AddSpriteGalleryButton();
         foreach (var tool in MarkerTools)
         {
             var button = new Button
             {
-                Content = new TextBlock
-                {
-                    Text = tool.Glyph, FontSize = 21, FontWeight = FontWeights.SemiBold,
-                    HorizontalAlignment = HorizontalAlignment.Center, Foreground = MarkerBrushes[tool.Id]
-                },
+                Content = CreateMarkerToolContent(tool),
                 Width = 33, Height = 32, Margin = new Thickness(0,0,0,3),
                 Padding = new Thickness(0), Tag = tool.Id
             };
@@ -116,6 +113,21 @@ public partial class MainWindow
         return true;
     }
 
+    private void UpdateMarkerToolsVisibility()
+    {
+        bool show = Overview.Map is { Tiles.Count: > 0 } map
+            && (demo || (live && position != null)
+                || (underkeepAutomatic && map.Underkeep)
+                || (grimrockAutomatic && map.Grimrock));
+        MarkerToolsRail.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show)
+        {
+            markerDragStart = null;
+            if (activeMarkerTool != null)
+                ActivateMarkerTool(null);
+        }
+    }
+
     private void ToggleMarkerTools(object sender, RoutedEventArgs e)
     {
         bool open = MarkerToolsPanel.Visibility != Visibility.Visible;
@@ -135,6 +147,7 @@ public partial class MainWindow
         MarkerToolsToggle.Content = open ? "›" : "‹";
         MarkerToolsToggle.ToolTip = action;
         AutomationProperties.SetName(MarkerToolsToggle, action);
+        UpdateSpriteGalleryLabel();
         foreach (var tool in MarkerTools)
             if (markerButtons.TryGetValue(tool.Id, out var button))
             {

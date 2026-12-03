@@ -1,0 +1,107 @@
+#nullable enable
+using System.Windows;
+using System.Windows.Media;
+
+namespace WhereAreWe.Wpf;
+
+// Original, grid-aligned map art. Cached drawings: no bitmap assets or runtime generation per frame.
+internal static class DungeonSprites
+{
+    internal static readonly string[] Objects = ["button", "door", "switch", "pit", "lever"];
+    internal static readonly int[] Presets = [0, 1, 3, 5, 6];
+    private static readonly Geometry Frame = FrozenGeometry("M0,0 L24,0 24,24 0,24 Z");
+    private sealed record Finish(Brush Edge, Brush Shine, Color Tint, double Mix, Geometry? Plate, Brush? Rim);
+    private static readonly Dictionary<int, Finish> Finishes = new()
+    {
+        [0] = Material("#081921", "#D5FBF6", "#75C8CB", .26, "M5,2 H19 L22,5 V19 L19,22 H5 L2,19 V5 Z", "#4E8290"),
+        [1] = Material("#452B16", "#FFF1C7", "#BF8C52", .68, "M5,2 Q12,3 19,2 Q20,4 22,5 L21,19 19,22 Q12,20 5,22 L2,19 3,5 Z", "#C49B65"),
+        [3] = Material("#131823", "#F5FAFF", "#B5C5D8", .82, "M3,7 L7,3 H17 L21,7 V17 L17,21 H7 L3,17 Z", "#C4D0DC"),
+        [5] = Material("#171E26", "#FFF2D6", "#D1AB6D", 0),
+        [6] = Material("#282724", "#FAF3C6", "#A1A786", .57, "M1,8 L6,3 12,2 20,4 22,11 21,19 17,22 8,21 3,18 Z", "#929278")
+    };
+
+    private sealed record Sprite(string Outline, string Fill, string Detail, string Color);
+    private static readonly Dictionary<string, Sprite> Shapes = new()
+    {
+        ["0"] = new("M4,19 L7,13 16,4 Q20,2 21,6 L20,9 11,18 Z", "M4,19 L7,13 11,18 Z", "M8,13 L11,16 M12,12 L18,6 M4,21 H12", "#D1AB6D"),
+        ["1"] = new("M6,3 H15 L19,7 V21 H6 Z", "M15,3 V8 H19", "M9,11 H16 M9,14 H16 M9,17 H13", "#8BCFDF"),
+        ["2"] = new("F0 M12,9 C11,5 14,2 17,2 C20,2 22,4 22,7 C22,10 20,12 16,12 L12,16 H9 V19 H6 V21 H3 V17 Z M15,7 A1.7,1.7 0 1 0 18.4,7 A1.7,1.7 0 1 0 15,7 Z", "", "M5,18 L11,12", "#E1AE4E"),
+        ["3"] = new("M8,3 H16 L21,8 V16 L16,21 H8 L3,16 V8 Z", "", "M6,12 H17 M12,7 L17,12 12,17", "#73D4B5"),
+        ["4"] = new("M8,3 H16 L21,8 V16 L16,21 H8 L3,16 V8 Z", "", "M7,12 L10.5,16 17,8", "#9DD278"),
+        ["5"] = new("M8,3 H16 L21,8 V16 L16,21 H8 L3,16 V8 Z", "", "M8,8 L16,16 M16,8 L8,16", "#DC766D"),
+        ["6"] = new("M12,2 L22,12 12,22 2,12 Z", "", "M9,10 Q9,7 12,7 Q15,7 15,10 Q15,11.4 12,13 V14 M12,17 V17.4", "#86AEE8"),
+        ["7"] = new("M12,2 L22,20 H2 Z", "", "M12,9 V14 M12,17 V17.4", "#E5AF67"),
+        ["button"] = new("M5,4 H19 L21,6 V18 L19,20 H5 L3,18 V6 Z", "M8,8 H16 V16 H8 Z", "M6,6 H18 M10,10 H14", "#CF8666"),
+        ["door"] = new("M4,21 V9 Q4,3 12,3 Q20,3 20,9 V21 Z", "M7,21 V9 Q7,6 12,6 Q17,6 17,9 V21 Z", "M10,8 V19 M14,8 V19 M14,13 H16", "#CFA771"),
+        ["switch"] = new("M6,3 H18 V21 H6 Z", "M9,7 H15 V17 H9 Z", "M9,12 H15 M11,9 H13", "#81BD91"),
+        ["pit"] = new("M3,7 L8,4 H17 L21,7 V18 L17,21 H7 L3,18 Z", "M6,9 L9,7 H16 L18,9 V16 L15,18 H8 L6,16 Z", "M5,8 L8,6 M16,19 L19,17", "#9AABC5"),
+        ["lever"] = new("M4,18 L7,15 H17 L20,18 V21 H4 Z M11,15 L15,8 Q13,6 15,4 Q18,2 20,5 Q22,8 18,9 L14,15 Z", "", "M7,18 H17 M15,6 L17,5", "#D19463"),
+        ["lever-neutral"] = new("M4,18 L7,15 H17 L20,18 V21 H4 Z M10.5,15 V8 A3.2,3.2 0 1 1 13.5,8 V15 Z", "", "M7,18 H17 M11,5 H13", "#D19463"),
+    };
+
+    private static readonly Dictionary<int, Dictionary<string, ImageSource>> Images = Finishes.ToDictionary(
+        material => material.Key, material => Shapes.ToDictionary(shape => shape.Key, shape => Build(shape.Value, material.Value)));
+
+    internal static ImageSource Tool(int id, int preset = 5) => Object(id.ToString(System.Globalization.CultureInfo.InvariantCulture), preset);
+    internal static ImageSource Object(string key, int preset = 5) => (Images.GetValueOrDefault(preset) ?? Images[5])[key];
+
+    private static ImageSource Build(Sprite sprite, Finish finish)
+    {
+        var group = new DrawingGroup();
+        using (var d = group.Open())
+        {
+            d.DrawGeometry(Brushes.Transparent, null, Frame);
+            bool framed = false;
+            if (finish.Plate is { } plate && finish.Rim is { } rim)
+            {
+                d.DrawGeometry(finish.Edge, Pen(rim, 1.15), plate);
+                d.PushTransform(new ScaleTransform(.80, .80, 12, 12));
+                framed = true;
+            }
+            var original = (Color)ColorConverter.ConvertFromString(sprite.Color);
+            byte Mix(byte a, byte b) => (byte)Math.Round(a + (b - a) * finish.Mix);
+            Brush face = Paint(Color.FromRgb(Mix(original.R, finish.Tint.R), Mix(original.G, finish.Tint.G), Mix(original.B, finish.Tint.B)));
+            d.DrawGeometry(face, Pen(finish.Edge, 2.45), Geometry.Parse(sprite.Outline));
+            if (sprite.Fill.Length > 0)
+                d.DrawGeometry(finish.Edge, null, Geometry.Parse(sprite.Fill));
+            if (sprite.Detail.Length > 0)
+            {
+                var details = Geometry.Parse(sprite.Detail);
+                d.DrawGeometry(null, Pen(finish.Edge, 2.7), details);
+                d.DrawGeometry(null, Pen(finish.Shine, 1.4), details);
+            }
+            if (framed) d.Pop();
+        }
+        group.Freeze();
+        var image = new DrawingImage(group);
+        image.Freeze();
+        return image;
+    }
+
+    private static Pen Pen(Brush brush, double width)
+    {
+        var pen = new Pen(brush, width) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        pen.Freeze();
+        return pen;
+    }
+
+    private static Finish Material(string edge, string shine, string tint, double mix, string? plate = null, string? rim = null) =>
+        new(Paint(edge), Paint(shine), (Color)ColorConverter.ConvertFromString(tint), mix,
+            plate == null ? null : FrozenGeometry(plate), rim == null ? null : Paint(rim));
+
+    private static Geometry FrozenGeometry(string data)
+    {
+        var geometry = Geometry.Parse(data);
+        geometry.Freeze();
+        return geometry;
+    }
+
+    private static Brush Paint(string hex) => Paint((Color)ColorConverter.ConvertFromString(hex));
+
+    private static Brush Paint(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+}

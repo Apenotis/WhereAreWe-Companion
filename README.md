@@ -12,6 +12,10 @@ WhereAreWe Mapper ist eine Windows-App für die 2D-Automap klassischer Rollenspi
 
 Unter **Darstellung** lädt ein Kartenpreset Wände, Boden und Hintergrund gemeinsam. Passe sie darunter einzeln an und übernimm deine Kombination mit **Preset speichern**. Papiertextur und Hintergrundfarbe sind getrennte Einstellungen. In der ein- und ausklappbaren Markerleiste rechts wählst du einen Marker per Klick oder ziehst ihn direkt auf ein erkundetes Feld. **Hilfe** erklärt die Bedienung. Oben rechts wechselst du zwischen Englisch (Standard) und Deutsch.
 
+Mit **Darstellung → Dungeon-Nebel** lässt sich der unerforschte Hintergrund abdunkeln. Der Effekt ist statisch und standardmäßig aus. In der **Symbolwerkstatt** (Türsymbol in der rechten Markerleiste) kannst du zwischen klassischen und zum Kartenpreset passenden Symbolen wechseln. Die Notizsuche kann nach offenen, unklaren und wichtigen Markierungen filtern.
+
+Die automatische Livekarte wartet beim Start auf eine geladene Partie. Für Eye of the Beholder I/II, Might and Magic III und World of Xeen folgt sie dem gemeldeten Erkundungsstand des gerade ausgelesenen Bereichs. Persönliche Notizen und archivierte Karten bleiben getrennt erhalten.
+
 | Spiel | Anbindung |
 | --- | --- |
 | Eye of the Beholder I | ScummVM 2026.4.0 (Windows x64) oder DOSBox 0.74-3. Deutsche und englische DOS-Ausgaben. |
@@ -40,6 +44,10 @@ Eigene Notizen und Kategoriesymbole sind in allen unterstützten Spielen per Rec
 WhereAreWe Mapper is a Windows 2D automapper for classic RPGs and Underkeep. Run the game separately and load a save. Depending on the game, the mapper shows explored tiles, the party, walls, doors, and other map details.
 
 Under **Appearance**, a map preset sets the walls, floor, and background together. Adjust each separately and choose **Save preset** to keep your combination. Paper texture and background color have separate controls. Use the collapsible marker toolbar on the right to select a marker or drag it directly onto an explored tile. **Help** explains the controls. Use the top-right menu to switch between English (the default) and German.
+
+Enable **Appearance → Dungeon fog** to darken unexplored areas. It is static and off by default. In the **Icon workshop** (door icon in the right-hand toolbar), choose classic icons or styles that match the map preset. Note search can filter open, unclear, and important markers.
+
+The automatic live map waits for a loaded game at startup. For Eye of the Beholder I/II, Might and Magic III, and World of Xeen, it follows the exploration state reported for the area being read. Personal notes and archived maps are kept separately.
 
 | Game | Connection |
 | --- | --- |

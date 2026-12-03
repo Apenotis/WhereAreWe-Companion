@@ -1,11 +1,9 @@
 #nullable enable
 using System.Globalization;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 using WhereAreWe.EyeOfTheBeholder;
 
 namespace WhereAreWe.Wpf;
@@ -19,8 +17,6 @@ public sealed partial class MapCanvas : FrameworkElement
     {
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
         AddVisualChild(markerOverlay);
-        explorationTimer.Tick += (_, _) => InvalidateVisual();
-        Unloaded += (_, _) => explorationTimer.Stop();
     }
 
     private static readonly Brush Ground = Ink(44, 68, 78);
@@ -133,10 +129,6 @@ public sealed partial class MapCanvas : FrameworkElement
     private double size;
     private double zoom = 1;
     private bool detailView;
-    private readonly DispatcherTimer explorationTimer = new() { Interval = TimeSpan.FromMilliseconds(40) };
-    private (string? Name, int X, int Y, int Width)? explorationArea;
-    private readonly HashSet<int> exploredBefore = new();
-    private readonly Dictionary<int, long> recentTiles = new();
     private static readonly Brush ForestAccent = Tint(50, 92, 130, 62);
     private static readonly Brush MineAccent = Tint(55, 94, 130, 153);
     private static readonly Brush TowerAccent = Tint(52, 192, 121, 46);
@@ -205,7 +197,6 @@ public sealed partial class MapCanvas : FrameworkElement
         if (map == null || map.Tiles.Count == 0)
         {
             UpdateMarkerOverlay();
-            TrackExploration(null);
             var message = new FormattedText(EnglishUi ? "No tiles mapped yet" : "Noch keine Felder erfasst", CultureInfo.CurrentCulture,
                 FlowDirection.LeftToRight, new Typeface("Segoe UI"), 13, WaterInk, VisualTreeHelper.GetDpi(this).PixelsPerDip);
             dc.DrawText(message, new Point(Math.Max(0, (ActualWidth - message.Width) / 2), Math.Max(0, (ActualHeight - message.Height) / 2)));
@@ -253,8 +244,9 @@ public sealed partial class MapCanvas : FrameworkElement
         mapViewport.Inflate(size, size);
         var visibleTiles = map.Tiles.Where(block => mapViewport.IntersectsWith(Bounds(block))).ToArray();
         Brush? areaAccent = map.Underkeep ? UnderkeepAccent(map.UnderkeepLevelName) : null;
-        TrackExploration(map.Underkeep ? map : null);
         bool surface = LevelMap.IsOverworld(map.Level);
+        if (dungeonFog && !surface && !(map.Grimrock2 && map.Level == Grimrock2Save.WorldMapLevel))
+            DrawDungeonFog(dc, map.Width, visibleTiles);
         if (!surface && floorPattern == FloorPattern.Limestone)
         {
             PaintLimestoneFloor(dc, map, visibleTiles);
@@ -295,12 +287,6 @@ public sealed partial class MapCanvas : FrameworkElement
         foreach (int block in visibleTiles)
         {
             var b = Bounds(block);
-            if (recentTiles.TryGetValue(block, out long discovered))
-            {
-                double fade = 1 - Stopwatch.GetElapsedTime(discovered).TotalSeconds / 1.2;
-                if (fade > 0)
-                    dc.DrawRectangle(Tint((byte)(fade * 96), 240, 184, 72), null, b);
-            }
             if (map.UnderkeepTerrain.TryGetValue(block, out var terrain))
                 DrawUnderkeepDetail(dc, terrain, Center(b), size);
             if (!surface)
@@ -951,6 +937,8 @@ public sealed partial class MapCanvas : FrameworkElement
         axis.Normalize();
         var inward = new Vector(-axis.Y, axis.X);
         var wall = Between(start, end, .5);
+        if (DrawThemedWallSprite(dc, feature, wall, axis, inward, tileSize))
+            return;
         var p = wall + inward * (r + 1);
         var ink = feature is DungeonWallFeature.InteractiveObject or DungeonWallFeature.Inscription ? ObjectInk : FixtureInk;
         var pen = Stroke(ink, Math.Clamp(r * .27, 1, 2));
@@ -1017,6 +1005,8 @@ public sealed partial class MapCanvas : FrameworkElement
 
     private void DrawFloor(DrawingContext dc, DungeonTileFeature feature, Point p, double tileSize)
     {
+        if (DrawThemedPitSprite(dc, feature, p, tileSize))
+            return;
         double r = Math.Max(tileSize * .22, 2);
         double x = p.X, y = p.Y;
         var outer = new Rect(x - r, y - r, r * 2, r * 2);
@@ -1322,34 +1312,6 @@ public sealed partial class MapCanvas : FrameworkElement
             return TowerAccent;
         return name.Contains("forest", StringComparison.OrdinalIgnoreCase) || name.Contains("woods", StringComparison.OrdinalIgnoreCase)
             ? ForestAccent : null;
-    }
-
-    private void TrackExploration(LevelMap? map)
-    {
-        (string?, int, int, int)? area = map == null ? null : (map.UnderkeepLevelName, map.OriginX, map.OriginY, map.Width);
-        if (area != explorationArea)
-        {
-            explorationArea = area;
-            exploredBefore.Clear();
-            recentTiles.Clear();
-            if (map != null)
-                exploredBefore.UnionWith(map.Tiles);
-        }
-        else if (map != null && exploredBefore.Count != map.Tiles.Count)
-        {
-            long now = Stopwatch.GetTimestamp();
-            exploredBefore.IntersectWith(map.Tiles);
-            foreach (int block in map.Tiles)
-                if (exploredBefore.Add(block) && SystemParameters.ClientAreaAnimation)
-                    recentTiles[block] = now;
-        }
-        foreach (int block in recentTiles.Where(tile => Stopwatch.GetElapsedTime(tile.Value).TotalSeconds >= 1.2)
-            .Select(tile => tile.Key).ToArray())
-            recentTiles.Remove(block);
-        if (recentTiles.Count == 0)
-            explorationTimer.Stop();
-        else if (!explorationTimer.IsEnabled)
-            explorationTimer.Start();
     }
 
     private Point CenteredOrigin() =>

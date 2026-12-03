@@ -12,6 +12,7 @@ public sealed partial class MapCanvas
     internal const string MarkerDragFormat = "WhereAreWe.MarkerTool.v1";
     internal event Func<int,int,bool>? MarkerPlaceRequested;
     internal Func<int, (string Glyph, Brush Color)?>? MarkerPreviewStyle;
+    internal Func<int, ImageSource?>? MarkerPreviewSprite;
     private sealed class MarkerOverlayVisual : DrawingVisual
     {
         protected override HitTestResult? HitTestCore(PointHitTestParameters parameters) => null;
@@ -21,8 +22,11 @@ public sealed partial class MapCanvas
     private bool markerOverlayVisible;
 
     protected override int VisualChildrenCount => 1;
-    protected override Visual GetVisualChild(int index) =>
-        index == 0 ? markerOverlay : throw new ArgumentOutOfRangeException(nameof(index));
+    protected override Visual GetVisualChild(int index) => index switch
+    {
+        0 => markerOverlay,
+        _ => throw new ArgumentOutOfRangeException(nameof(index))
+    };
 
     private int? markerPlacement;
     private int? draggedMarker;
@@ -128,6 +132,11 @@ public sealed partial class MapCanvas
         Point badge = new(Math.Min(pointer.X + 15, mapInkArea.Right - 12),
             Math.Min(pointer.Y + 15, mapInkArea.Bottom - 12));
         dc.DrawEllipse(Ink(27,41,49), Stroke(Ink(148,185,196), 1), badge, 11, 11);
+        if (MarkerPreviewSprite?.Invoke(id) is ImageSource sprite)
+        {
+            dc.DrawImage(sprite, new Rect(badge.X - 9, badge.Y - 9, 18, 18));
+            return;
+        }
         var text = new FormattedText(style.Glyph, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
             new Typeface("Segoe UI Symbol"), 15, style.Color, VisualTreeHelper.GetDpi(this).PixelsPerDip);
         dc.DrawText(text, badge - new Vector(text.Width / 2, text.Height / 2));

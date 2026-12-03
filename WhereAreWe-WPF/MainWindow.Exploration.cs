@@ -21,9 +21,13 @@ public partial class MainWindow
     private bool lastNativeWasTransition;
 
     private LevelMap? MapForLevel(int level) => demo ? (level == 2 ? demoLower : level == 1 ? example : null)
-        : (imported ?? maps).GetValueOrDefault(level);
+        : imported != null ? imported.GetValueOrDefault(level)
+        : live && classicUnverifiedLevels.Contains(level) ? null : maps.GetValueOrDefault(level);
 
-    private Dictionary<int, LevelMap> ViewMaps() => demo ? new() { [1] = example, [2] = demoLower } : imported ?? maps;
+    private Dictionary<int, LevelMap> ViewMaps() => demo ? new() { [1] = example, [2] = demoLower }
+        : imported ?? (live && classicUnverifiedLevels.Count > 0
+            ? maps.Where(entry => !classicUnverifiedLevels.Contains(entry.Key)).ToDictionary()
+            : maps);
 
     private static LevelMap MakeLowerDemo()
     {
