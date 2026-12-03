@@ -2,7 +2,7 @@
 
 [Deutsch](#deutsch) · [English](#english) · [Downloads](https://github.com/Apenotis/WhereAreWe-Mapper/releases)
 
-![Beispielkarte im dunklen Kartenstil mit Notizen und Legende](docs/automap-preview.png)
+![Das alte Gewölbe im Kalkstein-Stil: verzweigte Gänge, Türen, Treppe und Legende](docs/automap-preview.png)
 
 [Pergamentansicht ansehen · Parchment preview](docs/parchment-preview.png)
 
