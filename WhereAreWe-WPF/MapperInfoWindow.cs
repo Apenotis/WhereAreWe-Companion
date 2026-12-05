@@ -76,7 +76,7 @@ internal sealed class MapperInfoWindow : Window
         Add(games, "Eye of the Beholder III: Assault on Myth Drannor", L("Englische GOG-Ausgabe mit mitgelieferter DOSBox. Der Mapper speichert seine Erkundung je Spielstand, wenn er beim Speichern mitläuft.", "English GOG edition with bundled DOSBox. The mapper tracks exploration per save when it is open while you save."));
         Add(games, "Might and Magic I & II", L("Getestete GOG-DOSBox-Ausgaben.", "Tested GOG DOSBox editions."));
         Add(games, "Might and Magic III: Isles of Terra", L("DOS-Ausgaben mit von GOG mitgelieferter DOSBox.", "DOS editions with GOG-bundled DOSBox."));
-        Add(games, "Might and Magic IV–V: World of Xeen", L("DOS-Ausgaben (DE/EN) mit ScummVM 2026.4.0 (Windows x64).", "DOS editions (DE/EN) with ScummVM 2026.4.0 (Windows x64)."));
+        Add(games, "Might and Magic IV–V: World of Xeen", L("ScummVM 2026.4.0 (DE/EN, Windows x64) oder GOG World of Xeen (DE und englische CD-Ausgabe) mit Original-DOSBox 0.74-3.", "ScummVM 2026.4.0 (DE/EN, Windows x64) or GOG World of Xeen (DE and English CD edition) with original DOSBox 0.74-3."));
         Add(games, L("Das Schwarze Auge: Nordlandtrilogie (Classic)", "Realms of Arkania trilogy (Classic)"),
             L("Schicksalsklinge, Sternenschweif und Schatten über Riva. Getestete Steam-Classic-Ausgaben (DE/EN) mit DOSBox.",
               "Blade of Destiny, Star Trail and Shadows over Riva. Tested Steam Classic editions (DE/EN) with DOSBox."));

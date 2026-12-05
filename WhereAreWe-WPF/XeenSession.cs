@@ -23,10 +23,10 @@ internal sealed class XeenSession(SafeProcessHandle handle, long imageBase) : IE
         return (index % 4 * 16 + block / 32) * SurfaceWidth + index / 4 * 16 + block % 32;
     }
 
-    private const int RowSize = 3816;
-    private const int Header = 3072;
-    private const int RuntimeId = 3808;
-    private const int VisitFlags = 3536;
+    internal const int RowSize = 3816;
+    internal const int Header = 3072;
+    internal const int RuntimeId = 3808;
+    internal const int VisitFlags = 3536;
     private const string SupportedHash = "9ACC778864AC4964F2366A7B501DF3DED8D8C340A786DAF0FE40116FE3C688B6";
     private static readonly Dictionary<(string Path, long Length, long Modified), bool> fingerprints = new();
 
@@ -111,7 +111,7 @@ internal sealed class XeenSession(SafeProcessHandle handle, long imageBase) : IE
     }
 
     internal static bool DecodeMap(byte[] rows, int id, int side, int x, int y, int facing,
-        out DungeonPosition position, out DungeonGeometry geometry)
+        out DungeonPosition position, out DungeonGeometry geometry, bool nativeVisitsAreCurrent = true, bool confirmPartyVisit = false)
     {
         position = null!;
         geometry = null!;
@@ -172,6 +172,11 @@ internal sealed class XeenSession(SafeProcessHandle handle, long imageBase) : IE
                 blocks[((block + 1023) % 1024) * 12 + 1] = Wall(low & 15);
             }
         }
+        // DOS Xeen records explored bits even when the party cannot display its automap.
+        // Confirm that raw grid against the live party tile before replacing tracked visits.
+        if (confirmPartyVisit && (blocks[position.Block * 12 + 8] & 2) != 0)
+            nativeVisitsAreCurrent = true;
+
         if (outdoor && id <= 24)
         {
             int world = side == 0 ? CloudsideSurface : DarksideSurface;
@@ -182,10 +187,10 @@ internal sealed class XeenSession(SafeProcessHandle handle, long imageBase) : IE
                     visited.Add(SurfaceBlock(sector, block));
             DungeonPosition.TryDecode(world, SurfaceBlock(sector, position.Block), facing,
                 out position, MapLimit, SurfaceWidth * SurfaceHeight);
-            geometry = new DungeonGeometry(blocks, flags, distinguishOpenDoors: true) { SurfaceVisited = visited };
+            geometry = new DungeonGeometry(blocks, flags, distinguishOpenDoors: true) { SurfaceVisited = visited, NativeVisitsAreCurrent = nativeVisitsAreCurrent };
         }
         else
-            geometry = new DungeonGeometry(blocks, flags, distinguishOpenDoors: true);
+            geometry = new DungeonGeometry(blocks, flags, distinguishOpenDoors: true) { NativeVisitsAreCurrent = nativeVisitsAreCurrent };
         return true;
     }
 

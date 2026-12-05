@@ -59,7 +59,7 @@ Die Angaben beziehen sich auf geprüfte Ausgaben. Spiel und Emulator sind nicht 
 | **Eye of the Beholder I & II** | GOG DOSBox or ScummVM 2026.4.0 (Windows x64); DE/EN editions |
 | **Eye of the Beholder III** | GOG DOSBox; per-save mapper exploration when the mapper is running while saving |
 | **Might and Magic I–III** | Tested GOG DOSBox editions |
-| **Might and Magic IV–V: World of Xeen** | ScummVM 2026.4.0 (Windows x64); DE/EN editions |
+| **Might and Magic IV–V: World of Xeen** | ScummVM 2026.4.0 (Windows x64), DE/EN; or original DOSBox 0.74-3, GOG DE and GOG English CD |
 | **Lands of Lore: The Throne of Chaos** | DOS CD, GOG DOSBox or ScummVM 2026.4.0 (Windows x64); DE/EN editions |
 | **Nordlandtrilogie / Realms of Arkania (Classic)** | Schicksalsklinge / Blade of Destiny, Sternenschweif / Star Trail, Schatten über Riva / Shadows over Riva; tested Steam Classic DOSBox editions, DE/EN |
 | **Legend of Grimrock 1 & 2** | Native Windows Steam builds 687244 and 588981 |

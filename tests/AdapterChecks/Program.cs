@@ -2,6 +2,10 @@
 using WhereAreWe.EyeOfTheBeholder;
 using WhereAreWe.Wpf;
 
+if (args is ["xeen-dos"]) { XeenDosChecks.Decode(); return; }
+if (args is ["xeen-dos-watch", var xeenDosLog, var xeenDosSeconds, var xeenDosPrefs])
+{ XeenDosChecks.Watch(xeenDosLog,int.Parse(xeenDosSeconds),xeenDosPrefs); return; }
+
 if (args is ["lore-rewind-live-watch", var loreRewindLog, var loreRewindSeconds, var loreRewindPrefs])
 {
     DsaSwitchLiveChecks.WatchLore(loreRewindLog, int.Parse(loreRewindSeconds), loreRewindPrefs);

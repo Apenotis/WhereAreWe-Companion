@@ -538,7 +538,7 @@ public partial class MainWindow : Window
                 {
                     var games = name == "scummvm"
                         ? new[] { Game.Xeen, Game.Beholder, Game.DarkMoon }
-                        : new[] { Game.Beholder, Game.DarkMoon, Game.MythDrannor, Game.Mm3, Game.BookOne, Game.Gates };
+                        : new[] { Game.Beholder, Game.DarkMoon, Game.MythDrannor, Game.Mm3, Game.BookOne, Game.Gates, Game.Xeen };
                     foreach (var game in games)
                     {
                         IEobLiveSession? candidate = (name == "scummvm", game) switch
@@ -551,6 +551,7 @@ public partial class MainWindow : Window
                             (false, Game.Mm3) => DosBoxEobSession.TryConnectMm3(process),
                             (false, Game.BookOne) => DosBoxEobSession.TryConnectBookOne(process),
                             (false, Game.Gates) => DosBoxEobSession.TryConnectGates(process),
+                            (false, Game.Xeen) => DosBoxEobSession.XeenDosSession.Connect(process),
                             _ => DosBoxEobSession.TryConnectAesop(process)
                         };
                         if (candidate == null)
@@ -629,7 +630,7 @@ public partial class MainWindow : Window
                 ? Ui("Kartenvorschau · Erics Kartenbuch", "Map preview · Eric's map book")
                 : Ui("Kartenbuch · lokale Vorschau", "Map book · Local preview"))
             : live && position != null
-            ? $"Live · {(session is DosBoxEobSession ? "DOSBox" : "ScummVM")} · {MapLabel(position.Level)} · {Ui("Feld", "Tile")} {Coordinates(position.Level, position.Block)}"
+            ? $"Live · {(session is DosBoxEobSession or DosBoxEobSession.XeenDosSession ? "DOSBox" : "ScummVM")} · {MapLabel(position.Level)} · {Ui("Feld", "Tile")} {Coordinates(position.Level, position.Block)}"
             : Overview.Map != null ? Ui("Gespeicherte Karte · keine Livekarte", "Saved map · not live")
             : riva?.IsOpen==true ? Ui("Riva erkannt · warte auf die Hafenstadt", "Riva detected · waiting for the city")
             : star?.IsOpen==true ? Ui("Sternenschweif erkannt · warte auf eine unterstützte Karte", "Star Trail detected · waiting for a supported map")
