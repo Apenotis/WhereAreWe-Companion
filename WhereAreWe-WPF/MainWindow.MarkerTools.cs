@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace WhereAreWe.Wpf;
 
@@ -56,8 +57,17 @@ public partial class MainWindow
             var tool = MarkerTools.FirstOrDefault(t => t.Id == id);
             return tool == null ? null : (tool.Glyph, MarkerBrushes[tool.Id]);
         };
-        Overview.SizeChanged += (_, e) => MarkerToolsScroll.MaxHeight = Math.Max(28, e.NewSize.Height - 42);
+        Overview.SizeChanged += (_, _) => FitMarkerToolsViewport();
+        MarkerToolsToggle.SizeChanged += (_, _) => FitMarkerToolsViewport();
         UpdateMarkerToolLabels();
+    }
+
+    private void FitMarkerToolsViewport()
+    {
+        double chrome = MarkerToolsToggle.ActualHeight + MarkerToolsToggle.Margin.Top + MarkerToolsToggle.Margin.Bottom
+            + MarkerToolsPanel.Padding.Top + MarkerToolsPanel.Padding.Bottom
+            + MarkerToolsPanel.BorderThickness.Top + MarkerToolsPanel.BorderThickness.Bottom;
+        MarkerToolsScroll.MaxHeight = Math.Max(0, Overview.ActualHeight - chrome);
     }
 
     private static Brush MarkerRailPaint(string light,string mid,string dark)
@@ -154,12 +164,43 @@ public partial class MainWindow
         }
     }
 
+    private bool markerToolsExpanded=true;
+    private long markerSlideRevision;
+
     private void ToggleMarkerTools(object sender, RoutedEventArgs e)
     {
-        bool open = MarkerToolsPanel.Visibility != Visibility.Visible;
-        MarkerToolsPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        bool open=markerToolsExpanded=!markerToolsExpanded;
+        long revision=++markerSlideRevision;
+        double width=MarkerToolsRail.Width;
+        double start=MarkerToolsPanel.Visibility==Visibility.Visible
+            ? MarkerToolsPanel.RenderTransform.Value.OffsetX : width;
+        MarkerToolsPanel.IsHitTestVisible=open;
         if (!open)
+        {
+            if (MarkerToolsPanel.IsKeyboardFocusWithin) MarkerToolsToggle.Focus();
+            markerDragStart=null;
             ActivateMarkerTool(null);
+        }
+        double end=open ? 0 : width;
+        void Settle()
+        {
+            if (revision!=markerSlideRevision) return;
+            MarkerToolsPanel.Visibility=open ? Visibility.Visible : Visibility.Collapsed;
+            MarkerToolsPanel.RenderTransform=Transform.Identity;
+        }
+        if (!DrawerAnimationsEnabled || Math.Abs(start-end)<.01)
+            Settle();
+        else
+        {
+            var transform=new TranslateTransform(start,0);
+            MarkerToolsPanel.RenderTransform=transform;
+            MarkerToolsPanel.Visibility=Visibility.Visible;
+            var motion=DrawerSlide(start,end);
+            motion.Duration=TimeSpan.FromMilliseconds(Math.Clamp(Math.Abs(start-end)/width*360,110,360));
+            motion.FillBehavior=FillBehavior.HoldEnd;
+            motion.Completed+=(_,_)=>Settle();
+            transform.BeginAnimation(TranslateTransform.XProperty,motion);
+        }
         UpdateMarkerToolLabels();
     }
 
@@ -167,7 +208,7 @@ public partial class MainWindow
     {
         if (MarkerToolsToggle == null || MarkerToolsPanel == null)
             return;
-        bool open = MarkerToolsPanel.Visibility == Visibility.Visible;
+        bool open = markerToolsExpanded;
         string action = open ? Ui("Markerleiste zuklappen", "Collapse marker tools") :
             Ui("Markerleiste aufklappen", "Expand marker tools");
         MarkerToolsToggle.Content = open ? "›" : "‹";

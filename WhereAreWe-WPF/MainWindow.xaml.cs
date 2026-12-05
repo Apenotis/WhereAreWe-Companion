@@ -118,6 +118,8 @@ public partial class MainWindow : Window
     {
         this.preferencesPath = preferencesPath;
         InitializeComponent();
+        Overview.NotePaneGeometryChanged += QueueMapQuickActionsPlacement;
+        MapQuickActions.SizeChanged += (_, _) => PlaceMapQuickActions();
         Resources["MapperChromeBrush"] = ReferenceMapAssets.MapperShell;
         ConfigurePresetPicker();
         ConfigureLandsOfLoreTools();
@@ -596,6 +598,7 @@ public partial class MainWindow : Window
         if (selectedLevel != shownLevel)
             selected = -1;
         UpdateCanvas(Overview, shownLevel);
+        ApplyAtmosphereOptions();
         UpdateBackgroundOptionsForFog();
         UpdateMarkerToolsVisibility();
         CurrentMapButton.Visibility = !demo && (IsSeparateLibraryPreview ||
@@ -1519,6 +1522,13 @@ public partial class MainWindow : Window
         BackgroundFogHint.Text = Ui("Der Dungeon-Nebel verdeckt den Hintergrund.", "Dungeon fog covers the background.");
         LoreDoorControlsToggle.Content = Ui("Türknöpfe am Rahmen (Lands of Lore)", "Door buttons on the frame (Lands of Lore)");
         ParchmentReliefToggle.Content = Ui("Dezentes Mauerrelief", "Subtle wall relief");
+        AtmosphereHeading.Text = Ui("Kartenanimationen", "Map animations");
+        WalkingFigureToggle.Content = Ui("Laufende Spielfigur", "Walking party figure");
+        TorchToggle.Content = Ui("Wandfackeln", "Wall torches");
+        FixtureEffectsToggle.Content = Ui("Tür- und Schaltereffekte", "Door and switch effects");
+        FixturePreviewButton.Content = Ui("Tür und Hebel vorführen", "Preview door and lever");
+        AtmosphereDimLabel.Text = Ui("Karte abdunkeln", "Dim map floor");
+        AtmosphereTourHint.Text = Ui("In der Beispielkarte läuft die Figur automatisch.", "The figure walks automatically in the sample map.");
         ParchmentReliefToggle.ToolTip = Ui("Feine Schatten geben den Pergamentmauern etwas Tiefe.",
             "Soft shadows add a little depth to parchment walls.");
         DungeonFogToggle.Content = Ui("Dungeon-Nebel", "Dungeon fog");
@@ -1632,6 +1642,7 @@ public partial class MainWindow : Window
         RefreshLegend();
         ApplyWallSettings();
         Overview.SetFloorPattern((FloorPattern)settings.FloorPattern);
+        ApplyAtmosphereOptions();
         UpdatePresetStatus();
     }
 
@@ -1984,20 +1995,44 @@ public partial class MainWindow : Window
 
     private void UpdateNoteSearchButton(object sender, SizeChangedEventArgs e) => UpdateNoteSearchButton();
 
+    private bool mapQuickActionsPlacementQueued;
+
+    private void QueueMapQuickActionsPlacement()
+    {
+        if (mapQuickActionsPlacementQueued)
+            return;
+        mapQuickActionsPlacementQueued = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, new Action(() =>
+        {
+            mapQuickActionsPlacementQueued = false;
+            PlaceMapQuickActions();
+        }));
+    }
+
+    private void PlaceMapQuickActions()
+    {
+        if (MapQuickActions is null || Overview is null)
+            return;
+        const double inset = 8, gap = 5;
+        double top = Overview.ActualHeight - inset - MapQuickActions.ActualHeight;
+        bool besideNotes = Overview.NotePaneDockWidth > 0 && Overview.VisibleNotePaneBottom + gap > top;
+        var margin = new Thickness(inset + (besideNotes ? Overview.NotePaneDockWidth : 0), 0, inset, inset);
+        if (MapQuickActions.Margin != margin)
+            MapQuickActions.Margin = margin;
+    }
+
     private void UpdateNoteSearchButton()
     {
         if (SearchButton == null)
             return;
         double width = Overview.NotePaneWidth;
         // The title lives above the canvas, but shares its horizontal boundaries.
-        double toolsWidth = MarkerToolsRail.Visibility == Visibility.Collapsed ? 0
-            : MarkerToolsRail.Width + MarkerToolsRail.Margin.Left + MarkerToolsRail.Margin.Right;
-        MapHeader.SetMapInsets(width, toolsWidth);
-        MapQuickActions.Margin = new Thickness(width + 8, 0, 8, 8);
+        MapHeader.SetMapInsets(width, 0);
         MapQuickActionsButtons.Tag = Overview.ActualWidth - width >= 500 ? "Labeled" : "Compact";
+        PlaceMapQuickActions();
         SearchButton.Visibility = width > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (width > 0)
-            SearchButton.Margin = new Thickness(width - 33, 3, 0, 0);
+            SearchButton.Margin = new Thickness(width - Overview.NoteSearchInset, 3, 0, 0);
         else if (SearchPanel != null)
             SearchPanel.Visibility = Visibility.Collapsed;
     }
@@ -2380,6 +2415,10 @@ public partial class MainWindow : Window
         public double WallWidth { get; set; } = 2.5;
         public bool ShowParchmentRelief { get; set; }
         public bool ShowLoreDoorControls { get; set; } = true;
+        public bool ExperimentalWalkingFigure { get; set; }
+        public bool ExperimentalWallTorches { get; set; }
+        public bool ExperimentalFixtureEffects { get; set; }
+        public int ExperimentalAtmosphereDim { get; set; }
         public int WallPattern { get; set; }
         public bool? ManualWallPattern { get; set; }
         public int FloorPattern { get; set; }

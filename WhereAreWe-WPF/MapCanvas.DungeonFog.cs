@@ -10,7 +10,7 @@ public sealed partial class MapCanvas
     // One small immutable texture, no timer or compositing work while the map is idle.
     private static readonly Lazy<ImageBrush> DungeonFogInk = new(CreateDungeonFogInk);
     private bool dungeonFog;
-    private (Rect Area, Point Origin, Rect View, double Scale, int Width) fogMaskKey;
+    private (Rect Area, Rect Backdrop, Point Origin, Rect View, double Scale, int Width) fogMaskKey;
     private int[]? fogMaskTiles;
     private StreamGeometry? fogMask;
 
@@ -29,12 +29,19 @@ public sealed partial class MapCanvas
         InvalidateVisual();
     }
 
+    // Fog is a backdrop, not part of the note pane. Extend it beneath the notes
+    // without extending the map's art, clickable tiles or reveal holes.
+    private Rect DungeonFogBackdrop => noteWidth > 0
+        ? new Rect(0, mapInkArea.Top, mapInkArea.Right, mapInkArea.Height)
+        : mapInkArea;
+
     private void DrawDungeonFog(DrawingContext dc, int mapWidth, int[] visibleTiles)
     {
         if (mapInkArea.IsEmpty || mapInkArea.Width < 1 || mapInkArea.Height < 1)
             return;
 
-        var key = (mapInkArea, origin, view, size, mapWidth);
+        var backdrop = DungeonFogBackdrop;
+        var key = (mapInkArea, backdrop, origin, view, size, mapWidth);
         if (fogMask is null || key != fogMaskKey ||
             !visibleTiles.AsSpan().SequenceEqual(fogMaskTiles))
         {
@@ -43,7 +50,7 @@ public sealed partial class MapCanvas
             var mask = new StreamGeometry { FillRule = FillRule.EvenOdd };
             using (var ctx = mask.Open())
             {
-                AddFogRectangle(ctx, mapInkArea);
+                AddFogRectangle(ctx, backdrop);
                 int[] ordered = (int[])visibleTiles.Clone();
                 Array.Sort(ordered);
                 for (int i = 0; i < ordered.Length;)

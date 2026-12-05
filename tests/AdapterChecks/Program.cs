@@ -106,6 +106,7 @@ if (args is ["underkeep-saved-doors", var doorFolder]) { ReleaseSaveChecks.Under
 if (args is ["underkeep-save-pairs", var pairs]) { ReleaseSaveChecks.UnderkeepSavePairs(pairs); return; }
 if (args is ["underkeep-live-menu", var uwMenu]) { GrimrockLiveWindowChecks.Run(uwMenu,true,true); return; }
 if (args is ["underkeep-window-watch", var uwLog]) { GrimrockLiveWindowChecks.Run(uwLog,true); return; }
+if (args is ["atmosphere-preview", var atmosphereOutput]) { AtmospherePreviewChecks.Run(atmosphereOutput); return; }
 if (args is ["preset-relief", var reliefOutput]) { PresetReliefChecks.Run(reliefOutput); return; }
 if (args is ["parchment-design", var paperImage, var paperCheck]) { ParchmentDesignChecks.Run(paperImage, paperCheck=="check"); return; }
 if (args is ["limestone-zoom", var underkeepZoomSaves, var zoomMode]) { LimestoneZoomChecks.Run(underkeepZoomSaves, zoomMode=="check"); return; }

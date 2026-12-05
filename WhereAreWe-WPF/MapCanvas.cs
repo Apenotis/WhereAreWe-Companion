@@ -20,13 +20,17 @@ public sealed partial class MapCanvas : FrameworkElement
         worldClip.Children.Add(worldZoomPreview);
         worldClip.Children.Add(worldGrid);
         worldClip.Children.Add(worldInk);
+        worldClip.Children.Add(atmosphereVisual);
+        worldClip.Children.Add(reactionVisual);
         worldClip.Children.Add(rivaPlaceFocusVisual);
         worldClip.Children.Add(worldParty);
         AddVisualChild(fogVisual);
         AddVisualChild(worldClip);
-        AddVisualChild(notesVisual);
+        InitializeNotePane();
         AddVisualChild(noteLinesVisual);
         AddVisualChild(markerOverlay);
+        Unloaded += (_,_) => { ResetAtmosphere(); ClearNotePane(); };
+        IsVisibleChanged += (_,_) => { if (IsVisible && (walkingFigure || wallTorches)) InvalidateVisual(); };
     }
 
     private static readonly Brush Ground = Ink(44, 68, 78);
@@ -439,8 +443,14 @@ public sealed partial class MapCanvas : FrameworkElement
                         // Adjacent explored faces can report the same physical doorway.
                         var key = (block % map.Width + (side == 1 ? 1 : 0),
                             block / map.Width + (side == 2 ? 1 : 0), (side & 1) != 0);
-                        if ((drawnDoors ??= new()).Add(key))
-                            DrawDoor(dc, edge, start, end, symbolScale: MapSymbolScale);
+                        if ((drawnDoors ??= new()).Add(key) &&
+                            !FixtureInMotion(EdgeFixtureKey(block,side,map.Width),lightPreview))
+                        {
+                            if (fixtureEffects && size >= 17 && AtmosphereMap(map))
+                                DrawSwingingDoorSprite(dc,start,end,edge==DungeonEdge.DoorOpen ? 1 : 0,MapSymbolScale);
+                            else
+                                DrawDoor(dc, edge, start, end, symbolScale: MapSymbolScale);
+                        }
 
                         if (UsesLoreJambControl(map, edge, feature, LoreJambControls))
                         {
@@ -449,8 +459,17 @@ public sealed partial class MapCanvas : FrameworkElement
                             continue;
                         }
                     }
-                    if (feature != DungeonWallFeature.None)
-                        DrawWallFeature(dc, feature, start, end, size, MapSymbolScale);
+                    if (feature != DungeonWallFeature.None &&
+                        (feature is not (DungeonWallFeature.Lever or DungeonWallFeature.LeverOn or DungeonWallFeature.LeverOff) ||
+                         !FixtureInMotion(int.MinValue+block*4+side,lightPreview)))
+                    {
+                        if (fixtureEffects && size >= 17 && AtmosphereMap(map) &&
+                            feature is (DungeonWallFeature.Lever or DungeonWallFeature.LeverOn or DungeonWallFeature.LeverOff))
+                            DrawThrowingLeverSprite(dc,start,end,feature==DungeonWallFeature.Lever ? 0 :
+                                feature==DungeonWallFeature.LeverOn ? 1 : -1,MapSymbolScale);
+                        else
+                            DrawWallFeature(dc, feature, start, end, size, MapSymbolScale);
+                    }
                 }
                 DrawFloor(dc, map.Floor(block), Center(b), size, MapSymbolScale);
             }
@@ -598,11 +617,15 @@ public sealed partial class MapCanvas : FrameworkElement
 
     private void DrawParty(DrawingContext dc, LevelMap map, Rect mapViewport)
     {
-        if (Party >= 0 && mapViewport.IntersectsWith(Bounds(Party))
-            && !(map.Grimrock2 && DrawGrimrockParty(dc, Center(Bounds(Party)))))
+        bool tour = demoWalk && walkingFigure && tourMap == map && tourParty >= 0;
+        int displayTile = tour ? tourParty : Party;
+        Point? precise = tour ? null : PreciseParty;
+        if (displayTile >= 0 && mapViewport.IntersectsWith(Bounds(displayTile)))
         {
-            var cell = Bounds(Party);
-            var center = PreciseParty is Point point
+            var cell = Bounds(displayTile);
+            if (map.Grimrock2 && !CanDrawWalkingFigure(map,displayTile) && DrawGrimrockParty(dc, Center(cell)))
+                return;
+            var center = precise is Point point
                 ? new Point(cell.X+(point.X-Math.Floor(point.X))*size,cell.Y+(point.Y-Math.Floor(point.Y))*size)
                 : Center(cell);
             if (PartyDirectionUnknown)
@@ -612,8 +635,9 @@ public sealed partial class MapCanvas : FrameworkElement
                 return;
             }
 
-            var facing = PartyBearing is double radians ? new Vector(Math.Sin(radians),-Math.Cos(radians))
-                : new Vector[] { new(0, -1), new(1, 0), new(0, 1), new(-1, 0) }[(int)Facing];
+            var facing = !tour && PartyBearing is double radians ? new Vector(Math.Sin(radians),-Math.Cos(radians))
+                : (tour ? tourFacing : (int)Facing) switch { 0 => new(0,-1), 1 => new(1,0), 2 => new(0,1), _ => new(-1,0) };
+            if (TryDrawWalkingFigure(dc,map,center,facing,displayTile,precise)) return;
             var cross = new Vector(-facing.Y, facing.X);
             if (map.NoteProfile == RivaDosLive.Profile)
             {
@@ -835,11 +859,8 @@ public sealed partial class MapCanvas : FrameworkElement
     {
         const double top = 28;
         const double headingHeight = 29;
-        var ink = Parchment ? PaperWallInk : Ice;
-        var accent = Parchment ? PaperWater : Mint;
-        var fill = Parchment ? Ink(235, 213, 171) : Ink(30, 47, 57);
-        var headingFill = Parchment ? Tint(42, 90, 56, 22) : Ink(44, 65, 76);
-        dc.DrawRectangle(fill, null, new Rect(0, 0, noteWidth - 4, ActualHeight));
+        var ink = Parchment ? Amber : Ice;
+        var accent = Parchment ? Amber : Mint;
         const double badgeSize = 22;
         var layoutKey = (map, noteWidth, NoteFontSize, ink, VisualTreeHelper.GetDpi(this).PixelsPerDip, EnglishNotes);
         if (noteLayoutKey != layoutKey)
@@ -874,12 +895,20 @@ public sealed partial class MapCanvas : FrameworkElement
                 double height = Math.Max(27, entry.Text.Height + 12) + (heading == null ? 0 : headingHeight);
                 return (entry.Block, entry.Number, entry.Text, Heading: heading, Height: height);
             })).ToArray();
+        double rowsHeight=rows.Sum(row=>row.Height);
+        double panelHeight=Math.Min(Math.Max(0,ActualHeight-2),top+rowsHeight+8);
+        ShowNotePane(panelHeight);
+        // The same animated clip limits the background and contents, including during shrink.
+        dc.DrawRectangle(Parchment ? NoteCardPaper : NoteCardDark, null,
+            new Rect(0,0,noteWidth-4,ActualHeight));
+        DrawNotePaneOrnaments(dc);
+        double headingLeft=noteWidth>=140 ? 29 : 16;
         dc.DrawText(NoteText(EnglishUi ? $"Notes ({rows.Length})" : $"Notizen ({rows.Length})",
-            12, ink, noteWidth - 43, true), new Point(8, 7));
-        double viewportHeight = Math.Max(0, ActualHeight - top - 4);
+            12, ink, noteWidth-NoteSearchInset-headingLeft-3, true), new Point(headingLeft, 7));
+        double viewportHeight = Math.Max(0,panelHeight-top-8);
         if (viewportHeight == 0)
             return;
-        maxNoteOffset = Math.Max(0, rows.Sum(row => row.Height) - viewportHeight);
+        maxNoteOffset = Math.Max(0, rowsHeight - viewportHeight);
         if (pendingNoteJump is int target)
         {
             noteOffset = rows.TakeWhile(row => row.Number != noteNumbers.GetValueOrDefault(target)).Sum(row => row.Height);
@@ -898,7 +927,7 @@ public sealed partial class MapCanvas : FrameworkElement
                     dc.PushClip(new RectangleGeometry(listBounds));
                     var band = new Rect(5, y + 3, noteWidth - 20, headingHeight - 7);
                     var label = NoteText(heading, 13, ink, band.Width - 10, true);
-                    dc.DrawRoundedRectangle(headingFill, null, band, 5, 5);
+                    DrawNoteCategoryAccent(dc, band, label.Width);
                     dc.DrawText(label, Center(band) - new Vector(label.Width / 2, label.Height / 2));
                     dc.Pop();
                 }
@@ -930,7 +959,7 @@ public sealed partial class MapCanvas : FrameworkElement
             double thumbHeight = Math.Min(viewportHeight, Math.Max(21, viewportHeight * viewportHeight / (maxNoteOffset + viewportHeight)));
             double thumbY = top + (viewportHeight - thumbHeight) * noteOffset / maxNoteOffset;
             noteScrollThumb = new Rect(noteScrollTrack.X, thumbY, noteScrollTrack.Width, thumbHeight);
-            dc.DrawRoundedRectangle(fill, null, noteScrollTrack, 4, 4);
+            dc.DrawRoundedRectangle(null, Parchment ? NotePanePaperRim : NotePaneDarkRim,noteScrollTrack,4,4);
             dc.DrawRoundedRectangle(accent, null, noteScrollThumb, 4, 4);
         }
     }
@@ -1216,7 +1245,7 @@ public sealed partial class MapCanvas : FrameworkElement
         return paper;
     }
 
-    private void DrawDoor(DrawingContext dc, DungeonEdge edge, Point start, Point end, bool knownState = true, double symbolScale = 1)
+    private void DrawDoor(DrawingContext dc, DungeonEdge edge, Point start, Point end, bool knownState = true, double symbolScale = 1, bool frameOnly = false)
     {
         var axis = end - start;
         double length = axis.Length;
@@ -1240,6 +1269,7 @@ public sealed partial class MapCanvas : FrameworkElement
         var pen = Stroke(ReferenceStyle?.Wall ?? (Parchment ? PaperWallInk : DarkWallInk), Math.Clamp(length * .045, 1, 2.5));
         dc.DrawLine(pen, start, center - axis * opening);
         dc.DrawLine(pen, center + axis * opening, end);
+        if (frameOnly) return;
 
         // A selected variant replaces the classic panel; the wall flanks still show the doorway's orientation.
         if (sprite != null)
@@ -1619,7 +1649,7 @@ public sealed partial class MapCanvas : FrameworkElement
             entry.Children.Add(new LegendGlyph(this, draw));
             entry.Children.Add(new System.Windows.Controls.TextBlock
             {
-                Text = label, FontSize = 15, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 0, 0)
+                Text = label, FontSize = 17, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0)
             });
             legend.Children.Add(entry);
         }
@@ -1664,8 +1694,15 @@ public sealed partial class MapCanvas : FrameworkElement
             new Point(p.X, p.Y - 6), new Point(p.X - 5, p.Y + 5), new Point(p.X + 5, p.Y + 5)));
         Add(EdgeLegend(DungeonEdge.Door), Label("Tür geschlossen", "Closed door"), (dc, p) => DrawDoor(dc, DungeonEdge.Door,
             new Point(p.X - 8, p.Y), new Point(p.X + 8, p.Y)));
-        Add(EdgeLegend(DungeonEdge.DoorOpen), Label("Tür offen", "Open door"), (dc, p) => DrawDoor(dc, DungeonEdge.DoorOpen,
-            new Point(p.X - 8, p.Y), new Point(p.X + 8, p.Y)));
+        Add(EdgeLegend(DungeonEdge.DoorOpen), Label("Tür offen", "Open door"), (dc,p) =>
+        {
+            var a=p-new Vector(8,0);
+            var b=p+new Vector(8,0);
+            if (fixtureEffects && Map is { } level && AtmosphereMap(level))
+                DrawSwingingDoorSprite(dc,a,b,1,1);
+            else
+                DrawDoor(dc,DungeonEdge.DoorOpen,a,b);
+        });
         if (Map?.NoteProfile != LandsOfLoreSave.Profile)
             WallGlyph(Label("Türknopf", "Door button"), DungeonWallFeature.DoorButton);
         Add(LoreDoorControlLegend, Label("Tür mit Knopf", "Door with button"), (dc, p) =>
@@ -1709,7 +1746,7 @@ public sealed partial class MapCanvas : FrameworkElement
             RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
             this.map = map;
             this.draw = draw;
-            Width = Height = 30;
+            Width = Height = 36;
         }
 
         protected override void OnRender(DrawingContext dc)
@@ -1717,7 +1754,7 @@ public sealed partial class MapCanvas : FrameworkElement
             if (map.Parchment)
                 dc.DrawRoundedRectangle(Ink(237, 218, 171), null, new Rect(RenderSize), 3, 3);
             var center = new Point(ActualWidth / 2, ActualHeight / 2);
-            dc.PushTransform(new ScaleTransform(1.4, 1.4, center.X, center.Y));
+            dc.PushTransform(new ScaleTransform(1.65, 1.65, center.X, center.Y));
             draw(dc, center);
             dc.Pop();
         }
@@ -1951,7 +1988,7 @@ public sealed partial class MapCanvas : FrameworkElement
             e.Handled = true;
             return;
         }
-        if (noteScrollTrack.Contains(point) && CaptureMouse())
+        if (NotesOnScreen && point.Y<VisibleNotePaneHeight && noteScrollTrack.Contains(point) && CaptureMouse())
         {
             noteScrollGrab = noteScrollThumb.Contains(point) ? point.Y - noteScrollThumb.Top : noteScrollThumb.Height / 2;
             DragNoteScroll(point.Y);
@@ -1993,6 +2030,7 @@ public sealed partial class MapCanvas : FrameworkElement
 
     private int? NoteAt(Point point)
     {
+        if (!NotesOnScreen || point.Y>=VisibleNotePaneHeight) return null;
         foreach (var row in noteRows)
             if (row.Bounds.Contains(point))
                 return row.Block;

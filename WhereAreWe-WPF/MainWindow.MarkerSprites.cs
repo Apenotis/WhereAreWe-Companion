@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace WhereAreWe.Wpf;
@@ -33,8 +34,8 @@ public partial class MainWindow
     {
         spriteGalleryButton = new Button
         {
-            Width = 33, Height = 30, Margin = new Thickness(0,0,0,5), Padding = new Thickness(0),
-            Content = SpriteImage(DungeonSprites.Object("door"), 17)
+            Width = 33, Height = 32, Margin = new Thickness(0,0,0,5), Padding = new Thickness(0),
+            Content = SpriteImage(ReferenceMapAssets.Original("workshop-settings"),23)
         };
         spriteGalleryButton.Click += (_, _) => OpenSpriteGallery();
         MarkerToolList.Children.Add(spriteGalleryButton);
@@ -54,7 +55,13 @@ public partial class MainWindow
         bool hasBrass = MarkerTools.Any(tool => MarkerToolStyle(tool.Id) == DungeonSprites.BrassNotes);
         MarkerToolsRail.Width = hasBrass ? 55 : 43;
         if (spriteGalleryButton != null)
+        {
             spriteGalleryButton.Width = hasBrass ? 45 : 33;
+            spriteGalleryButton.Height = hasBrass ? 42 : 32;
+            double size=hasBrass ? 34 : 23;
+            if (spriteGalleryButton.Content is Image icon)
+                icon.Width=icon.Height=size;
+        }
         foreach (var tool in MarkerTools)
             if (markerButtons.TryGetValue(tool.Id, out var button))
             {
@@ -84,8 +91,6 @@ public partial class MainWindow
         Overview.SetDungeonSpriteStyle(MapObjectPreset(MapObjectChoice),
             settings.UsePresetMapSymbols ? null : settings.MapObjectStyles, settings.MapSymbolSizePercent);
         RefreshMarkerToolPalette();
-        if (spriteGalleryButton != null)
-            spriteGalleryButton.Content = SpriteImage(DungeonSprites.Object("door", MapObjectPreset(MapObjectChoice) ?? IconTheme), 17);
     }
 
     private static Image SpriteImage(ImageSource source, double size) => new()
@@ -99,17 +104,26 @@ public partial class MainWindow
     {
         if (spriteGalleryButton == null)
             return;
-        var title = Ui("Werkzeugleiste anpassen", "Customize toolbar");
+        var title = Ui("Symbolwerkstatt öffnen", "Open icon workshop");
         spriteGalleryButton.ToolTip = title;
         AutomationProperties.SetName(spriteGalleryButton, title);
     }
 
+    private static bool DrawerAnimationsEnabled => SystemParameters.ClientAreaAnimation;
+    private static DoubleAnimation DrawerSlide(double from, double to) =>
+        new(from, to, TimeSpan.FromMilliseconds(560))
+        {
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+            FillBehavior = FillBehavior.Stop
+        };
+
     private void OpenSpriteGallery()
     {
-        CreateSpriteGallery(this).ShowDialog();
+        if (WorkshopHost.Visibility != Visibility.Visible)
+            CreateSpriteGallery(showDrawer: PresentWorkshopDrawer);
     }
 
-    internal Window CreateSpriteGallery(Window? owner = null)
+    internal Window CreateSpriteGallery(Window? owner = null, Action<FrameworkElement,Action>? showDrawer = null)
     {
         var title = Ui("Symbolwerkstatt", "Icon workshop");
         const double objectLabelWidth = 128, toolPaneWidth = 518, sideBySideWidth = 930, styleColumnWidth = 50;
@@ -544,7 +558,7 @@ public partial class MainWindow
         UpdateMapPreview();
 
         // Apply commits settings before closing. Any other close just drops all temporary overrides.
-        gallery.Closed += (_, _) =>
+        void ClearPreview()
         {
             Overview.PreviewMapSymbolSize(null);
             if (toolsPreviewed)
@@ -559,7 +573,13 @@ public partial class MainWindow
                 displayedLegend = null;
                 RefreshLegend();
             }
-        };
+        }
+        if (showDrawer == null) gallery.Closed += (_, _) => ClearPreview();
+        void CloseWorkshop()
+        {
+            if (showDrawer == null) gallery.Close();
+            else DismissWorkshopDrawer();
+        }
 
         var footer = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
         var feedback = new TextBlock
@@ -605,9 +625,10 @@ public partial class MainWindow
             ApplyDungeonSpriteStyle();
             displayedLegend = null;
             RefreshLegend();
-            gallery.Close();
+            CloseWorkshop();
         };
-        var close = new Button { Content = Ui("Abbrechen", "Cancel"), IsCancel = true, Padding = new Thickness(9,4,9,4) };
+        var close = new Button { Content = Ui("Abbrechen", "Cancel"), IsCancel = showDrawer == null, Padding = new Thickness(9,4,9,4) };
+        if (showDrawer != null) close.Click += (_, _) => CloseWorkshop();
         AutomationProperties.SetAutomationId(close, "PaletteCancel");
         footer.Children.Add(save);
         footer.Children.Add(close);
@@ -633,7 +654,8 @@ public partial class MainWindow
             });
         };
         layout.Children.Add(scroll);
-        gallery.Content = layout;
+        if (showDrawer == null) gallery.Content = layout;
+        else showDrawer(layout,ClearPreview);
         return gallery;
     }
 

@@ -26,6 +26,49 @@ public partial class MainWindow
         [12] = new(WallPattern.Obsidian,2.5,null,FloorPattern.DarkSlate,null,0,ManualWall:true)
     };
     private bool syncingMapAppearance;
+    private bool syncingAtmosphere;
+
+    private void ApplyAtmosphereOptions()
+    {
+        if (AtmosphereOptions == null || Overview == null) return;
+        syncingAtmosphere = true;
+        try
+        {
+            AtmosphereOptions.Visibility = Visibility.Visible;
+            AtmosphereTourHint.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
+            WalkingFigureToggle.IsChecked = settings.ExperimentalWalkingFigure;
+            TorchToggle.IsChecked = settings.ExperimentalWallTorches;
+            FixtureEffectsToggle.IsChecked = settings.ExperimentalFixtureEffects;
+            FixturePreviewButton.Visibility = demo && settings.ExperimentalFixtureEffects ? Visibility.Visible : Visibility.Collapsed;
+            AtmosphereDimSlider.Value = Math.Clamp(settings.ExperimentalAtmosphereDim,0,55);
+            Overview.SetAtmosphere(settings.ExperimentalWalkingFigure, settings.ExperimentalWallTorches,
+                settings.ExperimentalAtmosphereDim,demo);
+            bool liveMap = !demo && !IsSeparateLibraryPreview && Overview.Party >= 0 &&
+                (live || loreLiveMode || underkeepAutomatic || grimrockAutomatic || SchickLiveMode || StarLiveMode || RivaLiveMode);
+            Overview.SetFixtureEffects(settings.ExperimentalFixtureEffects && SystemParameters.ClientAreaAnimation,liveMap);
+        }
+        finally { syncingAtmosphere = false; }
+    }
+
+    private void PreviewFixtureEffects(object sender,RoutedEventArgs e) => Overview.PreviewFixtureEffects();
+
+    private void AtmosphereChanged(object sender,RoutedEventArgs e)
+    {
+        if (syncingAtmosphere || Overview == null || WalkingFigureToggle == null || TorchToggle == null || FixtureEffectsToggle == null || AtmosphereDimSlider == null)
+            return;
+        settings.ExperimentalWalkingFigure = WalkingFigureToggle.IsChecked == true;
+        settings.ExperimentalWallTorches = TorchToggle.IsChecked == true;
+        bool fixtureStyleChanged = settings.ExperimentalFixtureEffects != (FixtureEffectsToggle.IsChecked == true);
+        settings.ExperimentalFixtureEffects = FixtureEffectsToggle.IsChecked == true;
+        settings.ExperimentalAtmosphereDim = (int)AtmosphereDimSlider.Value;
+        ApplyAtmosphereOptions();
+        if (fixtureStyleChanged)
+        {
+            displayedLegend = null;
+            RefreshLegend();
+        }
+        Persist();
+    }
 
     private void SyncMapAppearanceControls()
     {
@@ -165,7 +208,7 @@ public partial class MainWindow
         if (AppearanceScroll == null || LegendScroll == null)
             return;
         bool narrow = e.NewSize.Width < 510;
-        AppearanceScroll.MaxHeight = narrow ? Math.Clamp(e.NewSize.Height * .28, 90, 155) : 238;
+        AppearanceScroll.MaxHeight = Math.Max(105, e.NewSize.Height * .50 - 3);
         LegendScroll.MaxHeight = narrow ? Math.Clamp(e.NewSize.Height * .13, 45, 70) : 100;
     }
 

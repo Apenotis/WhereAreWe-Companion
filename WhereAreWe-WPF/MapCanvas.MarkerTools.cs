@@ -26,7 +26,7 @@ public sealed partial class MapCanvas
     {
         0 => fogVisual,
         1 => worldClip,
-        2 => notesVisual,
+        2 => notePaneHost,
         3 => noteLinesVisual,
         4 => markerOverlay,
         _ => throw new ArgumentOutOfRangeException(nameof(index))

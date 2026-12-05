@@ -184,8 +184,10 @@ internal static class ParchmentDesignChecks
     {
         Point mapOrigin = canvas.TranslatePoint(new Point(),panel);
         Point barOrigin = actions.TranslatePoint(new Point(),panel);
+        bool overlaps = canvas.NotePaneDockWidth > 0 &&
+            canvas.VisibleNotePaneBottom + 5 > barOrigin.Y - mapOrigin.Y;
         if (actions.ActualWidth <= 0 ||
-            Math.Abs(barOrigin.X - (mapOrigin.X + canvas.NotePaneWidth + 8)) > 1 ||
+            Math.Abs(barOrigin.X - (mapOrigin.X + (overlaps ? canvas.NotePaneDockWidth : 0) + 8)) > 1 ||
             Math.Abs(barOrigin.Y + actions.ActualHeight - (mapOrigin.Y + canvas.ActualHeight - 8)) > 1 ||
             barOrigin.X + actions.ActualWidth > mapOrigin.X + canvas.ActualWidth - 7 ||
             buttons.Children.OfType<Button>().Count() != 4 || regions.Visibility != Visibility.Visible ||
@@ -193,7 +195,7 @@ internal static class ParchmentDesignChecks
             buttons.Children.OfType<Button>().Any(b => b.ActualHeight < 44 || b.ActualWidth < 44) ||
             !Equals(buttons.Tag, compact ? "Compact" : "Labeled"))
             throw new InvalidOperationException("The four touch targets must fit in the lower left of the map.");
-        Console.WriteLine(compact ? "PASS WPF: lower toolbar fits on compact maps." : "PASS WPF: labeled lower toolbar aligns beside notes.");
+        Console.WriteLine(compact ? "PASS WPF: lower toolbar fits on compact maps." : "PASS WPF: labeled lower toolbar avoids the visible note pane.");
     }
 
     private static void CheckHeaderRow(Grid banner, WrapPanel buttons)

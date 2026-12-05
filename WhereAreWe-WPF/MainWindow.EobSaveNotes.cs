@@ -168,6 +168,7 @@ public partial class MainWindow
             : automatic.Notes, keepDraft: true);
         StopFollowing();
         CloseFieldPanel();
+        Overview.ResetFixtures();
         ApplyEobCheckpointExploration(current, visits);
         UpdateLevels();
         Overview.Fit();

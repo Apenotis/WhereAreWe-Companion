@@ -21,6 +21,7 @@ public partial class MainWindow
 
     internal void ApplyClassicLiveSample(DungeonPosition next, DungeonGeometry geometry, bool fromRestore = false)
     {
+        if (fromRestore) Overview.ResetFixtures();
         bool wasLive = live;
         live = true;
         bool eob = game is Game.Beholder or Game.DarkMoon or Game.MythDrannor;

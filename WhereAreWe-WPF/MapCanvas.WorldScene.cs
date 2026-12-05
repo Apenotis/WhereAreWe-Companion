@@ -131,6 +131,7 @@ public sealed partial class MapCanvas
             using (var floor = worldFloor.RenderOpen())
                 DrawMapFloor(floor, map, reference, tiles, surface, coverage);
             EndTiming("floor",drawingStarted);
+            SampleFixtures(map, tiles);
             long inkStarted = StartTiming();
             using (var ink = worldInk.RenderOpen())
                 DrawMapInk(ink, map, reference, noteNumbers, screen, tiles, surface);
@@ -449,7 +450,7 @@ public sealed partial class MapCanvas
                 // covers the viewport even when zooming out, without rebuilding
                 // the settled fog mask or flashing the background color.
                 using var fog = fogVisual.RenderOpen();
-                fog.DrawRectangle(DungeonFogInk.Value, null, mapInkArea);
+                fog.DrawRectangle(DungeonFogInk.Value, null, DungeonFogBackdrop);
             }
         }
         size = nextSize;
@@ -464,6 +465,7 @@ public sealed partial class MapCanvas
         RenderOptions.SetBitmapScalingMode(worldInk, BitmapScalingMode.LowQuality);
         noteLinesVisual.Opacity = 0;
         markerOverlay.Opacity = 0;
+        reactionVisual.Opacity = 0;
         rasterIdle?.Stop();
         activeRaster?.Cancel();
         pendingRaster = null;
@@ -539,6 +541,7 @@ public sealed partial class MapCanvas
         worldInk.ClearValue(RenderOptions.BitmapScalingModeProperty);
         noteLinesVisual.Opacity = 1;
         markerOverlay.Opacity = 1;
+        reactionVisual.Opacity = 1;
     }
 
     internal void CommitZoomPreview()
@@ -637,6 +640,9 @@ public sealed partial class MapCanvas
         else
             Erase(worldGrid);
 
+
+        UpdateAtmosphereLayers(map, scene.Tiles);
+        if (fixturePulses.Count != 0) DrawFixtureEffects(map,Stopwatch.GetTimestamp());
         if (Party >= 0)
         {
             using var party = worldParty.RenderOpen();
@@ -693,7 +699,7 @@ public sealed partial class MapCanvas
         noteLineStarts.Clear();
         if (noteWidth <= 0 || screenNoteNumbers == null || Map is not { } map || size <= 0)
         {
-            Erase(notesVisual);
+            HideNotePane();
             Erase(noteLinesVisual);
             return;
         }
@@ -708,7 +714,7 @@ public sealed partial class MapCanvas
 
     private void RedrawNoteLines(LevelMap map)
     {
-        if (noteLineStarts.Count == 0)
+        if (!NotesOnScreen || noteLineStarts.Count == 0)
         {
             Erase(noteLinesVisual);
             return;
@@ -719,6 +725,7 @@ public sealed partial class MapCanvas
         using var dc = noteLinesVisual.RenderOpen();
         foreach (var (start, block) in noteLineStarts)
         {
+            if (start.Y>=VisibleNotePaneHeight) continue;
             if (!InView(block))
                 continue;
             var field = Bounds(block);
@@ -745,6 +752,7 @@ public sealed partial class MapCanvas
     private void ClearWorld()
     {
         worldScene = null;
+        ResetAtmosphere();
         zoomCommit?.Stop();
         RestoreZoomLayers();
         rasterIdle?.Stop();
@@ -761,7 +769,7 @@ public sealed partial class MapCanvas
         Erase(worldGrid);
         Erase(fogVisual);
         Erase(noteLinesVisual);
-        Erase(notesVisual);
+        ClearNotePane();
     }
 
     private static void Erase(DrawingVisual layer)

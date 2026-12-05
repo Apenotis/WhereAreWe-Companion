@@ -6,11 +6,11 @@
 
 [**Windows-Download · Download for Windows**](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest) · [Deutsch](#deutsch) · [English](#english) · [Spielkompatibilität / Compatibility](#compatibility)
 
-![Die Beispielkarte im Obsidian-Stil: dunkler Schieferboden, glänzende Mauern und passende Kartensymbole / Obsidian sample dungeon](docs/obsidian-preview.png)
+![Obsidian-Beispielkarte mit Wandfackeln, Spielfigur, Notizleiste und Markerwerkzeugen / Obsidian sample dungeon with wall torches, party, notes and marker tools](docs/animations-preview.png)
 
 *„Das alte Gewölbe“: Die eingebaute Beispielkarte lässt sich ohne installiertes Spiel ausprobieren. / Try the built-in sample dungeon without installing a game.*
 
-**Neu / New: Grafik-Update v0.3.2.** [Änderungen / Release notes](https://github.com/Apenotis/WhereAreWe-Mapper/releases/tag/v0.3.2)
+**Neu / New: Animations-Update v0.3.3.** [Änderungen / Release notes](https://github.com/Apenotis/WhereAreWe-Mapper/releases/tag/v0.3.3)
 
 ## Deutsch
 
@@ -21,6 +21,7 @@ WhereAreWe Mapper läuft neben deinem Rollenspiel. Die Live-Karte zeigt, wo dein
 - **Live-Karte und Kartenbibliothek:** Der Mapper erkennt eine unterstützte laufende Partie. Folge deiner Gruppe, wechsle zwischen Karten und springe mit einem Klick zurück zur aktuellen Ansicht. Türen, Treppen und andere Markierungen hängen vom Spiel ab.
 - **Notizen und Marker:** Setze Markierungen per Rechtsklick oder ziehe Symbole aus der Werkzeugleiste auf die Karte. Durchsuche deine Notizen nach Text und Kategorie.
 - **Dein Kartenstil:** Passe Wände, Boden, Papier und Hintergrund an oder wähle ein Kartenpreset. Dungeon-Nebel und Symbolgrößen lassen sich separat einstellen. Der dunkle Fensterrahmen bleibt dabei unverändert.
+- **Kartenanimationen:** Unter **Darstellung** kannst du Spielfigur, Wandfackeln sowie Effekte für Türen und Hebel einzeln einschalten. Die Beispielkarte zeigt dir die Effekte auch ohne laufendes Spiel.
 - **Spielhilfen:** Lands of Lore hat ein Gegenstandslexikon, die Nordlandtrilogie bietet Zauberlisten und Kapitelhilfen, und Grimrock 2 zeigt eine Inselübersicht. Die Optionen erscheinen dort, wo sie zum Spiel passen.
 
 ### In drei Schritten loslegen
@@ -40,6 +41,7 @@ WhereAreWe Mapper runs alongside your RPG. It shows where your party is, which w
 - **Follow the party and revisit maps.** The app detects supported sessions and shows game-specific doors, stairs and landmarks where available. Browse the map library and return to the current map in one click.
 - **Annotate as you go.** Right-click a tile or drag a marker onto it, then use text or category search to find your notes again.
 - **Make the map yours.** Choose presets for walls, floors and backgrounds, or adjust each separately. Optional dungeon fog and icon sizing affect the map, not the dark frame.
+- **Animate the map.** Under **Appearance**, you can enable the walking party, wall torches, and door and lever effects separately. Try them in the example map without running a game.
 - **Use game-specific extras.** Look up items in Lands of Lore, browse spell lists and chapter guides for Realms of Arkania, or see explored surface areas in Grimrock 2’s island overview.
 
 ### Quick start
