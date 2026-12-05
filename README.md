@@ -6,7 +6,7 @@
 
 [**Windows-Download · Download for Windows**](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest) · [Deutsch](#deutsch) · [English](#english) · [Spielkompatibilität / Compatibility](#compatibility)
 
-![Obsidian-Beispielkarte mit Wandfackeln, Spielfigur, Notizleiste und Markerwerkzeugen / Obsidian sample dungeon with wall torches, party, notes and marker tools](docs/animations-preview.png)
+![Obsidian-Beispielkarte mit Wandfackeln, Spielfigur, Notizleiste und Messingrelief-Markern / Obsidian sample dungeon with wall torches, party, notes and brass relief markers](docs/animations-preview-brass.png)
 
 *„Das alte Gewölbe“: Die eingebaute Beispielkarte lässt sich ohne installiertes Spiel ausprobieren. / Try the built-in sample dungeon without installing a game.*
 
