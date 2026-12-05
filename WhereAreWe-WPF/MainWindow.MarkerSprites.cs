@@ -17,13 +17,17 @@ public partial class MainWindow
     private IReadOnlyDictionary<int, int?>? previewMarkerToolStyles;
     private bool previewAutomaticMarkerSprites;
 
-    private int MapObjectChoice => settings.MapObjectStyle is int fixedChoice &&
+    private int MapObjectChoice => settings.UsePresetMapSymbols ? MarkerPalette.FollowMap : CustomMapObjectChoice;
+
+    private int CustomMapObjectChoice => settings.MapObjectStyle is int fixedChoice &&
         (fixedChoice == MarkerPalette.Classic || fixedChoice == MarkerPalette.FollowMap || DungeonSprites.Presets.Contains(fixedChoice))
         ? fixedChoice
         : UseDungeonSprites ? MarkerPalette.FollowMap : MarkerPalette.Classic;
 
     private int? MapObjectPreset(int choice) => choice == MarkerPalette.Classic ? null :
-        choice == MarkerPalette.FollowMap ? settings.Theme : choice;
+        choice == MarkerPalette.FollowMap ? IconTheme : choice;
+
+    private int IconTheme => settings.Theme;
 
     private void AddSpriteGalleryButton()
     {
@@ -39,22 +43,31 @@ public partial class MainWindow
     }
 
     private int? MarkerToolStyle(int id) => previewMarkerToolStyles is { } preview
-        ? MarkerPalette.ResolvedStyle(id, preview, previewAutomaticMarkerSprites, settings.Theme)
-        : MarkerPalette.ResolvedStyle(id, settings.MarkerToolStyles, UseDungeonSprites, settings.Theme);
+        ? MarkerPalette.ResolvedStyle(id, preview, previewAutomaticMarkerSprites, IconTheme)
+        : MarkerPalette.ResolvedStyle(id, settings.MarkerToolStyles, UseDungeonSprites, IconTheme);
 
-    private static FrameworkElement CreateMarkerToolContent(MarkerTool tool, int style) =>
-        style == MarkerPalette.Classic ? ClassicMarkerGlyph(tool) : SpriteImage(DungeonSprites.Tool(tool.Id, style), 23);
+    private static FrameworkElement CreateMarkerToolContent(MarkerTool tool, int style, double size = 23) =>
+        style == MarkerPalette.Classic ? ClassicMarkerGlyph(tool) : SpriteImage(DungeonSprites.Tool(tool.Id, style), size);
 
     private void RefreshMarkerToolPalette(bool cancelHiddenTool = true)
     {
+        bool hasBrass = MarkerTools.Any(tool => MarkerToolStyle(tool.Id) == DungeonSprites.BrassNotes);
+        MarkerToolsRail.Width = hasBrass ? 55 : 43;
+        if (spriteGalleryButton != null)
+            spriteGalleryButton.Width = hasBrass ? 45 : 33;
         foreach (var tool in MarkerTools)
             if (markerButtons.TryGetValue(tool.Id, out var button))
             {
+                button.Width = hasBrass ? 45 : 33;
+                button.Height = hasBrass ? 42 : 32;
+                button.Background = MarkerToolBackground(activeMarkerTool == tool.Id);
                 int? style = MarkerToolStyle(tool.Id);
                 button.Visibility = style.HasValue ? Visibility.Visible : Visibility.Collapsed;
                 if (style is int visibleStyle)
-                    button.Content = CreateMarkerToolContent(tool, visibleStyle);
+                    button.Content = CreateMarkerToolContent(tool, visibleStyle,
+                        visibleStyle == DungeonSprites.BrassNotes ? 34 : 23);
             }
+        UpdateNoteSearchButton();
         if (cancelHiddenTool && activeMarkerTool is int id && MarkerToolStyle(id) == null)
             ActivateMarkerTool(null);
     }
@@ -68,10 +81,11 @@ public partial class MainWindow
 
     private void ApplyDungeonSpriteStyle()
     {
-        Overview.SetDungeonSpriteStyle(MapObjectPreset(MapObjectChoice), settings.MapObjectStyles, settings.MapSymbolSizePercent);
+        Overview.SetDungeonSpriteStyle(MapObjectPreset(MapObjectChoice),
+            settings.UsePresetMapSymbols ? null : settings.MapObjectStyles, settings.MapSymbolSizePercent);
         RefreshMarkerToolPalette();
         if (spriteGalleryButton != null)
-            spriteGalleryButton.Content = SpriteImage(DungeonSprites.Object("door", MapObjectPreset(MapObjectChoice) ?? settings.Theme), 17);
+            spriteGalleryButton.Content = SpriteImage(DungeonSprites.Object("door", MapObjectPreset(MapObjectChoice) ?? IconTheme), 17);
     }
 
     private static Image SpriteImage(ImageSource source, double size) => new()
@@ -98,10 +112,15 @@ public partial class MainWindow
     internal Window CreateSpriteGallery(Window? owner = null)
     {
         var title = Ui("Symbolwerkstatt", "Icon workshop");
+        const double objectLabelWidth = 128, toolPaneWidth = 518, sideBySideWidth = 930, styleColumnWidth = 50;
+        int[] variants = [MapSymbolPalette.FollowDefault, MapSymbolPalette.Classic, .. DungeonSprites.Presets];
+        // Allow both tables, panel spacing, the window frame and a vertical scrollbar.
+        double fittedWidth = toolPaneWidth + objectLabelWidth + variants.Length * styleColumnWidth + 86;
         var gallery = new Window
         {
             Title = title, ShowInTaskbar = false, Icon = Icon,
-            Width = 690, MinWidth = 390, MinHeight = 210, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.CanResizeWithGrip,
+            Width = fittedWidth, MaxWidth = fittedWidth, MinWidth = 390, MinHeight = 210,
+            SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.CanResizeWithGrip,
             FontFamily = FontFamily, FontSize = FontSize, Background = new SolidColorBrush(Color.FromRgb(26,39,47)),
             Foreground = Brushes.WhiteSmoke
         };
@@ -109,17 +128,49 @@ public partial class MainWindow
         {
             gallery.Owner = owner;
             gallery.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            FitGalleryToMonitor(gallery, owner);
+            FitGalleryToMonitor(gallery, owner, fittedWidth);
         }
         gallery.Resources[typeof(Button)] = Resources[typeof(Button)];
         bool toolsPreviewed = false, objectsPreviewed = false;
-        var body = new StackPanel { Margin = new Thickness(19,15,19,14) };
-        body.Children.Add(new TextBlock
+        var body = new Grid { Margin = new Thickness(19,15,19,14) };
+        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        Grid.SetIsSharedSizeScope(body, true);
+        StackPanel AddIntro(StackPanel pane)
+        {
+            var introGrid = new Grid();
+            introGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto, SharedSizeGroup = "WorkshopIntro" });
+            var intro = new StackPanel();
+            introGrid.Children.Add(intro);
+            pane.Children.Add(introGrid);
+            return intro;
+        }
+        var toolPane = new StackPanel();
+        var objectPane = new StackPanel { Margin = new Thickness(0,16,0,0) };
+        AutomationProperties.SetAutomationId(toolPane, "PaletteToolPane");
+        AutomationProperties.SetAutomationId(objectPane, "PaletteObjectPane");
+        Grid.SetRow(objectPane, 1);
+        body.Children.Add(toolPane);
+        body.Children.Add(objectPane);
+        body.SizeChanged += (_, e) =>
+        {
+            if (!e.WidthChanged) return;
+            bool sideBySide = e.NewSize.Width >= sideBySideWidth;
+            body.ColumnDefinitions[0].Width = sideBySide ? new GridLength(toolPaneWidth) : new GridLength(1, GridUnitType.Star);
+            body.ColumnDefinitions[1].Width = sideBySide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            Grid.SetRow(objectPane, sideBySide ? 0 : 1);
+            Grid.SetColumn(objectPane, sideBySide ? 1 : 0);
+            objectPane.Margin = sideBySide ? new Thickness(16,0,0,0) : new Thickness(0,16,0,0);
+        };
+        var toolIntro = AddIntro(toolPane);
+        toolIntro.Children.Add(new TextBlock
         {
             Text = Ui("Meine Werkzeugleiste", "My toolbar"), FontSize = 25, FontWeight = FontWeights.SemiBold,
             Foreground = new SolidColorBrush(Color.FromRgb(242,212,159))
         });
-        body.Children.Add(new TextBlock
+        toolIntro.Children.Add(new TextBlock
         {
             Text = Ui("Pro Spalte ein Symbol anklicken. Ein zweiter Klick blendet das Werkzeug aus. Feste Stile bleiben beim Kartenwechsel erhalten.",
                 "Click one icon per column. Click it again to hide the tool. Fixed styles stay the same when the map preset changes."),
@@ -131,11 +182,17 @@ public partial class MainWindow
         {
             MarkerPalette.FollowMap => Ui("Wie Kartenpreset", "Follow map preset"),
             MarkerPalette.Classic => Ui("Klassisch", "Classic"),
-            0 => Ui("Dunkel", "Dark"),
+            0 => Ui("Dunkel · Klassisch", "Dark · Classic"),
+            12 => "Obsidian",
             1 => Ui("Pergament", "Parchment"),
             3 => Ui("Silbergravur", "Silver engraving"),
+            7 => Ui("Silbergravur · Relief", "Silver engraving · Relief"),
+            8 => Ui("Federstein", "Quillstone"),
+            DungeonSprites.BrassNotes => Ui("Messingrelief", "Brass relief"),
+            11 => Ui("Kalkstein · Meißelrelief", "Limestone · Chiseled relief"),
+            9 => Ui("Pergament · Prägung", "Parchment · Embossed"),
             5 => Ui("Kalkstein", "Limestone"),
-            6 => Ui("Kalksteinhöhle", "Limestone cave"),
+            6 => Ui("Sandsteingewölbe", "Sandstone vault"),
             _ => Ui("Kartenpreset", "Map preset")
         };
         var draft = settings.MarkerToolStyles == null ? new Dictionary<int, int?>() : new(settings.MarkerToolStyles);
@@ -145,10 +202,11 @@ public partial class MainWindow
             IsChecked = UseDungeonSprites, Foreground = Brushes.WhiteSmoke, Margin = new Thickness(0,0,0,6)
         };
         AutomationProperties.SetAutomationId(mapIcons, "PaletteAutoTools");
-        var matrix = new Grid { MinWidth = 582 };
-        matrix.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(131) });
+        // Size each column to its localized heading or the minimum icon hit target.
+        var matrix = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
+        matrix.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 131 });
         foreach (var tool in MarkerTools)
-            matrix.ColumnDefinitions.Add(new ColumnDefinition());
+            matrix.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 37 });
         void AddCell(UIElement cell, int row, int column)
         {
             Grid.SetRow(cell, row);
@@ -162,24 +220,42 @@ public partial class MainWindow
             3 => Ui("Offen", "Open"), 4 => Ui("Erledigt", "Done"), 5 => Ui("Gesperrt", "Blocked"),
             6 => Ui("Unklar", "Unknown"), _ => Ui("Wichtig", "Important")
         };
-        matrix.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        matrix.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto, SharedSizeGroup = "WorkshopColumnHeadings" });
         AddCell(new TextBlock { Text = Ui("Symbolstil", "Icon style"), FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(2,0,0,4) }, 0, 0);
         for (int col = 0; col < MarkerTools.Length; col++)
             AddCell(new TextBlock { Text = ShortName(MarkerTools[col].Id), FontSize = 11,
-                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0,0,0,4) }, 0, col + 1);
+                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(4,0,4,4) }, 0, col + 1);
 
         var count = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.LightSteelBlue };
         var cells = new List<(int Choice, MarkerTool Tool, Button Button, Grid Artwork, TextBlock Check)>();
-        foreach (var choice in new[] { MarkerPalette.FollowMap, MarkerPalette.Classic }.Concat(DungeonSprites.Presets))
+        foreach (var choice in new[] { MarkerPalette.FollowMap, MarkerPalette.Classic }.Concat(DungeonSprites.ToolPresets))
         {
             int row = matrix.RowDefinitions.Count;
             matrix.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            AddCell(new TextBlock
+            if (choice == DungeonSprites.BrassNotes)
             {
-                Text = PresetName(choice), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2,0,3,0),
-                Foreground = choice == MarkerPalette.FollowMap ? Brushes.LightSteelBlue : Brushes.WhiteSmoke
-            }, row, 0);
+                var set = new Button
+                {
+                    Content = PresetName(choice), Margin = new Thickness(2), Padding = new Thickness(5,2,5,2),
+                    ToolTip = Ui("Alle acht Werkzeuge auf Messingrelief setzen.", "Set all eight tools to Brass relief.")
+                };
+                AutomationProperties.SetAutomationId(set, "PaletteToolsBrass");
+                set.Click += (_, _) =>
+                {
+                    foreach (var marker in MarkerTools)
+                        draft[marker.Id] = DungeonSprites.BrassNotes;
+                    UpdateSelection();
+                    PreviewTools();
+                };
+                AddCell(set, row, 0);
+            }
+            else
+                AddCell(new TextBlock
+                {
+                    Text = PresetName(choice), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2,0,3,0),
+                    Foreground = choice == MarkerPalette.FollowMap ? Brushes.LightSteelBlue : Brushes.WhiteSmoke
+                }, row, 0);
             for (int col = 0; col < MarkerTools.Length; col++)
             {
                 var tool = MarkerTools[col];
@@ -230,23 +306,29 @@ public partial class MainWindow
         }
         var matrixScroll = new ScrollViewer { Content = matrix, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        body.Children.Add(matrixScroll);
+        toolPane.Children.Add(matrixScroll);
         var summary = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2,7,0,2) };
         summary.Children.Add(count);
         summary.Children.Add(reset);
-        body.Children.Add(summary);
-        body.Children.Add(mapIcons);
+        toolPane.Children.Add(summary);
+        toolPane.Children.Add(mapIcons);
         mapIcons.Margin = new Thickness(2,7,0,1);
         mapIcons.Checked += (_, _) => { UpdateSelection(); PreviewTools(); };
         mapIcons.Unchecked += (_, _) => { UpdateSelection(); PreviewTools(); };
         UpdateSelection();
 
-        body.Children.Add(GalleryCaption(Ui("Kartensymbole aus dem Spiel", "Map symbols detected in-game")));
-        body.Children.Add(new TextBlock
+        var objectIntro = AddIntro(objectPane);
+        objectIntro.Children.Add(new TextBlock
         {
-            Text = Ui("Beim Anklicken ändern sich Karte und Legende sofort. Eigene Werkzeugmarker stehen nicht in der Legende.",
-                "Click a variant to preview it on the map and in the legend. Manual tool markers are not listed in the legend."),
-            Foreground = Brushes.LightSteelBlue, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,7)
+            Text = Ui("Kartensymbole aus dem Spiel", "In-game map icons"), FontSize = 25,
+            FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(242,212,159)),
+            TextWrapping = TextWrapping.Wrap
+        });
+        objectIntro.Children.Add(new TextBlock
+        {
+            Text = Ui("Ein Symbol anklicken oder über den Spaltenkopf den ganzen Stil wählen.",
+                "Click a symbol or choose the entire style using its column heading."),
+            Foreground = Brushes.LightSteelBlue, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,4,0,7)
         });
         var scaleRow = new DockPanel { Margin = new Thickness(2,1,1,9) };
         var scaleName = Ui("Symbolgröße auf der Karte:", "Map symbol size:");
@@ -281,14 +363,12 @@ public partial class MainWindow
             Overview.PreviewMapSymbolSize(ChosenSize());
         };
         UpdateSizeLabel();
-        DockPanel.SetDock(scaleValue, Dock.Right);
-        DockPanel.SetDock(previewFrame, Dock.Right);
-        scaleRow.Children.Add(scaleLabel);
-        scaleRow.Children.Add(previewFrame);
-        scaleRow.Children.Add(scaleValue);
+        scaleRow.LastChildFill = false;
+        sizeSlider.Width = 210;
         scaleRow.Children.Add(sizeSlider);
-        body.Children.Add(scaleRow);
-        var draftObjects = settings.MapObjectStyles == null ? new Dictionary<string, int>(StringComparer.Ordinal)
+        scaleRow.Children.Add(scaleValue);
+        scaleRow.Children.Add(previewFrame);
+        var draftObjects = settings.UsePresetMapSymbols || settings.MapObjectStyles == null ? new Dictionary<string, int>(StringComparer.Ordinal)
             : new(settings.MapObjectStyles, StringComparer.Ordinal);
         var mapStyle = new ComboBox
         {
@@ -300,16 +380,15 @@ public partial class MainWindow
             mapStyle.Items.Add(new ComboBoxItem { Content = PresetName(choice), Tag = choice });
         mapStyle.SelectedItem = mapStyle.Items.OfType<ComboBoxItem>().Single(item => (int)item.Tag == MapObjectChoice);
         int ChosenMapStyle() => (int)((ComboBoxItem)mapStyle.SelectedItem).Tag;
-        var baseStyle = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2,0,0,6) };
+        var baseStyle = new WrapPanel { Margin = new Thickness(2,10,0,8) };
         baseStyle.Children.Add(new TextBlock { Text = Ui("Standardstil:", "Default style:"), VerticalAlignment = VerticalAlignment.Center });
         baseStyle.Children.Add(mapStyle);
-        body.Children.Add(baseStyle);
 
-        var objects = new Grid { MinWidth = 570 };
-        objects.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
-        int[] variants = [MapSymbolPalette.FollowDefault, MapSymbolPalette.Classic, .. DungeonSprites.Presets];
-        for (int i = 0; i < variants.Length; i++)
-            objects.ColumnDefinitions.Add(new ColumnDefinition());
+
+        var objects = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
+        objects.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(objectLabelWidth) });
+        foreach (int _ in variants)
+            objects.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(styleColumnWidth) });
         void AddObjectCell(UIElement cell, int r, int c)
         {
             Grid.SetRow(cell, r);
@@ -318,23 +397,58 @@ public partial class MainWindow
         }
 
         string VariantName(int choice) => choice == MapSymbolPalette.FollowDefault ? Ui("Standard", "Default") : PresetName(choice);
-        objects.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        string CompactVariantName(int choice) => choice switch
+        {
+            0 => Ui("Dunkel", "Dark"),
+            1 => Ui("Pergam.", "Parchm."),
+            3 => Ui("Silber", "Silver"),
+            6 => Ui("Sandstein", "Sandstone"),
+            7 => Ui("Silber\nRelief", "Silver\nRelief"),
+            8 => Ui("Feder-\nstein", "Quill-\nstone"),
+            9 => Ui("Pergam.\nPrägung", "Parchm.\nEmbossed"),
+            11 => Ui("Meißel-\nrelief", "Chiseled"),
+            _ => VariantName(choice)
+        };
+        objects.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto, SharedSizeGroup = "WorkshopColumnHeadings" });
         AddObjectCell(new TextBlock { Text = Ui("Spielobjekt", "In-game object"), FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2,0,0,0) }, 0, 0);
-        for (int col = 0; col < variants.Length; col++)
-            AddObjectCell(new TextBlock { Text = VariantName(variants[col]), FontSize = 10.5, TextWrapping = TextWrapping.Wrap,
-                TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2,0,2,2) }, 0, col + 1);
-
         var classicCanvas = new MapCanvas { Theme = 0 };
         var classics = MapCanvas.MapSymbolKinds.ToDictionary(o => o.Key, o => classicCanvas.ClassicObjectPreview(o.Key));
         var previews = new List<(string Key, int Variant, Button Cell, Grid Artwork, TextBlock Check)>();
+        var columnChoices = new Dictionary<int,Button>();
+        for (int col = 0; col < variants.Length; col++)
+        {
+            int variant = variants[col];
+            string name = VariantName(variant);
+            var heading = new Button
+            {
+                Content = new TextBlock { Text = CompactVariantName(variant), FontSize = 10, TextWrapping = TextWrapping.Wrap,
+                    TextAlignment = TextAlignment.Center },
+                Padding = new Thickness(0,4,0,4), Margin = new Thickness(2,0,2,3),
+                ToolTip = variant == MapSymbolPalette.FollowDefault
+                    ? Ui("Alle Kartensymbole folgen dem oben gewählten Standardstil.", "All map symbols use the default style selected above.")
+                    : Ui($"Alle Kartensymbole fest auf {name} setzen. Ein Kartenpreset aktiviert wieder seine eigenen Symbole.",
+                        $"Set all map symbols to {name}. Applying a map preset activates its own icons again.")
+            };
+            AutomationProperties.SetAutomationId(heading,$"MapObjectColumn_{variant}");
+            AutomationProperties.SetName(heading,(string)heading.ToolTip);
+            heading.Click += (_, _) =>
+            {
+                foreach(var (key, _, _) in MapCanvas.MapSymbolKinds)
+                    MapSymbolPalette.Select(draftObjects,key,variant,DungeonSprites.Presets);
+                PreviewMapChoices();
+            };
+            columnChoices.Add(variant,heading);
+            AddObjectCell(heading,0,col+1);
+        }
+
         for (int row = 0; row < MapCanvas.MapSymbolKinds.Length; row++)
         {
             var (key, de, en) = MapCanvas.MapSymbolKinds[row];
             var label = Ui(de, en);
             objects.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             AddObjectCell(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(2,0,2,0), FontSize = 12 }, row + 1, 0);
+                Margin = new Thickness(2,0,7,0), FontSize = 12, TextWrapping = TextWrapping.Wrap }, row + 1, 0);
             for (int col = 0; col < variants.Length; col++)
             {
                 int variant = variants[col];
@@ -342,7 +456,7 @@ public partial class MainWindow
                 var check = new TextBlock { Text = "✓", Foreground = Brushes.PaleGreen, FontSize = 10,
                     FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0,0,2,0), IsHitTestVisible = false };
-                var cell = new Button { Content = artwork, Height = 31, Margin = new Thickness(2), Padding = new Thickness(0),
+                var cell = new Button { Content = artwork, Height = 33, Margin = new Thickness(2), Padding = new Thickness(0),
                     HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
                 AutomationProperties.SetAutomationId(cell, $"MapObject_{key}_{variant}");
                 AutomationProperties.SetName(cell, $"{label}: {VariantName(variant)}");
@@ -363,9 +477,19 @@ public partial class MainWindow
             int? doorStyle = doorChoice == MapSymbolPalette.FollowDefault ? MapObjectPreset(ChosenMapStyle()) :
                 doorChoice == MapSymbolPalette.Classic ? null : doorChoice;
             sizePreview.Source = doorStyle is int fixedDoor ? DungeonSprites.Object("door", fixedDoor) : classics["door"];
+            foreach (var (variant, heading) in columnChoices)
+            {
+                bool wholeColumn = MapCanvas.MapSymbolKinds.All(o =>
+                    MapSymbolPalette.Choice(o.Key,draftObjects,DungeonSprites.Presets) == variant);
+                heading.Background = wholeColumn ? Brushes.DarkSlateGray : Brushes.Transparent;
+                AutomationProperties.SetItemStatus(heading,wholeColumn ? Ui("Ausgewählt","Selected") : "");
+            }
             foreach (var (key, variant, cell, artwork, check) in previews)
             {
-                bool selected = MapSymbolPalette.Choice(key, draftObjects, DungeonSprites.Presets) == variant;
+                int activeChoice = MapSymbolPalette.Choice(key, draftObjects, DungeonSprites.Presets);
+                bool selected = activeChoice == variant;
+                cell.ToolTip = AutomationProperties.GetName(cell) + Environment.NewLine +
+                    Ui($"Aktuell: {VariantName(activeChoice)}", $"Current: {VariantName(activeChoice)}");
                 int? style = variant == MapSymbolPalette.FollowDefault ? MapObjectPreset(ChosenMapStyle()) :
                     variant == MapSymbolPalette.Classic ? null : variant;
                 var art = style is int preset ? DungeonSprites.Object(key == "stairs" ? "stairs-up" : key, preset) : classics[key];
@@ -377,9 +501,16 @@ public partial class MainWindow
                 AutomationProperties.SetItemStatus(cell, selected ? Ui("Ausgewählt", "Selected") : "");
             }
         }
-        var objectScroll = new ScrollViewer { Content = objects, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        body.Children.Add(objectScroll);
+        var objectScroll = new ScrollViewer
+        {
+            Content = objects, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
+        AutomationProperties.SetAutomationId(objectScroll, "PaletteMapSymbolScroll");
+        objectPane.Children.Add(objectScroll);
+        objectPane.Children.Add(baseStyle);
+        objectPane.Children.Add(scaleLabel);
+        objectPane.Children.Add(scaleRow);
         void PreviewMapChoices()
         {
             objectsPreviewed = true;
@@ -389,6 +520,26 @@ public partial class MainWindow
             RefreshLegend();
         }
 
+        if (settings.UsePresetMapSymbols &&
+            (CustomMapObjectChoice != MarkerPalette.FollowMap || settings.MapObjectStyles is { Count: > 0 }))
+        {
+            var restoreObjects = new Button
+            {
+                Content = Ui("Eigene Kartensymbole laden", "Load custom map icons"),
+                Margin = new Thickness(9,0,0,0), Padding = new Thickness(8,3,8,3)
+            };
+            AutomationProperties.SetAutomationId(restoreObjects, "PaletteRestoreMapIcons");
+            restoreObjects.Click += (_, _) =>
+            {
+                draftObjects.Clear();
+                if (settings.MapObjectStyles is { } savedChoices)
+                    foreach (var (key, value) in savedChoices)
+                        draftObjects[key] = value;
+                mapStyle.SelectedItem = mapStyle.Items.OfType<ComboBoxItem>().Single(item => (int)item.Tag == CustomMapObjectChoice);
+                PreviewMapChoices();
+            };
+            baseStyle.Children.Add(restoreObjects);
+        }
         mapStyle.SelectionChanged += (_, _) => PreviewMapChoices();
         UpdateMapPreview();
 
@@ -429,11 +580,16 @@ public partial class MainWindow
             var previousMapStyle = settings.MapObjectStyle;
             int previousSymbolSize = settings.MapSymbolSizePercent;
             var previousObjectStyles = settings.MapObjectStyles;
+            bool previousUsePresetSymbols = settings.UsePresetMapSymbols;
             settings.MarkerToolStyles = draft.Count == 0 ? null : new(draft);
             settings.UseDungeonSprites = mapIcons.IsChecked == true;
-            settings.MapObjectStyle = ChosenMapStyle();
             settings.MapSymbolSizePercent = ChosenSize();
-            settings.MapObjectStyles = draftObjects.Count == 0 ? null : new(draftObjects, StringComparer.Ordinal);
+            if (objectsPreviewed)
+            {
+                settings.MapObjectStyle = ChosenMapStyle();
+                settings.MapObjectStyles = draftObjects.Count == 0 ? null : new(draftObjects, StringComparer.Ordinal);
+                settings.UsePresetMapSymbols = false;
+            }
             if (!TryPersist())
             {
                 settings.MarkerToolStyles = previous;
@@ -441,6 +597,7 @@ public partial class MainWindow
                 settings.MapObjectStyle = previousMapStyle;
                 settings.MapSymbolSizePercent = previousSymbolSize;
                 settings.MapObjectStyles = previousObjectStyles;
+                settings.UsePresetMapSymbols = previousUsePresetSymbols;
                 feedback.Text = Ui("Die Auswahl konnte nicht gespeichert werden.", "Could not save your selection.");
                 feedback.Visibility = Visibility.Visible;
                 return;
@@ -464,7 +621,7 @@ public partial class MainWindow
         var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         AutomationProperties.SetAutomationId(scroll, "PaletteScroll");
-        // The inner horizontal viewers consume the vertical wheel even though they cannot scroll vertically.
+        // The horizontal viewers would otherwise consume the vertical wheel.
         scroll.PreviewMouseWheel += (_, e) =>
         {
             if (scroll.ScrollableHeight <= 0 || e.Delta == 0 || mapStyle.IsDropDownOpen)
@@ -480,12 +637,12 @@ public partial class MainWindow
         return gallery;
     }
 
-    private static void FitGalleryToMonitor(Window gallery, Window owner)
+    private static void FitGalleryToMonitor(Window gallery, Window owner, double fittedWidth)
     {
         void Constrain(MonitorWorkArea work)
         {
             // Reserve a little space for monitor edges and fractional device-pixel rounding.
-            double width = Math.Max(1, work.WidthDip - 12);
+            double width = Math.Min(fittedWidth, Math.Max(1, work.WidthDip - 12));
             double height = Math.Max(1, work.HeightDip - 12);
             gallery.MinWidth = Math.Min(390, width);
             gallery.MinHeight = Math.Min(210, height);

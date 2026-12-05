@@ -27,7 +27,7 @@ public sealed partial class MapCanvas
             Ink(45, 43, 40), Texture(3, 145, 143, 138), Stroke(Tint(120, 89, 84, 78), .75))
     ];
 
-    private ReferencePalette? ReferenceStyle => Theme >= 3 && Theme - 3 < ReferencePalettes.Length
+    private ReferencePalette? ReferenceStyle => Theme == 9 ? ReferencePalettes[0] : Theme == 8 ? ReferencePalettes[1] : Theme == 7 ? ReferencePalettes[0] : Theme >= 3 && Theme - 3 < ReferencePalettes.Length
         ? ReferencePalettes[Theme - 3] : null;
 
     private static Brush Texture(int style, int red, int green, int blue)
@@ -61,10 +61,14 @@ public sealed partial class MapCanvas
         {
             Rect tile = Bounds(block);
             uint grain = TileVariation(block);
-            bool clip = size >= 8 && !manualWallPattern;
+            bool clip = size >= 8 && !manualWallPattern && !UsesSandstoneWalls;
             if (clip)
                 dc.PushClip(ReferenceTileShape(map, block, tile, style));
-            dc.DrawRectangle(grain % 5 == 0 ? style.Alternate : style.Floor, null, tile);
+            bool alternate = grain % 5 == 0;
+            Brush fill = PresetRelief && size >= 10
+                ? PresetReferenceTile(style.Kind, alternate)
+                : alternate ? style.Alternate : style.Floor;
+            dc.DrawRectangle(fill, null, tile);
             if (size < 8 || floorPattern != FloorPattern.Grid)
             {
                 if (clip)

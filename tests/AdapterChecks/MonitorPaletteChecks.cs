@@ -36,6 +36,48 @@ internal static class MonitorPaletteChecks
                 dialog.Window.Show();
                 Settle();
                 Verify(dialog.Window, work);
+                var tool = Find<Button>(dialog.Window, "PaletteStyle_0_-2");
+                Require(tool.Parent is Grid toolGrid && toolGrid.ActualWidth < 630 &&
+                    toolGrid.ColumnDefinitions.Skip(1).All(column => column.ActualWidth >= 37 && column.ActualWidth < 80) &&
+                    tool.ActualWidth >= 33, "Workshop tool columns must fit their headings, not stretch across the window.");
+                var tools = Find<StackPanel>(dialog.Window, "PaletteToolPane");
+                var icons = Find<StackPanel>(dialog.Window, "PaletteObjectPane");
+                var relative = icons.TranslatePoint(new Point(), tools);
+                Require(dialog.Window.ActualWidth <= 1350 && relative.X >= tools.ActualWidth && Math.Abs(relative.Y) < 1,
+                    "The compact workshop must place map icons next to the note tools.");
+                var slider = Find<Slider>(dialog.Window, "PaletteMapSymbolSize");
+                Require(slider.ActualWidth >= 100 && slider.ActualWidth < icons.ActualWidth,
+                    "The slider and preview must fit within the map icon panel.");
+                var table = Find<ScrollViewer>(dialog.Window, "PaletteMapSymbolScroll");
+                Require(table.Content is Grid comparison && comparison.ColumnDefinitions.Count > 10 &&
+                    comparison.ColumnDefinitions.Skip(1).All(column => column.ActualWidth == 50) &&
+                    Find<Button>(dialog.Window, "MapObjectColumn_12").Visibility == Visibility.Visible,
+                    "The comparison must show all presets in compact columns.");
+                Require(table.ScrollableWidth < 1, "The default layout should show all styles on these wide monitors.");
+                var lastHeading = Find<Button>(dialog.Window, "MapObjectColumn_12");
+                double marginRight = dialog.Window.ActualWidth -
+                    lastHeading.TranslatePoint(new Point(lastHeading.ActualWidth, 0), dialog.Window).X;
+                Require(marginRight is >= 12 and <= 65, "Only a small gutter should follow the last preset.");
+                double initialWidth = dialog.Window.Width;
+                dialog.Window.Width = initialWidth + 500;
+                Settle();
+                Require(dialog.Window.ActualWidth <= initialWidth + 1,
+                    "The window cannot grow beyond the width that fits its content.");
+                dialog.Window.Width = initialWidth;
+                Settle();
+                dialog.Window.WindowState = WindowState.Maximized;
+                Settle();
+                Require(dialog.Window.ActualWidth <= initialWidth + 1,
+                    "Maximizing must not add blank space beside the icon table.");
+                dialog.Window.WindowState = WindowState.Normal;
+                Settle();
+                var door = Find<Button>(dialog.Window, "MapObject_door_-2");
+                Require(Math.Abs(tool.TranslatePoint(new Point(), dialog.Window).Y -
+                    door.TranslatePoint(new Point(), dialog.Window).Y) < 1,
+                    $"The first icon rows must start at the same height: tools {tool.TranslatePoint(new Point(), dialog.Window).Y}, map {door.TranslatePoint(new Point(), dialog.Window).Y}; intros {((Grid)tools.Children[0]).ActualHeight}/{((Grid)icons.Children[0]).ActualHeight}, headers {((Grid)tool.Parent).RowDefinitions[0].ActualHeight}/{((Grid)door.Parent).RowDefinitions[0].ActualHeight}.");
+                Require(slider.ActualWidth <= 215 &&
+                    slider.TranslatePoint(new Point(), icons).Y >= table.TranslatePoint(new Point(0, table.ActualHeight), icons).Y,
+                    "The compact size control belongs below the icon table.");
                 // A dialog moved low on the screen must be brought back above the taskbar.
                 Require(SetWindowPos(Handle(dialog.Window), 0, work.Left + 70, work.Bottom - 250, 0, 0, 0x0015),
                     "Could not move the dialog near the lower edge.");
@@ -47,6 +89,16 @@ internal static class MonitorPaletteChecks
                 dialog.Window.Width = 570;
                 Settle();
                 VerifyScroll(dialog.Window);
+                relative = icons.TranslatePoint(new Point(), tools);
+                Require(Math.Abs(relative.X) < 1 && relative.Y >= tools.ActualHeight && table.ScrollableWidth > 0,
+                    "A narrow workshop stacks both panels and scrolls the comparison table.");
+                table.ScrollToRightEnd();
+                Settle();
+                var lastStyle = Find<Button>(dialog.Window, "MapObjectColumn_12");
+                double right = lastStyle.TranslatePoint(new Point(lastStyle.ActualWidth, 0), table).X;
+                Require(right > 0 && right <= table.ViewportWidth + 1 &&
+                    Math.Abs(table.HorizontalOffset - table.ScrollableWidth) < 1,
+                    "The final style remains reachable in a narrow window.");
                 Console.WriteLine($"PASS icon workshop on work area {work.Left},{work.Top} "
                     + $"{work.Right - work.Left}x{work.Bottom - work.Top}, {GetDpiForWindow(Handle(dialog.Window))} DPI.");
             }
@@ -81,8 +133,9 @@ internal static class MonitorPaletteChecks
         double scale = GetDpiForWindow(Handle(dialog)) / 96.0;
         double heightDip = (work.Bottom - work.Top) / scale;
         double widthDip = (work.Right - work.Left) / scale;
+        double fitted = Math.Min(widthDip - 12, 1332);
         Require(dialog.MaxHeight <= heightDip && dialog.MaxHeight > heightDip - 32 &&
-            dialog.MaxWidth <= widthDip && dialog.MaxWidth > widthDip - 32,
+            Math.Abs(dialog.MaxWidth - fitted) < 1,
             "The size limits must come from the current monitor and its DPI.");
     }
 
@@ -92,7 +145,7 @@ internal static class MonitorPaletteChecks
         var button = Find<Button>(dialog, "PaletteApply");
         var initial = button.PointToScreen(new Point());
         Require(scroll.ScrollableHeight > 0, "Short dialogs must have a vertical scrollbar for the symbols.");
-        // The two symbol grids have their own horizontal ScrollViewers.
+        // Both tables can scroll horizontally in narrow layouts.
         var tool = Find<Button>(dialog, "PaletteStyle_0_-1");
         Wheel(tool, -120);
         Require(scroll.VerticalOffset > 0, "Mouse wheel over a tool symbol must scroll the outer list down.");
@@ -100,7 +153,7 @@ internal static class MonitorPaletteChecks
         Wheel(tool, 120);
         Require(scroll.VerticalOffset < offset, "Mouse wheel over a tool symbol must scroll the outer list up.");
 
-        var mapSymbol = Find<Button>(dialog, "MapObject_door_-1");
+        var mapSymbol = Find<Button>(dialog, "MapObject_door_-2");
         mapSymbol.BringIntoView();
         Settle();
         offset = scroll.VerticalOffset;

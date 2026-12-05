@@ -4,7 +4,7 @@ using System.Drawing;
 namespace WhereAreWe.EyeOfTheBeholder
 {
     internal enum DungeonEdge { Open, Wall, Door, DoorOpen }
-    internal enum DungeonWallFeature { None, DoorButton, LeverOn, LeverOff, Lever, Niche, InteractiveObject, Inscription, DrainGrate, StonePortal, Keyhole, Chest, SecretDoorSpoiler }
+    internal enum DungeonWallFeature { None, DoorButton, LeverOn, LeverOff, Lever, Niche, InteractiveObject, Inscription, DrainGrate, StonePortal, Keyhole, Chest, SecretDoorSpoiler, WallButton }
 
     internal enum DungeonTileFeature { None, StairsUp, StairsDown, Pit, PressurePlate, Teleporter, WallOfForce, Hint }
 
@@ -37,6 +37,7 @@ namespace WhereAreWe.EyeOfTheBeholder
         }
 
         internal System.Collections.Generic.HashSet<int> SurfaceVisited { get; init; }
+        internal WhereAreWe.Wpf.LandsOfLorePlace[] LorePlaces { get; init; } = [];
         // Some games only refresh native exploration with a cartographer in the party.
         internal bool NativeVisitsAreCurrent { get; init; } = true;
 

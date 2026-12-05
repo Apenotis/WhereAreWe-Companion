@@ -14,6 +14,8 @@ namespace WhereAreWe.Wpf;
 
 internal sealed record LandsOfLoreLiveFrame(int Area, int Party, DungeonFacing Facing, byte[] Walls, byte[] Flags, uint? PlaySeconds = null);
 
+internal sealed record LandsOfLoreArchivedArea(int Area, byte[] WallChanges, int[] Visited);
+
 internal sealed class LandsOfLoreScummVmLive : IDisposable
 {
     // One verified Windows x64 release. Never apply these RVAs to an unrecognized image.
@@ -95,6 +97,8 @@ internal sealed class LandsOfLoreScummVmLive : IDisposable
             title.ToString().Contains("Lands of Lore: The Throne of Chaos",StringComparison.OrdinalIgnoreCase);
     }
 
+    internal bool HasGameWindow => !handle.IsClosed && IsGame(window);
+
     internal bool TryRead(out LandsOfLoreLiveFrame? frame)
     {
         frame = null;
@@ -125,6 +129,54 @@ internal sealed class LandsOfLoreScummVmLive : IDisposable
         return true;
     }
 
+
+    // KyraRpgEngine's 29 temporary map entries hold XOR wall changes and
+    // native automap flags for other areas in this exact running playthrough.
+    // These offsets are used only after the verified executable hash.
+    private const int TempMapMask = 0x498, TempMapTable = 0x2f98, AreaCount = 29;
+    internal bool TryReadArchivedAreas(int currentArea, out LandsOfLoreArchivedArea[] areas)
+    {
+        areas=[];
+        if (!HasGameWindow || !Read(image+EngineSlot,pointer)) return false;
+        long engine=BinaryPrimitives.ReadInt64LittleEndian(pointer);
+        byte[] current=new byte[1], mask=new byte[4], catalog=new byte[AreaCount*8];
+        if (!ValidPointer(engine) || !Read(engine,vtable) || BinaryPrimitives.ReadInt64LittleEndian(vtable)!=image+Vtable ||
+            !Read(engine+PartyFields,current) || current[0]!=currentArea ||
+            !Read(engine+TempMapMask,mask) || !Read(engine+TempMapTable,catalog))
+            return false;
+        uint present=BinaryPrimitives.ReadUInt32LittleEndian(mask);
+        if ((present>>AreaCount)!=0) return false;
+        var found=new List<LandsOfLoreArchivedArea>();
+        var headers=new byte[16];
+        var flags=new byte[2048];
+        for(int i=0;i<AreaCount;i++)
+        {
+            long record=BinaryPrimitives.ReadInt64LittleEndian(catalog.AsSpan(i*8));
+            if ((present&(1u<<i))==0)
+            {
+                if(record!=0) return false;
+                continue;
+            }
+            if (!ValidPointer(record)) return false;
+            if (i+1==currentArea) continue; // the current map is newer than its temporary copy
+            if (!Read(record,headers)) return false;
+            long wallAddress=BinaryPrimitives.ReadInt64LittleEndian(headers);
+            long flagAddress=BinaryPrimitives.ReadInt64LittleEndian(headers.AsSpan(8));
+            var changes=new byte[4096];
+            if (!ValidPointer(wallAddress) || !ValidPointer(flagAddress) || !Read(wallAddress,changes) ||
+                !Read(flagAddress,flags)) return false;
+            int[] visited=Enumerable.Range(0,1024).Where(tile=>(flags[tile*2]&7)==7).ToArray();
+            if (visited.Length>0) found.Add(new(i+1,changes,visited));
+        }
+        byte[] again=new byte[catalog.Length];
+        if (!Read(engine+TempMapTable,again) || !catalog.AsSpan().SequenceEqual(again)) return false;
+        var latestMask=new byte[4];
+        if (!Read(engine+TempMapMask,latestMask) || !mask.AsSpan().SequenceEqual(latestMask) ||
+            !Read(engine+PartyFields,current) || current[0]!=currentArea ||
+            !Read(image+EngineSlot,pointer) || BinaryPrimitives.ReadInt64LittleEndian(pointer)!=engine) return false;
+        areas=found.ToArray();
+        return true;
+    }
 
     internal bool TryReadInventory(out int[] inventory)
     {

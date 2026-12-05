@@ -84,7 +84,7 @@ public sealed partial class MapCanvas
 
     private static string? WallSymbolKind(DungeonWallFeature feature) => feature switch
     {
-        DungeonWallFeature.DoorButton => "button",
+        DungeonWallFeature.DoorButton or DungeonWallFeature.WallButton => "button",
         DungeonWallFeature.Lever or DungeonWallFeature.LeverOn or DungeonWallFeature.LeverOff => "lever",
         DungeonWallFeature.InteractiveObject => "switch",
         DungeonWallFeature.Inscription => "inscription",
@@ -104,9 +104,13 @@ public sealed partial class MapCanvas
             return false;
         // The lever's base still follows the host wall; on/off only mirrors the tangent.
         var tangent = feature == DungeonWallFeature.LeverOff ? -axis : axis;
-        var center = wall + inward * (tileSize * .27 + 1);
+        bool referenceChest=UsesSandstoneIcons && kind=="chest" && ObjectStyle(kind)==6;
+        var center = wall + inward * (tileSize * (referenceChest ? .46 : .27) + 1);
+        double extent=referenceChest ? Math.Min(tileSize*.88,62) :
+            (UsesLargerMapSymbols(ObjectStyle(kind)) || (kind=="button" && ObjectStyle(kind)==6))
+                ? Math.Min(tileSize*.56,47) : Math.Min(tileSize*.54,25);
         dc.PushTransform(new MatrixTransform(tangent.X, tangent.Y, -inward.X, -inward.Y, center.X, center.Y));
-        dc.DrawImage(image, CenteredSpriteRect(new Point(), Math.Min(tileSize * .54, 25) * symbolScale));
+        dc.DrawImage(image, CenteredSpriteRect(new Point(), extent * symbolScale));
         dc.Pop();
         return true;
     }
@@ -126,7 +130,10 @@ public sealed partial class MapCanvas
             DungeonTileFeature.StairsDown => ("stairs", "stairs-down"),
             _ => ("", "")
         };
-        return kind.Length > 0 && DrawConfiguredImage(dc, kind, symbol, center, Math.Min(tileSize * .66, 27), symbolScale);
+        bool referenceStairs=UsesSandstoneIcons && kind=="stairs" && ObjectStyle(kind)==6;
+        double extent=referenceStairs? Math.Min(tileSize*.88,62) :
+            UsesLargerMapSymbols(ObjectStyle(kind)) ? Math.Min(tileSize*.66,51) : Math.Min(tileSize*.66,27);
+        return kind.Length > 0 && DrawConfiguredImage(dc, kind, symbol, center, extent, symbolScale);
     }
 
     // Called on a separate, classic-only canvas to show the original glyphs.

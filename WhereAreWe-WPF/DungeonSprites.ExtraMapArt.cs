@@ -106,18 +106,18 @@ internal static partial class DungeonSprites
         ],
     };
 
-    private static IEnumerable<KeyValuePair<string, ImageSource>> BuildExtraMapIcons(int index, Finish finish)
+    private static IEnumerable<KeyValuePair<string, ImageSource>> BuildExtraMapIcons(int index, Func<string,Sprite,ImageSource> render)
     {
         foreach (var (key, sprites) in ExtraMapIcons())
         {
             var sprite = sprites[index];
             if (key == "stairs")
             {
-                yield return new("stairs-up", Build(sprite with { Detail = sprite.Detail + " M15,7 L18,4 L21,7" }, finish));
-                yield return new("stairs-down", Build(sprite with { Detail = sprite.Detail + " M15,5 L18,8 L21,5" }, finish));
+                yield return new("stairs-up", render("stairs-up",sprite with { Detail = sprite.Detail + " M15,7 L18,4 L21,7" }));
+                yield return new("stairs-down", render("stairs-down",sprite with { Detail = sprite.Detail + " M15,5 L18,8 L21,5" }));
             }
             else
-                yield return new(key, Build(sprite, finish));
+                yield return new(key, render(key,sprite));
         }
     }
 }

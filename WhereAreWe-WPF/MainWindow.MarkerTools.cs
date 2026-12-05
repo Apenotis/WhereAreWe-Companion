@@ -24,6 +24,10 @@ public partial class MainWindow
     ];
 
     private static readonly Dictionary<int, Brush> MarkerBrushes = MarkerTools.ToDictionary(tool => tool.Id, MarkerBrush);
+    private static readonly Brush MarkerToolRelief = MarkerRailPaint("#3A5160","#263641","#19262F");
+    private static readonly Brush MarkerToolReliefActive = MarkerRailPaint("#578682","#365B63","#22454C");
+    private static readonly Brush MarkerToolFlat = MarkerRailPaint("#263641","#263641","#263641");
+    private static readonly Brush MarkerToolFlatActive = MarkerRailPaint("#365B63","#365B63","#365B63");
     private readonly Dictionary<int, Button> markerButtons = new();
     private int? activeMarkerTool;
     private (Button Button, Point Start)? markerDragStart;
@@ -56,6 +60,22 @@ public partial class MainWindow
         UpdateMarkerToolLabels();
     }
 
+    private static Brush MarkerRailPaint(string light,string mid,string dark)
+    {
+        Color ColorFor(string value)=>(Color)ColorConverter.ConvertFromString(value);
+        Brush brush=new LinearGradientBrush
+        {
+            StartPoint=new Point(.25,0),EndPoint=new Point(.65,1),
+            GradientStops=[new(ColorFor(light),0),new(ColorFor(mid),.42),new(ColorFor(dark),1)]
+        };
+        brush.Freeze();
+        return brush;
+    }
+
+    private Brush MarkerToolBackground(bool active) => settings.Theme == 5
+        ? active ? MarkerToolFlatActive : MarkerToolFlat
+        : active ? MarkerToolReliefActive : MarkerToolRelief;
+
     private static Brush MarkerBrush(MarkerTool tool)
     {
         var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(tool.Color));
@@ -87,8 +107,7 @@ public partial class MainWindow
         Overview.SetMarkerPlacement(id);
         foreach (var (toolId, button) in markerButtons)
         {
-            button.Background = toolId == id ? new SolidColorBrush(Color.FromRgb(54,91,99)) :
-                new SolidColorBrush(Color.FromRgb(38,54,65));
+            button.Background = MarkerToolBackground(toolId == id);
             AutomationProperties.SetItemStatus(button, toolId == id ? Ui("Aktiv", "Active") : "");
         }
         MarkerToolsPanel.ToolTip = id.HasValue

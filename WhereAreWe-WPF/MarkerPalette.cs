@@ -6,7 +6,7 @@ internal static class MarkerPalette
     internal const int FollowMap = -2;
     internal const int Classic = -1;
 
-    private static bool IsFixedStyle(int style) => style == Classic || DungeonSprites.Presets.Contains(style);
+    private static bool IsFixedStyle(int style) => style == Classic || DungeonSprites.ToolPresets.Contains(style);
 
     internal static int? ChoiceFor(int id, IReadOnlyDictionary<int, int?>? selections)
     {

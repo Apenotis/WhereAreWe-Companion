@@ -28,6 +28,9 @@ internal static class ParchmentDesignChecks
                 language.SelectedIndex = 0;
                 demo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 presets.SelectedIndex = 0;
+                // Startup retains the user's icon preferences; explicitly apply the built-in
+                // preset so both dark renders use the same icon set and appearance.
+                Find<Button>("ApplyDefaultPresetButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 byte[] dark = Render(canvas, null);
                 presets.SelectedIndex = 1;
                 byte[] parchment = Render(canvas, output);
@@ -85,8 +88,8 @@ internal static class ParchmentDesignChecks
                 var title = Find<TextBlock>("MapHeading");
                 var banner = Find<Grid>("MapHeadingBanner");
                 var panel = Find<Border>("OverviewPanel");
-                if (panel.Background is not SolidColorBrush frame || window.Background is not SolidColorBrush menu ||
-                    frame.Color != menu.Color || frame.Color != Color.FromRgb(16,25,31) ||
+                if (panel.Background is not ImageBrush { ImageSource: not null } frame ||
+                    !ReferenceEquals(frame, window.Background) || !ReferenceEquals(frame, ReferenceMapAssets.MapperShell) ||
                     panel.GetValue(TextBlock.ForegroundProperty) is not SolidColorBrush frameText || frameText.Color.R < 190)
                     throw new InvalidOperationException("The dark frame and menu must use the same background, with legible controls.");
                 if (title.Text != "Das alte Gewölbe" || banner.Visibility != Visibility.Visible)

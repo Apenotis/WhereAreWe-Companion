@@ -106,6 +106,7 @@ if (args is ["underkeep-saved-doors", var doorFolder]) { ReleaseSaveChecks.Under
 if (args is ["underkeep-save-pairs", var pairs]) { ReleaseSaveChecks.UnderkeepSavePairs(pairs); return; }
 if (args is ["underkeep-live-menu", var uwMenu]) { GrimrockLiveWindowChecks.Run(uwMenu,true,true); return; }
 if (args is ["underkeep-window-watch", var uwLog]) { GrimrockLiveWindowChecks.Run(uwLog,true); return; }
+if (args is ["preset-relief", var reliefOutput]) { PresetReliefChecks.Run(reliefOutput); return; }
 if (args is ["parchment-design", var paperImage, var paperCheck]) { ParchmentDesignChecks.Run(paperImage, paperCheck=="check"); return; }
 if (args is ["limestone-zoom", var underkeepZoomSaves, var zoomMode]) { LimestoneZoomChecks.Run(underkeepZoomSaves, zoomMode=="check"); return; }
 if (args is ["underkeep-passage-size", var passageOutput]) { UnderkeepPassageLayoutChecks.Run(passageOutput); return; }
@@ -129,6 +130,8 @@ if (args is ["lands-of-lore-live", var mode, var root]) { LandsOfLoreLiveChecks.
 if (args is ["lands-of-lore-live-ui", var kind]) { LandsOfLoreLiveChecks.VerifyWindow(kind); return; }
 
 LandsOfLoreLiveChecks.DecodeDos();
+if (args is ["lore-scumm-library", .. var expectedLoreAreas])
+{ LandsOfLoreLiveChecks.VerifyWindow("scummvm",true,requiredAreas:expectedLoreAreas.Select(int.Parse).ToArray()); return; }
 if (args is ["lands-of-lore-auto-ui", var detection]) { LandsOfLoreLiveChecks.VerifyWindow(detection,true); return; }
 
 if (args is ["lands-of-lore-auto-fresh", var freshMode]) { LandsOfLoreLiveChecks.VerifyWindow(freshMode,true,true); return; }

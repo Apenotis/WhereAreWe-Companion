@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
@@ -28,7 +28,7 @@ internal static class LandsOfLoreLiveChecks
         Console.WriteLine("PASS DOSBox CD04 field selection, extent and invalid facing.");
     }
 
-    internal static void VerifyWindow(string mode,bool automatic=false,bool fresh=false,bool? englishUi=null)
+    internal static void VerifyWindow(string mode,bool automatic=false,bool fresh=false,bool? englishUi=null,int[]? requiredAreas=null)
     {
         Exception? error=null;
         var thread=new Thread(() =>
@@ -73,6 +73,26 @@ internal static class LandsOfLoreLiveChecks
                     !overview.Map.Tiles.Contains(overview.Party) || !status.Text.StartsWith("Live") ||
                     !status.Text.Contains(scumm ? "ScummVM" : "DOSBox"))
                     throw new InvalidOperationException("The live menu did not show a live party/map.");
+                if(requiredAreas!=null)
+                {
+                    var library=app.ImportedLibraryEntries().Select(e=>e.Level).Order().ToArray();
+                    var picker=(System.Windows.Controls.ComboBox)app.FindName("Levels");
+                    if(requiredAreas.Any(a=>!library.Contains(a)) ||
+                       picker.Visibility!=Visibility.Visible || picker.Items.Count!=library.Length+1)
+                        throw new InvalidOperationException("The fresh Mapper window did not reconstruct this party's native map library: "+string.Join(",",library));
+                    Console.WriteLine("PASS ScummVM native history on a fresh Mapper window: "+string.Join(",",library));
+                    if(requiredAreas.Contains(2))
+                    {
+                        const System.Reflection.BindingFlags lookup=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+                        var maps=(Dictionary<int,LevelMap>)typeof(MainWindow).GetField("imported",lookup)!.GetValue(app)!;
+                        var forest=maps[2];
+                        var exits=forest.Geometry!.LorePlaces.Where(p=>p.Kind==LandsOfLorePlaceKind.RegionExit).ToArray();
+                        if(exits.Length!=5 || exits.Any(exit=>exit.VisibleTile(forest.Tiles) is int tile && !forest.Tiles.Contains(tile)))
+                            throw new InvalidOperationException("The restored Forest must retain all exit definitions and only show explored exits.");
+                        var visible=exits.Where(exit=>exit.VisibleTile(forest.Tiles)!=null).Select(exit=>exit.English);
+                        Console.WriteLine("PASS Forest's native exits restored with archive; visible: "+string.Join(", ",visible));
+                    }
+                }
                 if (fresh && (overview.Map.Level!=1 || overview.Map.Tiles.Count!=1))
                     throw new InvalidOperationException("The selected game is not a freshly started Lands of Lore party.");
                 if(englishUi.HasValue)

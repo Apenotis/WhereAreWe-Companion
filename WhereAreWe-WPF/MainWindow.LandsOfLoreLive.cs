@@ -16,7 +16,8 @@ public partial class MainWindow
     private bool loreLiveMode, loreConnecting, loreMissing;
     private int loreLiveArea;
     private LandsOfLoreLiveFrame? loreLast;
-    private DateTime loreRetryAfter, loreLastSeen;
+    private DateTime loreRetryAfter, loreLastSeen, loreArchiveRetry;
+    private bool loreArchivePending;
     private static readonly bool LoreDebugTools=Environment.GetCommandLineArgs()
         .Contains("--debug-lands-of-lore",StringComparer.OrdinalIgnoreCase);
     private bool loreUpdatingLevels;
@@ -204,28 +205,8 @@ public partial class MainWindow
         LandsOfLoreLiveFrame? frame=null;
         if (!(loreScummLive?.TryRead(out frame) ?? loreDosLive?.TryRead(out frame) ?? false) || frame is null)
         {
-            // Ignore quick sample failures during engine transitions, then go back to
-            // automatic detection so a restarted game can reconnect without a click.
-            if (DateTime.UtcNow-loreLastSeen>TimeSpan.FromSeconds(2))
-            {
-                StopLandsOfLoreLive();
-                StopFollowing();
-                imported=null;
-                selected=-1;
-                CloseFieldPanel();
-                nextScan=default;
-                DemoButton.Content=Ui("Beispielkarte","Example map");
-                UpdateLevels();
-                Refresh();
-                return;
-            }
-            if (!loreMissing)
-            {
-                loreMissing=true;
-                if (imported?.GetValueOrDefault(loreLiveArea) is { } map) map.PreviewParty=-1;
-                loreLast=null;
-                Refresh();
-            }
+            HandleLandsOfLoreNoFrame(loreScummLive?.HasGameWindow ?? loreDosLive?.HasGameWindow ?? false,
+                DateTime.UtcNow);
             return;
         }
         loreLastSeen=DateTime.UtcNow;
@@ -238,12 +219,38 @@ public partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
         {
             loreRetryAfter=DateTime.UtcNow.AddSeconds(1);
-            loreMissing=true;
-            if (imported?.GetValueOrDefault(loreLiveArea) is { } map) map.PreviewParty=-1;
-            loreLast=null;
-            Refresh();
+            MarkLandsOfLoreFrameMissing();
             Status.Text=ex.Message;
         }
+    }
+
+    internal void HandleLandsOfLoreNoFrame(bool sameGameWindow, DateTime now)
+    {
+        // ScummVM can leave the live area unavailable during a long cutscene.
+        // An invalid frame is not a disconnect while the same game is still open.
+        if (!sameGameWindow && now-loreLastSeen>TimeSpan.FromSeconds(2))
+        {
+            StopLandsOfLoreLive();
+            StopFollowing();
+            imported=null;
+            selected=-1;
+            CloseFieldPanel();
+            nextScan=default;
+            DemoButton.Content=Ui("Beispielkarte","Example map");
+            UpdateLevels();
+            Refresh();
+            return;
+        }
+        MarkLandsOfLoreFrameMissing();
+    }
+
+    private void MarkLandsOfLoreFrameMissing()
+    {
+        if (loreMissing) return;
+        loreMissing=true;
+        if (imported?.GetValueOrDefault(loreLiveArea) is { } map) map.PreviewParty=-1;
+        // Keep the last valid frame for save-load detection after the gap.
+        Refresh();
     }
 
     private void ApplyLandsOfLoreFrame(LandsOfLoreLiveFrame frame) => UpdateLandsOfLoreFrame(frame,null);
@@ -270,10 +277,29 @@ public partial class MainWindow
             CloseFieldPanel();
         }
         bool levelChanged=loreLiveArea!=frame.Area;
+        if(loreScummLive!=null && levelChanged)
+        {
+            loreArchivePending=true;
+            loreArchiveRetry=default;
+        }
+        bool archiveChanged=false;
+        if(loreArchivePending && loreScummLive is { } scumm && DateTime.UtcNow>=loreArchiveRetry)
+        {
+            loreArchiveRetry=DateTime.UtcNow.AddSeconds(1);
+            if(scumm.TryReadArchivedAreas(frame.Area,out var archives))
+            {
+                archiveChanged=MergeLandsOfLoreArchive(archives);
+                loreArchivePending=false;
+            }
+        }
         bool sameWalls=loreLast?.Area==frame.Area && frame.Walls.AsSpan().SequenceEqual(loreLast.Walls);
         bool sameFlags=loreLast?.Area==frame.Area && frame.Flags.AsSpan().SequenceEqual(loreLast.Flags);
-        if (!loreMissing && sameWalls && sameFlags && frame.Party==loreLast!.Party &&
-            frame.Facing==loreLast.Facing) return;
+        if (!archiveChanged && !loreMissing && sameWalls && sameFlags && frame.Party==loreLast!.Party &&
+            frame.Facing==loreLast.Facing)
+        {
+            loreLast=frame; // The clock may advance even while standing still.
+            return;
+        }
         bool recovered=loreMissing;
         bool firstMap=imported!.Count==0;
         loreMissing=false;
@@ -322,17 +348,39 @@ public partial class MainWindow
         if (!sameWalls || newMap || (wallFlags.HasWarnings && tilesChanged))
             map.Geometry=wallFlags.Decode(frame.Walls,map.Tiles);
         loreLast=frame;
-        if (newMap || restored)
+        if (newMap || restored || archiveChanged)
         {
             loreUpdatingLevels=true;
             try { UpdateLevels(firstMap || Overview.FollowParty ? 0 : SelectedMap()); }
             finally { loreUpdatingLevels=false; }
         }
-        if (!newMap && sameWalls && sameFlags && !recovered && shownLevel==frame.Area
+        if (!archiveChanged && !newMap && sameWalls && sameFlags && !recovered && shownLevel==frame.Area
             && Overview.Map==map && !tilesChanged &&
             Overview.TryRefreshPartyMarker(frame.Party,frame.Facing))
             Status.Text=LandsOfLoreStatus(shownLevel);
         else Refresh();
+    }
+
+    private bool MergeLandsOfLoreArchive(LandsOfLoreArchivedArea[] areas)
+    {
+        if(areas.Length==0 || imported==null || landsOfLoreDataFolder is not { } root) return false;
+        var titles=LandsOfLoreSave.ReadMapTitles(root);
+        bool changed=false;
+        foreach(var entry in areas)
+        {
+            try
+            {
+                var map=LandsOfLoreSave.CreateMap(entry.Area,titles.GetValueOrDefault(entry.Area));
+                map.Tiles.UnionWith(entry.Visited);
+                map.Geometry=LandsOfLoreSave.DecodeGeometry(root,entry.Area,entry.WallChanges,map.Tiles);
+                RestoreNotes(NoteStore(map),entry.Area,map);
+                imported[entry.Area]=map;
+                changed=true;
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
+            { } // An unavailable resource must not hide the rest of the library.
+        }
+        return changed;
     }
 
     internal string LandsOfLoreStatus(int level) =>
@@ -347,7 +395,8 @@ public partial class MainWindow
         loreDosReload?.Dispose(); loreDosReload=null;
         loreLiveMode=loreMissing=false;
         loreLiveArea=0;
-        loreRetryAfter=default;
+        loreRetryAfter=loreArchiveRetry=default;
+        loreArchivePending=false;
         loreLast=null;
         loreWallTypes.Clear();
     }

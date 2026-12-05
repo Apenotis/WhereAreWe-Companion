@@ -130,10 +130,14 @@
       <TextBlock x:Name="PresetHeading" Text="Kartenpreset" Foreground="#E5EDF1" FontWeight="SemiBold" Margin="0,0,0,4"/>
       <WrapPanel>
       <ComboBox x:Name="PalettePicker" Width="155" Margin="0,0,7,5" SelectionChanged="SelectPalette" AutomationProperties.Name="Kartenstil">
-       <ComboBoxItem Content="Dunkel"/><ComboBoxItem Content="Pergament"/>
-       <ComboBoxItem Content="Silbergravur"/><ComboBoxItem Content="Kalkstein"/><ComboBoxItem Content="Kalksteinhöhle"/>
+       <ComboBoxItem Content="Dunkel · Klassisch"/><ComboBoxItem Content="Pergament"/>
+       <ComboBoxItem Content="Silbergravur · Klassisch"/><ComboBoxItem Content="Kalkstein"/><ComboBoxItem Content="Sandsteingewölbe"/><ComboBoxItem Content="Silbergravur · Relief"/><ComboBoxItem Content="Federstein"/><ComboBoxItem Content="Pergament · Prägung"/><ComboBoxItem Content="Kalkstein · Meißelrelief"/><ComboBoxItem Content="Obsidian"/>
       </ComboBox>
       <Button x:Name="SavePresetButton" Click="SaveMapPreset" Content="Preset speichern" ToolTip="Aktuelle Wände, Boden und Hintergrund in diesem Preset speichern"/>
+      </WrapPanel>
+      <WrapPanel>
+       <Button x:Name="ApplyDefaultPresetButton" Click="ApplyDefaultPreset" Content="Preset anwenden"/>
+       <Button x:Name="LoadPersonalPresetButton" Click="LoadPersonalPreset" Content="Eigene Variante laden" Visibility="Collapsed"/>
       </WrapPanel>
       <TextBlock x:Name="PresetStatus" Foreground="#A9C2CC" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,7"/>
       <Border BorderBrush="#425865" BorderThickness="0,1,0,0" Padding="0,7,0,0">
@@ -152,7 +156,7 @@
        <ComboBoxItem Content="Wände · Sehr kräftig"/>
        <ComboBoxItem Content="Wände · Individuell" PreviewMouseLeftButtonDown="ReopenWallAdjustment" PreviewKeyDown="ReopenWallAdjustmentWithKey"/>
       </ComboBox>
-      <ComboBox x:Name="WallPatternPicker" Width="148" Margin="0,0,7,5"
+      <ComboBox x:Name="WallPatternPicker" Width="173" Margin="0,0,7,5"
                 SelectionChanged="SelectWallPattern" AutomationProperties.Name="Wanddarstellung" ToolTip="Wanddarstellung">
        <ComboBoxItem Content="Wandstil · Linie"/>
        <ComboBoxItem Content="Wandstil · Doppellinie"/>
@@ -162,15 +166,23 @@
        <ComboBoxItem Content="Wandstil · Geröllsaum"/>
        <ComboBoxItem Content="Wandstil · Stichsaum"/>
        <ComboBoxItem Content="Wandstil · Quaderfugen"/>
+       <ComboBoxItem Content="Wandstil · Sandsteinrelief"/>
+       <ComboBoxItem Content="Wandstil · Silberrelief"/>
+       <ComboBoxItem Content="Wandstil · Federsteinmauern"/>
+       <ComboBoxItem Content="Wandstil · Papierprägung"/>
+       <ComboBoxItem Content="Wandstil · Gemeißelter Kalkstein"/>
+       <ComboBoxItem Content="Wandstil · Obsidian"/>
        <ComboBoxItem Content="Wandstil · Preset"/>
       </ComboBox>
          </WrapPanel>
+         <CheckBox x:Name="LoreDoorControlsToggle" Content="Türknöpfe am Rahmen (Lands of Lore)"
+                   Foreground="#E5EDF1" Margin="0,0,7,5" Click="ToggleLoreDoorControls"/>
          <CheckBox x:Name="ParchmentReliefToggle" Content="Dezentes Mauerrelief"
                    Foreground="#E5EDF1" Margin="0,0,7,5" Click="ToggleParchmentRelief" Visibility="Collapsed"/>
         </StackPanel>
         <StackPanel Margin="0,0,4,0">
          <TextBlock x:Name="FloorSectionHeading" Text="Boden" Foreground="#A9C2CC" FontSize="12" Margin="0,0,0,3"/>
-      <ComboBox x:Name="FloorPatternPicker" Width="155" Margin="0,0,7,5"
+      <ComboBox x:Name="FloorPatternPicker" Width="174" Margin="0,0,7,5"
                 SelectionChanged="SelectFloorPattern" AutomationProperties.Name="Bodendarstellung" ToolTip="Bodendarstellung">
        <ComboBoxItem Content="Boden · Raster"/>
        <ComboBoxItem Content="Boden · Ohne Raster"/>
@@ -179,6 +191,12 @@
        <ComboBoxItem Content="Boden · Kopfstein"/>
        <ComboBoxItem Content="Boden · Rasterkreuze"/>
        <ComboBoxItem Content="Boden · Kalkstein"/>
+       <ComboBoxItem Content="Boden · Sandsteinplatten"/>
+       <ComboBoxItem Content="Boden · Gravierte Silberplatten"/>
+       <ComboBoxItem Content="Boden · Federsteinplatten"/>
+       <ComboBoxItem Content="Boden · Pergament-Punktraster"/>
+       <ComboBoxItem Content="Boden · Kalksteinplatten mit Fossilien"/>
+       <ComboBoxItem Content="Boden · Dunkler Schiefer"/>
       </ComboBox>
         </StackPanel>
         <StackPanel Margin="0,0,4,0">
@@ -259,7 +277,7 @@
     <TextBox x:Name="Note" AcceptsReturn="True" Height="74" VerticalScrollBarVisibility="Auto" Margin="0,5,0,0" IsEnabled="False" TextChanged="SaveNote" TextWrapping="Wrap" AutomationProperties.Name="Kartennotiz"/>
    </StackPanel>
   </Border>
-  <Border x:Name="OverviewPanel" Background="{StaticResource MapperChromeBrush}" BorderBrush="#2B3941" BorderThickness="1" CornerRadius="8" Padding="8" Margin="0,8,0,0">
+  <Border x:Name="OverviewPanel" Background="{DynamicResource MapperChromeBrush}" BorderBrush="#2B3941" BorderThickness="1" CornerRadius="8" Padding="8" Margin="0,8,0,0">
    <DockPanel>
     <local:MapHeaderPanel x:Name="MapHeader" DockPanel.Dock="Top">
      <WrapPanel x:Name="MapButtons" Margin="4,0,0,0">

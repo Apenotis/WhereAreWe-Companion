@@ -165,6 +165,8 @@ internal sealed class LandsOfLoreDosBoxLive : IDisposable
         return regular == windows ? 0 : ds + (regular ? 0x7fd0 : 0x7ec2);
     }
 
+    internal bool HasGameWindow => !handle.IsClosed && HasCaption(window);
+
     internal bool TryRead(out LandsOfLoreLiveFrame? frame)
     {
         frame = null;

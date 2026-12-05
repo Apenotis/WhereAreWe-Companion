@@ -167,7 +167,13 @@ public sealed partial class MapCanvas
     // Keep at most one working request and the newest pending snapshot per canvas.
     private void ScheduleWorldRaster(WorldScene scene)
     {
-        if (scene.Map.NoteProfile == RivaDosLive.Profile && RivaArtwork != null)
+        // Keep the retained WPF layer for dungeon maps across every preset.
+        // Replacing it with a worker-created bitmap changes the sampling of
+        // outlines even at an unchanged zoom. Large symbols on world maps are
+        // equally sensitive; ordinary world maps can still use the raster cache.
+        if (DisableSoftwareBake || !LevelMap.IsOverworld(scene.Map.Level) || MapSymbolScale > 1 ||
+            WallIllustration.HasValue || FloorIllustration.HasValue || Theme is (7 or 8 or 9 or 11 or 12) ||
+            (scene.Map.NoteProfile == RivaDosLive.Profile && RivaArtwork != null))
         {
             activeRaster?.Cancel();
             pendingRaster = null;
@@ -184,7 +190,7 @@ public sealed partial class MapCanvas
         pendingRaster = null;
         // The reused stone artwork is already retained by WPF; avoid duplicating
         // it in a large software bitmap on the expensive live limestone preset.
-        if (DisableSoftwareBake || floorPattern == FloorPattern.Limestone)
+        if (floorPattern == FloorPattern.Limestone)
             return;
         if (rasterIdle == null)
         {
@@ -420,7 +426,11 @@ public sealed partial class MapCanvas
         // supported game's map. Reproject a plain map during a wheel
         // gesture; rebuild at full detail once the final scale is known.
         bool usePreview = (Map is { Grimrock: true, Grimrock2: false }) ||
-            (floorPattern == FloorPattern.Limestone && RivaArtwork == null);
+            (floorPattern == FloorPattern.Limestone && RivaArtwork == null) ||
+            // Silver and Cave already retain textured layers; scale those directly
+            // during a large-map gesture, then rebuild only once.
+            (PresetRelief && Theme is (3 or 6 or 7 or 8 or 9 or 11 or 12) && RivaArtwork == null &&
+             Map is { Tiles.Count: >= 400 } && ActualWidth >= 1600);
         if (!usePreview || worldScene is not { } scene ||
             scene.Map != Map || worldDirty || scene.TileCount != scene.Map.Tiles.Count ||
             !IsArrangeValid || dragStart.HasValue || !scene.Dpi.Equals(VisualTreeHelper.GetDpi(this)))

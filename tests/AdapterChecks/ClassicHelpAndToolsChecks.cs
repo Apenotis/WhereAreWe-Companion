@@ -102,9 +102,25 @@ internal static class ClassicHelpAndToolsChecks
                     Invoke(window,"ApplyLandsOfLoreFrame",beforeLoad with { PlaySeconds=14 });
                     if(canvas.Map?.Tiles.SetEquals([64,65])!=true)
                         throw new InvalidOperationException("Returning on foot incorrectly reset exploration.");
-                    Invoke(window,"ApplyLandsOfLoreFrame",beforeLoad);
-                    if(canvas.Map?.Tiles.SetEquals([64])!=true)
+                    var timestamp=DateTime.UtcNow;
+                    Set(window,"loreLastSeen",timestamp);
+                    window.HandleLandsOfLoreNoFrame(true,timestamp.AddSeconds(12));
+                    if(window.ImportedLibraryEntries().Length!=1 || canvas.Party!=-1)
+                        throw new InvalidOperationException("A long transition in the same game dropped the library or left a stale player marker.");
+                    Invoke(window,"ApplyLandsOfLoreFrame",beforeLoad with { Area=2, Party=100, PlaySeconds=27 });
+                    var picker=(ComboBox)window.FindName("Levels");
+                    if(picker.Visibility!=Visibility.Visible || picker.Items.Count!=3 ||
+                        !window.ImportedLibraryEntries().Select(x=>x.Level).Order().SequenceEqual(new[]{1,2}) ||
+                        ((Dictionary<int,LevelMap>)Get(window,"imported")!)[1].Tiles.SetEquals([64,65])!=true)
+                        throw new InvalidOperationException("A transition must retain both explored areas and the original tiles.");
+                    Invoke(window,"ApplyLandsOfLoreFrame",beforeLoad with { Area=2, Party=100, PlaySeconds=35 });
+                    window.HandleLandsOfLoreNoFrame(true,timestamp.AddSeconds(14));
+                    Invoke(window,"ApplyLandsOfLoreFrame",beforeLoad with { PlaySeconds=31 });
+                    if(canvas.Map?.Tiles.SetEquals([64])!=true || window.ImportedLibraryEntries().Length!=1 ||
+                        picker.Visibility!=Visibility.Collapsed)
                         throw new InvalidOperationException("An older play time at the same location kept later exploration.");
+                    window.HandleLandsOfLoreNoFrame(false,timestamp.AddSeconds(15));
+                    if(Get(window,"imported")!=null) throw new InvalidOperationException("A closed game must release its live maps.");
                     string persisted=File.ReadAllText(Path.Combine(folder,"preferences.json"));
                     if(!persisted.Contains("Schicksalsklinge") || !persisted.Contains("LandsOfLore"))
                         throw new InvalidOperationException("Game-specific marker records were not saved.");

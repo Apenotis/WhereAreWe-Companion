@@ -10,6 +10,8 @@
 
 *„Das alte Gewölbe“: Die eingebaute Beispielkarte lässt sich ohne installiertes Spiel ausprobieren. / Try the built-in sample dungeon without installing a game.*
 
+**Neu / New: Grafik-Update v0.3.2.** [Obsidian-Vorschau / Obsidian preview](docs/obsidian-preview.png) · [Änderungen / Release notes](https://github.com/Apenotis/WhereAreWe-Mapper/releases/tag/v0.3.2)
+
 ## Deutsch
 
 WhereAreWe Mapper läuft neben deinem Rollenspiel. Die Live-Karte zeigt, wo deine Gruppe steht, wie sie ausgerichtet ist und welche Bereiche sie erkundet hat. Statt nebenbei auf Papier zu zeichnen, kannst du dich aufs Spielen konzentrieren und eigene Hinweise direkt an der richtigen Stelle notieren.

@@ -1,5 +1,7 @@
 #nullable enable
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace WhereAreWe.Wpf;
 
@@ -16,7 +18,12 @@ public partial class MainWindow
         [1] = new(WallPattern.Line, 1.9, null, FloorPattern.Grid, null, 0),
         [3] = new(WallPattern.Line, 2.5, null, FloorPattern.Grid, null, 0),
         [5] = new(WallPattern.Line, 2.5, null, FloorPattern.Limestone, null, 0),
-        [6] = new(WallPattern.Line, 2.5, null, FloorPattern.Grid, null, 0)
+        [6] = new(WallPattern.SandstoneRelief, 2.5, null, FloorPattern.SandstoneSlabs, null, 0, ManualWall: true),
+        [7] = new(WallPattern.SilverRelief, 2.5, null, FloorPattern.SilverEngravedSlabs, null, 0, ManualWall: true),
+        [8] = new(WallPattern.QuillStoneRelief, 2.5, null, FloorPattern.QuillStoneSlabs, null, 0, ManualWall: true),
+        [9] = new(WallPattern.EmbossedPaper, 2.5, null, FloorPattern.EmbossedPaperGrid, null, 0, ManualWall: true),
+        [11] = new(WallPattern.ChiseledLimestone,2.5,null,FloorPattern.FossilLimestone,null,0,ManualWall:true),
+        [12] = new(WallPattern.Obsidian,2.5,null,FloorPattern.DarkSlate,null,0,ManualWall:true)
     };
     private bool syncingMapAppearance;
 
@@ -27,6 +34,7 @@ public partial class MainWindow
         {
             PalettePicker.SelectedIndex = Array.IndexOf(VisibleMapStyles, settings.Theme);
             ShowWallWidth();
+            LoreDoorControlsToggle.IsChecked = settings.ShowLoreDoorControls;
             ParchmentReliefToggle.Visibility = settings.Theme == 1 ? Visibility.Visible : Visibility.Collapsed;
             ParchmentReliefToggle.IsChecked = settings.ShowParchmentRelief;
             WallPatternPicker.SelectedIndex = UsesManualWall
@@ -37,6 +45,15 @@ public partial class MainWindow
                 0, BackgroundTexturePicker.Items.Count - 1);
         }
         finally { syncingMapAppearance = false; }
+    }
+
+    private void ToggleLoreDoorControls(object sender, RoutedEventArgs e)
+    {
+        settings.ShowLoreDoorControls = LoreDoorControlsToggle.IsChecked == true;
+        Overview.SetLoreJambControls(settings.ShowLoreDoorControls);
+        displayedLegend = null;
+        RefreshLegend();
+        Persist();
     }
 
     private void ToggleParchmentRelief(object sender, RoutedEventArgs e)
@@ -53,25 +70,52 @@ public partial class MainWindow
     private void ApplyWallSettings()
     {
         Overview.SetWallStyle(settings.WallWidth, ParseMapColor(settings.WallColor));
+        Overview.SetLoreJambControls(settings.ShowLoreDoorControls);
         Overview.SetParchmentRelief(settings.ShowParchmentRelief);
         Overview.SetWallPattern((WallPattern)settings.WallPattern, UsesManualWall);
     }
-
-    private MapPreset EffectiveMapPreset(int theme) =>
-        settings.SavedMapPresets?.GetValueOrDefault(theme) ?? MapPresets[theme];
 
     private MapPreset CurrentMapAppearance() => new(
         (WallPattern)settings.WallPattern, settings.WallWidth, settings.WallColor,
         (FloorPattern)settings.FloorPattern, settings.MapBackgrounds?.GetValueOrDefault(settings.Theme),
         settings.MapPapers?.GetValueOrDefault(settings.Theme) ?? 0, UsesManualWall);
 
-    private void ApplyMapPreset(int theme)
+    private void ConfigurePresetPicker()
+    {
+        foreach (var item in PalettePicker.Items.OfType<ComboBoxItem>())
+            item.AddHandler(PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler((_, _) => ReapplySelectedPreset(item)), true);
+        PalettePicker.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter || !PalettePicker.IsDropDownOpen) return;
+            var highlighted = PalettePicker.Items.OfType<ComboBoxItem>().FirstOrDefault(item => item.IsHighlighted);
+            ReapplySelectedPreset(highlighted ?? PalettePicker.SelectedItem);
+        };
+    }
+
+    private void ReapplySelectedPreset(object? item)
+    {
+        // WPF raises SelectionChanged only when choosing a different entry.
+        // Confirming the same item restores its stock palette, too.
+        if (!syncingMapAppearance &&
+            item != null && ReferenceEquals(item,PalettePicker.SelectedItem))
+            ApplyMapPreset(settings.Theme);
+    }
+
+    private void ApplyDefaultPreset(object sender, RoutedEventArgs e) => ApplyMapPreset(settings.Theme);
+
+    private void LoadPersonalPreset(object sender, RoutedEventArgs e) =>
+        ApplyMapPreset(settings.Theme, loadPersonal: true);
+
+    private void ApplyMapPreset(int theme, bool loadPersonal = false)
     {
         if (!MapPresets.ContainsKey(theme))
             return;
-        var preset = EffectiveMapPreset(theme);
+        var preset = loadPersonal ? settings.SavedMapPresets?.GetValueOrDefault(theme) : MapPresets[theme];
+        if (preset == null) return;
 
         settings.Theme = theme;
+        if (!loadPersonal)
+            settings.UsePresetMapSymbols = true;
         settings.WallWidth = preset.Width;
         settings.WallColor = preset.WallColor;
         settings.WallPattern = (int)preset.Wall;
@@ -111,6 +155,7 @@ public partial class MainWindow
             return;
         }
 
+        UpdatePresetStatus();
         string name = (PalettePicker.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content?.ToString() ?? "";
         PresetStatus.Text = Ui($"Preset „{name}“ gespeichert.", $"Preset “{name}” saved.");
     }
@@ -151,14 +196,19 @@ public partial class MainWindow
     {
         if (PresetStatus == null || !MapPresets.ContainsKey(settings.Theme))
             return;
-        bool customized = CurrentMapAppearance() != EffectiveMapPreset(settings.Theme);
-        bool hasSavedPreset = settings.SavedMapPresets?.ContainsKey(settings.Theme) == true;
-        PresetStatus.Text = customized
-            ? Ui("Individuell angepasst. Mit „Preset speichern“ übernimmst du diese Einstellungen.",
-                "Customized. Choose Save preset to keep these settings.")
-            : hasSavedPreset
-                ? Ui("Eigene Einstellungen als Preset gespeichert.", "Your saved preset settings are active.")
-                : Ui("Ein Preset lädt Wände, Boden und Hintergrund gemeinsam.",
-                    "A preset loads walls, floor and background together.");
+        var stock = MapPresets[settings.Theme];
+        var personal = settings.SavedMapPresets?.GetValueOrDefault(settings.Theme);
+        var current = CurrentMapAppearance();
+        LoadPersonalPresetButton.Visibility = personal != null ? Visibility.Visible : Visibility.Collapsed;
+        SavePresetButton.Content = Ui("Eigene Variante speichern", "Save personal variant");
+        SavePresetButton.ToolTip = Ui("Wände, Boden und Hintergrund als eigene Variante speichern.",
+            "Save walls, floor and background as a personal variant.");
+        ApplyDefaultPresetButton.ToolTip = Ui("Voreingestellte Wände, Boden und Hintergrund laden.",
+            "Apply the preset's built-in walls, floor and background.");
+        PresetStatus.Text = current == stock
+            ? Ui("Die voreingestellte Kombination ist aktiv.", "The built-in combination is active.")
+            : current == personal
+                ? Ui("Deine gespeicherte Variante ist aktiv.", "Your saved variant is active.")
+                : Ui("Wand, Boden oder Hintergrund sind individuell angepasst.", "Walls, floor or background are customized.");
     }
 }

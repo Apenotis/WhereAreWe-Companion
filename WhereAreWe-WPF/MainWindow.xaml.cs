@@ -87,6 +87,7 @@ public partial class MainWindow : Window
     private bool updatingNote;
     private bool updatingSearch;
     private ulong? displayedLegend;
+    private LandsOfLorePlace[] displayedLorePlaces = [];
     private static readonly string[] NoteCategories =
         { "Ohne Kategorie", "Hinweis", "Schlüssel", "Offen", "Erledigt", "× Gesperrt", "? Unklar", "! Wichtig" };
     private static readonly string[] EnglishNoteCategories =
@@ -117,6 +118,8 @@ public partial class MainWindow : Window
     {
         this.preferencesPath = preferencesPath;
         InitializeComponent();
+        Resources["MapperChromeBrush"] = ReferenceMapAssets.MapperShell;
+        ConfigurePresetPicker();
         ConfigureLandsOfLoreTools();
         InitSchicksalsklinge();
         try { if (File.Exists(preferencesPath)) settings = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(preferencesPath)) ?? new(); }
@@ -173,7 +176,7 @@ public partial class MainWindow : Window
             settings.Theme = 0;
         if (settings.ManualWallPattern is null && settings.Theme == 5 && settings.FloorPattern == (int)FloorPattern.Grid)
             settings.FloorPattern = (int)FloorPattern.Limestone;
-        settings.ManualWallPattern ??= settings.WallPattern != (int)WallPattern.Line;
+        settings.ManualWallPattern ??= settings.WallPattern != (int)WallPattern.Line && settings.WallPattern != (int)WallPattern.SandstoneRelief;
         SyncMapAppearanceControls();
         DungeonFogToggle.IsChecked = settings.ShowDungeonFog;
         Overview.SetDungeonFog(settings.ShowDungeonFog);
@@ -988,12 +991,7 @@ public partial class MainWindow : Window
 
     private void OpenImportedGameLibrary(string title)
     {
-        var entries = imported!.Values
-            .Where(map => map.Tiles.Count > 0)
-            .Select(map => new MapLibraryWindow.Entry(map.Level, MapLabel(map.Level), true,
-                map.LocalTitle(map.NoteProfile == LandsOfLoreSave.Profile ? !settings.EnglishUi : !settings.EnglishNotes)))
-            .OrderBy(entry => entry.Label, StringComparer.CurrentCultureIgnoreCase)
-            .ToArray();
+        var entries = ImportedLibraryEntries();
         var picker = new MapLibraryWindow(title, entries, settings.EnglishUi) { Owner = this };
         if (picker.ShowDialog() != true || picker.SelectedMap is not { } selectedEntry
             || imported?.ContainsKey(selectedEntry.Level) != true)
@@ -1002,6 +1000,12 @@ public partial class MainWindow : Window
         Levels.SelectedIndex = Array.IndexOf(levelIds, selectedEntry.Level) + 1;
     }
 
+    internal MapLibraryWindow.Entry[] ImportedLibraryEntries() => imported!.Values
+            .Where(map => map.Tiles.Count > 0)
+            .Select(map => new MapLibraryWindow.Entry(map.Level, MapLabel(map.Level), true,
+                map.LocalTitle(map.NoteProfile == LandsOfLoreSave.Profile ? !settings.EnglishUi : !settings.EnglishNotes)))
+            .OrderBy(entry => entry.Label, StringComparer.CurrentCultureIgnoreCase)
+            .ToArray();
     private static IEnumerable<string> UnderkeepFolders()
     {
         string users = Path.Combine(UnderkeepSave.SteamRoot(), "userdata");
@@ -1506,14 +1510,14 @@ public partial class MainWindow : Window
         UpdateMoreToolbarButton();
         UpdateMarkerToolLabels();
         PresetHeading.Text = Ui("Kartenpreset", "Map preset");
-        SavePresetButton.Content = Ui("Preset speichern", "Save preset");
-        SavePresetButton.ToolTip = Ui("Aktuelle Wände, Boden und Hintergrund in diesem Preset speichern",
-            "Save the current walls, floor and background in this preset");
+        ApplyDefaultPresetButton.Content = Ui("Preset anwenden", "Apply preset");
+        LoadPersonalPresetButton.Content = Ui("Eigene Variante laden", "Load personal variant");
         MapAdjustmentsHeading.Text = Ui("Einzelanpassung", "Individual adjustments");
         WallSectionHeading.Text = Ui("Wände", "Walls");
         FloorSectionHeading.Text = Ui("Boden", "Floor");
         BackgroundSectionHeading.Text = Ui("Hintergrund", "Background");
         BackgroundFogHint.Text = Ui("Der Dungeon-Nebel verdeckt den Hintergrund.", "Dungeon fog covers the background.");
+        LoreDoorControlsToggle.Content = Ui("Türknöpfe am Rahmen (Lands of Lore)", "Door buttons on the frame (Lands of Lore)");
         ParchmentReliefToggle.Content = Ui("Dezentes Mauerrelief", "Subtle wall relief");
         ParchmentReliefToggle.ToolTip = Ui("Feine Schatten geben den Pergamentmauern etwas Tiefe.",
             "Soft shadows add a little depth to parchment walls.");
@@ -1566,8 +1570,8 @@ public partial class MainWindow : Window
         }
 
         SetOptions(PalettePicker, Ui("Kartenstil", "Map style"),
-            Ui("Dunkel", "Dark"), Ui("Pergament", "Parchment"), Ui("Silbergravur", "Silver engraving"),
-            Ui("Kalkstein", "Limestone"), Ui("Kalksteinhöhle", "Limestone cave"));
+            Ui("Dunkel · Klassisch", "Dark · Classic"), Ui("Pergament", "Parchment"), Ui("Silbergravur · Klassisch", "Silver engraving · Classic"),
+            Ui("Kalkstein", "Limestone"), Ui("Sandsteingewölbe", "Sandstone vault"), Ui("Silbergravur · Relief", "Silver engraving · Relief"), Ui("Federstein", "Quillstone"), Ui("Pergament · Prägung", "Parchment · Embossed"), Ui("Kalkstein · Meißelrelief", "Limestone · Chiseled relief"), Ui("Obsidian","Obsidian"));
         string thickness = Ui("Wandstärke", "Wall thickness");
         SetOptions(WallWidthPicker, thickness, Ui("Wände · Fein", "Walls · Thin"), Ui("Wände · Normal", "Walls · Normal"),
             Ui("Wände · Kräftig", "Walls · Thick"), Ui("Wände · Sehr kräftig", "Walls · Extra thick"), Ui("Wände · Individuell", "Walls · Custom"));
@@ -1575,6 +1579,12 @@ public partial class MainWindow : Window
             Ui("Wandstil · Linie", "Walls · Line"), Ui("Wandstil · Doppellinie", "Walls · Double line"),
             Ui("Wandstil · Schraffur", "Walls · Hatching"), Ui("Wandstil · Mauerwerk", "Walls · Masonry"), Ui("Wandstil · Felskante", "Walls · Rock edge"),
             Ui("Wandstil · Geröllsaum", "Walls · Rubble"), Ui("Wandstil · Stichsaum", "Walls · Engraving"), Ui("Wandstil · Quaderfugen", "Walls · Ashlar"),
+            Ui("Wandstil · Sandsteinrelief", "Walls · Sandstone relief"),
+            Ui("Wandstil · Silberrelief", "Walls · Silver relief"),
+            Ui("Wandstil · Federsteinmauern", "Walls · Quillstone masonry"),
+            Ui("Wandstil · Papierprägung", "Walls · Embossed paper"),
+            Ui("Wandstil · Gemeißelter Kalkstein", "Walls · Chiseled limestone"),
+            Ui("Wandstil · Obsidian", "Walls · Obsidian"),
             Ui("Wandstil · Preset", "Walls · Preset"));
         SetOptions(BackgroundTexturePicker, Ui("Hintergrund / Papier", "Background / paper"),
             Ui("Standard", "Default"), Ui("Papyrus", "Papyrus"), Ui("Gealtertes Papier", "Aged paper"),
@@ -1583,7 +1593,12 @@ public partial class MainWindow : Window
         SetOptions(FloorPatternPicker, Ui("Bodendarstellung", "Floor style"),
             Ui("Boden · Raster", "Floor · Grid"), Ui("Boden · Ohne Raster", "Floor · No grid"), Ui("Boden · Rundkacheln", "Floor · Rounded tiles"),
             Ui("Boden · Steinplatten", "Floor · Stone slabs"), Ui("Boden · Kopfstein", "Floor · Cobblestone"), Ui("Boden · Rasterkreuze", "Floor · Grid crosses"),
-            Ui("Boden · Kalkstein", "Floor · Limestone"));
+            Ui("Boden · Kalkstein", "Floor · Limestone"), Ui("Boden · Sandsteinplatten", "Floor · Sandstone slabs"),
+            Ui("Boden · Gravierte Silberplatten", "Floor · Engraved silver slabs"),
+            Ui("Boden · Federsteinplatten", "Floor · Quillstone slabs"),
+            Ui("Boden · Pergament-Punktraster", "Floor · Parchment dot grid"),
+            Ui("Boden · Kalksteinplatten mit Fossilien", "Floor · Fossil limestone slabs"),
+            Ui("Boden · Dunkler Schiefer", "Floor · Dark slate"));
         System.Windows.Automation.AutomationProperties.SetName(NoteLanguage, Ui("Sprache der Kartenhinweise", "Map hint language"));
         System.Windows.Automation.AutomationProperties.SetName(NoteSizeSlider, Ui("Schriftgröße der Notizen", "Note font size"));
         UpdateLevels(SelectedMap());
@@ -1598,7 +1613,7 @@ public partial class MainWindow : Window
     }
 
     // Keep saved style IDs stable when hiding entries from the picker.
-    private static readonly int[] VisibleMapStyles = [0, 1, 3, 5, 6];
+    private static readonly int[] VisibleMapStyles = [0, 1, 3, 5, 6, 7, 8, 9, 11, 12];
 
     private void SelectPalette(object sender, SelectionChangedEventArgs e)
     {
@@ -1730,7 +1745,7 @@ public partial class MainWindow : Window
         if (syncingMapAppearance || Overview == null || WallPatternPicker.SelectedIndex < 0)
             return;
         bool usePresetWall = WallPatternPicker.SelectedIndex == WallPatternPicker.Items.Count - 1;
-        var preset = EffectiveMapPreset(settings.Theme);
+        var preset = MapPresets[settings.Theme];
         settings.WallPattern = usePresetWall ? (int)preset.Wall : WallPatternPicker.SelectedIndex;
         settings.ManualWallPattern = !usePresetWall || preset.ManualWall;
         if (usePresetWall && preset.ManualWall)
@@ -1880,9 +1895,11 @@ public partial class MainWindow : Window
                 CurrentExploration.DiscoveredSymbols |= MapCanvas.PartyLegend;
             symbols = CurrentExploration.DiscoveredSymbols;
         }
-        if (displayedLegend == symbols)
+        var lorePlaces=Overview.VisibleLorePlaces();
+        if (displayedLegend == symbols && displayedLorePlaces.AsSpan().SequenceEqual(lorePlaces))
             return;
         displayedLegend = symbols;
+        displayedLorePlaces = lorePlaces;
         Legend.Children.Clear();
         Overview.PopulateLegend(Legend, symbols);
     }
@@ -2337,6 +2354,7 @@ public partial class MainWindow : Window
         DungeonWallFeature.StonePortal => Ui("Steinportal", "Stone portal"),
         DungeonWallFeature.Keyhole => Ui("Schlüsselloch", "Keyhole"),
         DungeonWallFeature.DoorButton => Ui("Türknopf", "Door button"),
+        DungeonWallFeature.WallButton => Ui("Wandknopf", "Wall button"),
         _ => Ui("Hebel", "Lever")
     };
 
@@ -2361,6 +2379,7 @@ public partial class MainWindow : Window
         public int Theme { get; set; }
         public double WallWidth { get; set; } = 2.5;
         public bool ShowParchmentRelief { get; set; }
+        public bool ShowLoreDoorControls { get; set; } = true;
         public int WallPattern { get; set; }
         public bool? ManualWallPattern { get; set; }
         public int FloorPattern { get; set; }
@@ -2375,6 +2394,7 @@ public partial class MainWindow : Window
         public int? MapObjectStyle { get; set; }
         public int MapSymbolSizePercent { get; set; } = MapSymbolSize.Default;
         public Dictionary<string, int>? MapObjectStyles { get; set; }
+        public bool UsePresetMapSymbols { get; set; }
         public Dictionary<int, int?>? MarkerToolStyles { get; set; }
         public bool EnglishNotes { get; set; }
         public bool EnglishUi { get; set; } = true;

@@ -99,6 +99,7 @@ internal static class LandsOfLoreSave
 
         var maps = new Dictionary<int, LevelMap>();
         var titles = ReadMapTitles(dataFolder);
+        var placeNames = ReadPlaceNames(dataFolder);
         for (int level=1; level<=Levels; level++)
         {
             bool exists = (present & (1u << (level-1))) != 0;
@@ -135,7 +136,7 @@ internal static class LandsOfLoreSave
                         if ((uint)tile < 1024) map.Tiles.Add(tile);
                 if (map.Tiles.Count != 0)
                 {
-                    map.Geometry=DecodeGeometry(dataFolder,level,surface[..BlockBytes],map.Tiles);
+                    map.Geometry=DecodeGeometry(dataFolder,level,surface[..BlockBytes],map.Tiles,placeNames);
                     maps.Add(level,map);
                 }
             }
@@ -215,7 +216,8 @@ internal static class LandsOfLoreSave
         return result.OrderBy(i=>i).ToArray();
     }
 
-    internal static DungeonGeometry DecodeGeometry(string root,int level,ReadOnlySpan<byte> change,IReadOnlySet<int> visible)
+    internal static DungeonGeometry DecodeGeometry(string root,int level,ReadOnlySpan<byte> change,IReadOnlySet<int> visible,
+        IReadOnlyDictionary<int,(string? German,string? English)>? placeNames=null)
     {
         var archive=ReadLevelArchive(root,level);
         var cmz=PakEntry(archive,$"LEVEL{level}.CMZ");
@@ -236,7 +238,7 @@ internal static class LandsOfLoreSave
         for (int tile=0;tile<1024;tile++)
             for (int edge=0;edge<4;edge++)
                 walls[tile*4+edge]=(byte)(bitmap[6+tile*stride+edge]^change[tile*4+edge]);
-        return ParseFeatures(archive,level).Decode(walls,visible);
+        return ParseFeatures(archive,level,placeNames??ReadPlaceNames(root)).Decode(walls,visible);
     }
 
     private static byte[] ReadLevelArchive(string root,int level)
@@ -250,15 +252,52 @@ internal static class LandsOfLoreSave
         return File.ReadAllBytes(file);
     }
 
-    internal static LandsOfLoreFeatures LoadFeatures(string root,int level) => ParseFeatures(ReadLevelArchive(root,level),level);
+    internal static LandsOfLoreFeatures LoadFeatures(string root,int level) =>
+        ParseFeatures(ReadLevelArchive(root,level),level,ReadPlaceNames(root));
 
-    private static LandsOfLoreFeatures ParseFeatures(ReadOnlySpan<byte> archive,int level)
+    private static Dictionary<int,(string? German,string? English)> ReadPlaceNames(string root)
+    {
+        var names=new Dictionary<int,(string? German,string? English)>();
+        string nested=Path.Combine(root,"DATA","STARTUP.PAK");
+        string path=File.Exists(nested)?nested:Path.Combine(root,"STARTUP.PAK");
+        try
+        {
+            using var stream=File.OpenRead(path);
+            if (stream.Length is <128 or >4_000_000) return names;
+            var bytes=new byte[(int)stream.Length];
+            stream.ReadExactly(bytes);
+            ReadLanguage("LANDS.GER",true);
+            ReadLanguage("LANDS.ENG",false);
+            void ReadLanguage(string language,bool german)
+            {
+                try
+                {
+                    var table=PakEntry(bytes,language);
+                    foreach(int id in LandsOfLorePlace.KnownNameIds)
+                    {
+                        if(LandsOfLoreItems.ReadGameString(table,id&0x3fff) is not { } raw) continue;
+                        var culture=System.Globalization.CultureInfo.GetCultureInfo(german?"de-DE":"en-US");
+                        var name=culture.TextInfo.ToTitleCase(raw.ToLower(culture));
+                        var pair=names.GetValueOrDefault(id);
+                        names[id]=german?(name,pair.English):(pair.German,name);
+                    }
+                }
+                catch(InvalidDataException) { }
+            }
+        }
+        catch(IOException) { }
+        catch(UnauthorizedAccessException) { }
+        return names;
+    }
+
+    private static LandsOfLoreFeatures ParseFeatures(ReadOnlySpan<byte> archive,int level,
+        IReadOnlyDictionary<int,(string? German,string? English)> placeNames)
     {
         var wll=PakEntry(archive,$"LEVEL{level}.WLL");
         ReadOnlySpan<byte> legend=default;
         try { legend=PakEntry(archive,$"LEVEL{level}.XXX"); }
         catch(InvalidDataException) { } // Optional landmarks do not block wall and floor decoding.
-        return new LandsOfLoreFeatures(level,wll,legend);
+        return new LandsOfLoreFeatures(level,wll,legend,placeNames);
     }
 
     internal static ReadOnlySpan<byte> PakEntry(ReadOnlySpan<byte> archive,string wanted)
