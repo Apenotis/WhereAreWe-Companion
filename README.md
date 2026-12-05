@@ -6,11 +6,11 @@
 
 [**Windows-Download · Download for Windows**](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest) · [Deutsch](#deutsch) · [English](#english) · [Spielkompatibilität / Compatibility](#compatibility)
 
-![Die Beispielkarte „Das alte Gewölbe“ im Kalkstein-Stil mit Dungeon-Nebel, Notizen und Kartenwerkzeugen](docs/mapper-v0.3-preview.png)
+![Die Beispielkarte im Obsidian-Stil: dunkler Schieferboden, glänzende Mauern und passende Kartensymbole / Obsidian sample dungeon](docs/obsidian-preview.png)
 
 *„Das alte Gewölbe“: Die eingebaute Beispielkarte lässt sich ohne installiertes Spiel ausprobieren. / Try the built-in sample dungeon without installing a game.*
 
-**Neu / New: Grafik-Update v0.3.2.** [Obsidian-Vorschau / Obsidian preview](docs/obsidian-preview.png) · [Änderungen / Release notes](https://github.com/Apenotis/WhereAreWe-Mapper/releases/tag/v0.3.2)
+**Neu / New: Grafik-Update v0.3.2.** [Änderungen / Release notes](https://github.com/Apenotis/WhereAreWe-Mapper/releases/tag/v0.3.2)
 
 ## Deutsch
 
