@@ -23,11 +23,15 @@ internal sealed class UnderkeepLive(SafeProcessHandle handle, long address, Unde
     private readonly byte[] level = new byte[LevelNameSize];
     private readonly byte[] levelCheck = new byte[LevelNameSize];
     private readonly byte[] fogHeader = new byte[FogStateSize];
+    private readonly byte[] fogMapCheck = new byte[MapStateSize];
     private readonly byte[] fogCheck = new byte[FogStateSize];
     private readonly byte[] name = new byte[128];
     private string? fogLevel;
     private int fogCount = -1;
     private long fogAddress;
+    private long nextFogCheck;
+    private byte[] fogCells = [];
+    private HashSet<(int X, int Y)>? fogSnapshot;
 
     internal static UnderkeepLive? Connect(Process process, out string? reason)
     {
@@ -79,38 +83,55 @@ internal sealed class UnderkeepLive(SafeProcessHandle handle, long address, Unde
         return new(x, y, (DungeonFacing)facing, (left, top, width, height), Encoding.UTF8.GetString(name, 0, length));
     }
 
-    internal IReadOnlyList<(int X, int Y)> ReadNewFog(Sample sample)
+    // Null means that no consistent snapshot was read; an empty set is a valid snapshot.
+    internal IReadOnlySet<(int X, int Y)>? ReadFog(Sample sample)
     {
         if (!ReadBytes(address + profile.FogStateRva, fogHeader, fogHeader.Length))
-            return [];
+            return null;
         int count = Int(fogHeader, 0);
         long pointer = BinaryPrimitives.ReadInt64LittleEndian(fogHeader.AsSpan(8));
-        if (count < 0 || count > sample.Bounds.Width * sample.Bounds.Height || count == 0
-            || (fogLevel == sample.LevelName && fogCount == count && fogAddress == pointer))
-            return [];
+        if (count < 0 || count > sample.Bounds.Width * sample.Bounds.Height)
+            return null;
+        long now = Environment.TickCount64;
+        bool sameHeader = fogLevel == sample.LevelName && fogCount == count && fogAddress == pointer;
+        if (sameHeader && now < nextFogCheck)
+            return fogSnapshot;
 
-        var cells = new byte[count * profile.FogEntrySize];
-        if (!ReadBytes(pointer, cells, cells.Length) || !ReadBytes(address + profile.FogStateRva, fogCheck, fogCheck.Length)
+        int size = count * profile.FogEntrySize;
+        if (fogCells.Length < size)
+            Array.Resize(ref fogCells, size);
+        if ((size > 0 && !ReadBytes(pointer, fogCells, size))
+            || !ReadBytes(address + profile.FogStateRva, fogCheck, fogCheck.Length)
             || !fogCheck.AsSpan().SequenceEqual(fogHeader)
-            || !ReadBytes(address + profile.LevelNameRva, levelCheck, levelCheck.Length) || !level.AsSpan().SequenceEqual(levelCheck))
-            return [];
+            || !ReadBytes(address + profile.LevelNameRva, levelCheck, levelCheck.Length)
+            || !level.AsSpan().SequenceEqual(levelCheck)
+            || !ReadBytes(address + profile.MapStateRva, fogMapCheck, state.Length)
+            || !fogMapCheck.AsSpan().SequenceEqual(state))
+            return null;
 
-        var result = new List<(int X, int Y)>(count);
-        for (int offset = 0; offset < cells.Length; offset += profile.FogEntrySize)
+        var result = new HashSet<(int X, int Y)>(count);
+        for (int offset = 0; offset < size; offset += profile.FogEntrySize)
         {
-            int x = Int(cells, offset), y = Int(cells, offset + 4);
+            int x = Int(fogCells, offset), y = Int(fogCells, offset + 4);
             if ((long)x - sample.Bounds.X < 0 || (long)x - sample.Bounds.X >= sample.Bounds.Width
                 || (long)y - sample.Bounds.Y < 0 || (long)y - sample.Bounds.Y >= sample.Bounds.Height)
-                return [];
+                return null;
             result.Add((x, y));
         }
         fogLevel = sample.LevelName;
         fogCount = count;
         fogAddress = pointer;
-        return result;
+        nextFogCheck = now + 500;
+        if (fogSnapshot == null || !fogSnapshot.SetEquals(result))
+            fogSnapshot = result;
+        return fogSnapshot;
     }
 
-    internal void ResetFog() => fogCount = -1;
+    internal void ResetFog()
+    {
+        fogCount = -1;
+        fogSnapshot = null;
+    }
 
     private static int Int(byte[] bytes, int offset) => BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset));
 

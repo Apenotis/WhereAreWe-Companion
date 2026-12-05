@@ -137,6 +137,31 @@ internal static class GrimrockSave
         return value >= 0 && value <= uint.MaxValue && value == Math.Truncate(value) && ((uint)value & mask) != 0;
     }
 
+    // Only fog, walls and doors affect the first game's visible map.
+    internal static bool SameVisibleGrid(ReadOnlySpan<byte> oldCells, ReadOnlySpan<byte> newCells)
+    {
+        if (oldCells.Length != Side * Side * sizeof(double) || newCells.Length != oldCells.Length)
+            return false;
+        if (oldCells.SequenceEqual(newCells))
+            return true;
+        const uint geometryMask = Explored | (15u << 7) | (255u << 22);
+        for (int i = 0; i < oldCells.Length; i += sizeof(double))
+        {
+            long before = BinaryPrimitives.ReadInt64LittleEndian(oldCells[i..]);
+            long after = BinaryPrimitives.ReadInt64LittleEndian(newCells[i..]);
+            if (before == after)
+                continue;
+            double a = BitConverter.Int64BitsToDouble(before), b = BitConverter.Int64BitsToDouble(after);
+            if (!(a >= 0 && a <= uint.MaxValue && a == Math.Truncate(a)) ||
+                !(b >= 0 && b <= uint.MaxValue && b == Math.Truncate(b)))
+                return false;
+            uint x = (uint)a, y = (uint)b;
+            if (((x | y) & Explored) != 0 && (x & geometryMask) != (y & geometryMask))
+                return false;
+        }
+        return true;
+    }
+
     internal static LevelMap CreateMap(int level, string? title, ReadOnlySpan<byte> cells)
     {
         if (cells.Length != Side * Side * sizeof(double))
@@ -176,19 +201,23 @@ internal static class GrimrockSave
         _ => default
     };
 
+    internal static string? MarkerFor(string type) => type == "healing_crystal" ? "GrimrockCrystal" : null;
+
     private static (int Level, MapFeature Feature)? ReadFeature(ReadOnlySpan<byte> data)
     {
         if (!SkipString(ref data, out _) || !SkipString(ref data, out var type))
             return null;
-        if (type.Length is < 4 or > 14)
+        if (type.Length is < 4 or > 15)
             return null;
-        var (floor, wall) = FeatureFor(Encoding.ASCII.GetString(type));
-        if (floor == DungeonTileFeature.None && wall == DungeonWallFeature.None)
+        string kind = Encoding.ASCII.GetString(type);
+        var (floor, wall) = FeatureFor(kind);
+        string? marker = MarkerFor(kind);
+        if (floor == DungeonTileFeature.None && wall == DungeonWallFeature.None && marker == null)
             return null;
         int level = Number(data, 0, 1, 255);
         int x = Number(data, 12, 0, Side - 1), y = Number(data, 24, 0, Side - 1);
         int side = Number(data, 36, 0, 3);
-        return (level, new MapFeature(y * Side + x, side, floor, wall));
+        return (level, new MapFeature(y * Side + x, side, floor, wall, marker));
     }
 
     private static bool SkipString(ref ReadOnlySpan<byte> data, out ReadOnlySpan<byte> value)

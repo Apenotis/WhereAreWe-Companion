@@ -100,6 +100,29 @@ namespace WhereAreWe.EyeOfTheBeholder
             ItemNamesOffset = -0x33C0,
         };
 
+        // English Darkmoon 1.1 from the GOG 28044 offline installer.
+        internal static readonly DosEobLayout DarkMoonGogEnglish = new DosEobLayout
+        {
+            DarkMoon = true,
+            Signature = German.Signature,
+            PositionOffset = 0x6DCE,
+            WallFeaturesOffset = 0x2218,
+            WallFlagsOffset = 0x2268,
+            WallVmpOffset = 0x2178,
+            SceneWallClipOffset = 0x0092,
+            SceneDoorClipOffset = 0x01D6,
+            VisibleTilesOffset = 0x9446,
+            MonsterOffset = 0x6DEE,
+            MapOffset = 0xA360,
+            PartyOffset = 0xE608,
+            ItemsOffset = 0x71CA,
+            MageNamesOffset = 0x2892,
+            ClericNamesOffset = 0x2A27,
+            DataSegmentFromSignature = 0x2B150,
+            SaveNameOffset = 0x13CC,
+            ItemNamesOffset = -0x33C0,
+        };
+
         // German Darkmoon 1.6 bundled with the GOG 1.1 offline installer.
         internal static readonly DosEobLayout DarkMoonGerman = new DosEobLayout
         {

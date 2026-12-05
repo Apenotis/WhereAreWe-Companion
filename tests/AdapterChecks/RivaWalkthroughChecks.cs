@@ -1,0 +1,94 @@
+
+#nullable enable
+using System.Windows;
+using System.Windows.Controls;
+using WhereAreWe.Wpf;
+
+internal static class RivaWalkthroughChecks
+{
+    internal static void Run(string archive)
+    {
+        static void Check(bool f,string why){if(!f)throw new InvalidOperationException(why);}
+        int sections=0, paragraphs=0, maps=0;
+        var toc=RivaCityArtwork.ReadEntry(archive,"HINT01.HTT",10000)!;
+        var paths=System.Text.RegularExpressions.Regex.Matches(System.Text.Encoding.Latin1.GetString(toc),@"([A-Za-z0-9]+)\.htm")
+            .Select(m=>m.Groups[1].Value.ToUpperInvariant()).ToArray();
+        Check(paths.SequenceEqual(RivaWalkthrough.Chapters.Select(c=>c.Id)),"Missing chapters or original order changed");
+        foreach(var c in RivaWalkthrough.Chapters)
+        {
+            var content=RivaWalkthrough.ReadChapter(archive,c);
+            Check(content.Length>=2 && content.All(p=>p.Paragraphs.Length>0),c.Id+" missing sections");
+            var raw=RivaCityArtwork.ReadEntry(archive,c.Id+".HTT",100000)!;
+            int expectedSections=System.Text.Encoding.Latin1.GetString(raw).Split("-\u0001").Length-1;
+            Check(content.Count(s=>s.Title!="")==expectedSections,c.Id+" section count differs from source");
+            var bitmap=RivaWalkthrough.ReadMap(archive,c);
+            Check(bitmap is {PixelWidth:>100,PixelHeight:>100,IsFrozen:true},c.Id+" failed map decoding");
+            Console.WriteLine($"{c.Id}: {content.Length} sections; {bitmap!.PixelWidth}×{bitmap.PixelHeight}");
+            sections+=content.Length;paragraphs+=content.Sum(p=>p.Paragraphs.Length);maps++;
+        }
+        var crypt=RivaWalkthrough.ReadChapter(archive,RivaWalkthrough.Chapters.Single(c=>c.Id=="BORON02"));
+        Check(crypt.SelectMany(p=>p.Paragraphs).Any(p=>p.Text.Contains("Totengräber") && p.Number!=null),"German character decode or map numbered point");
+        var end=RivaWalkthrough.ReadChapter(archive,RivaWalkthrough.Chapters.Single(c=>c.Id=="FINAL02"));
+        Check(end.Any(s=>s.Title.Contains("Ende des Bösen") && s.Paragraphs.Length>1),"Missing finale");
+        Check(RivaWalkthrough.Parse([12,99,66],true).Length==0 && RivaWalkthrough.DecodeMap(new byte[901])==null,"Invalid files");
+        var cache=RivaGuideTranslation.Load(archive);
+        if(cache.Count>0)
+        {
+            foreach(var c in RivaWalkthrough.Chapters)
+            {
+                var de=RivaWalkthrough.ReadChapter(archive,c);
+                var en=RivaGuideTranslation.ToEnglish(de,cache,out bool complete);
+                Check(complete && en.SelectMany(p=>p.Paragraphs).Select(p=>p.Number)
+                    .SequenceEqual(de.SelectMany(p=>p.Paragraphs).Select(p=>p.Number)),
+                    c.Id+" incomplete translation or changed map references");
+                Check(en.SelectMany(p=>p.Paragraphs).Any(p=>System.Text.RegularExpressions.Regex.IsMatch(p.Text,@"\b(the|you|to|is|of)\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase)),
+                    c.Id+" translation does not look English");
+            }
+            Console.WriteLine($"PASS English text for all chapters ({cache.Count} distinct translated strings).");
+        }
+        Exception? error=null;
+        var thread=new Thread(()=>{
+            try
+            {
+                var window=new RivaWalkthroughWindow(archive,false,14);
+                var layout=(DockPanel)window.Content;
+                var combos=((StackPanel)layout.Children[0]).Children.OfType<ComboBox>().ToArray();
+                var scroll=(ScrollViewer)layout.Children[1];
+                var body=(StackPanel)scroll.Content;
+                Check(combos.Length==3 && combos[0].Items.Count==9,"Category navigation");
+                Check(((ComboBoxItem)combos[1].SelectedItem).Content.ToString()=="Die Gruft","Wrong starting chapter");
+                combos[0].SelectedItem="Finale";
+                Check(combos[1].Items.Count==3,"Missing final chapters");
+                combos[1].SelectedIndex=2;
+                combos[2].SelectedIndex=2;
+                var map=(Expander)body.Children[0];
+                Check(map.Content==null,"Map appeared before opt-in");
+                map.IsExpanded=true;
+                Check(map.Content is Image { Source:not null },"Map failed to open");
+                window.Close();
+                if(cache.Count>0)
+                {
+                    var en=new RivaWalkthroughWindow(archive,true,14);
+                    var content=(DockPanel)en.Content;
+                    var englishTop=(StackPanel)content.Children[0];
+                    var englishBody=(StackPanel)((ScrollViewer)content.Children[1]).Content;
+                    var choice=englishTop.Children.OfType<CheckBox>().Single();
+                    var notice=(TextBlock)englishBody.Children[1];
+                    Check(notice.Text.Contains("Offline machine translation"),"English UI did not load translated text");
+                    choice.IsChecked=true;
+                    Check(notice.Text=="German original.","Original-language toggle did not update");
+                    en.Close();
+                }
+                var missing=new RivaWalkthroughWindow(null,true,0);
+                Check(missing.Title.Contains("Walkthrough"),"English UI");
+                var fallback=(StackPanel)((ScrollViewer)((DockPanel)missing.Content).Children[1]).Content;
+                Check(((StackPanel)fallback.Children[2]).Children.Count==11,"Short guide should be available from the same entry");
+                missing.Close();
+            }catch(Exception e){error=e;}
+        });
+        thread.SetApartmentState(ApartmentState.STA);thread.Start();thread.Join();
+        if(error!=null)throw new InvalidOperationException("Walkthrough UI",error);
+        Console.WriteLine($"PASS {maps} original maps, {sections} sections, {paragraphs} paragraphs, WPF navigation and spoiler controls.");
+    }
+}
+

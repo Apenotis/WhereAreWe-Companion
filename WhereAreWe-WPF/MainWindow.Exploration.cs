@@ -132,7 +132,7 @@ public partial class MainWindow
 
     private void OpenRegions(object sender, RoutedEventArgs e)
     {
-        var menu = new ContextMenu { PlacementTarget = RegionsButton };
+        var menu = new ContextMenu { PlacementTarget = RegionsButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
         foreach (var (level, map) in ViewMaps().OrderBy(entry => entry.Key))
         {
             if (!demo && (!map.Underkeep && !map.Grimrock2 || level == Grimrock2Save.WorldMapLevel))

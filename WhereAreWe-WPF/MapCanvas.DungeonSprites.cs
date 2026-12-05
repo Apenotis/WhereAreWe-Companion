@@ -92,6 +92,7 @@ public sealed partial class MapCanvas
         DungeonWallFeature.Keyhole => "keyhole",
         DungeonWallFeature.DrainGrate => "grate",
         DungeonWallFeature.Niche => "niche",
+        DungeonWallFeature.Chest => "chest",
         _ => null
     };
 
@@ -117,6 +118,7 @@ public sealed partial class MapCanvas
         var (kind, symbol) = feature switch
         {
             DungeonTileFeature.Pit => ("pit", "pit"),
+            DungeonTileFeature.Hint => ("inscription", "inscription"),
             DungeonTileFeature.PressurePlate => ("plate", "plate"),
             DungeonTileFeature.Teleporter => ("teleporter", "teleporter"),
             DungeonTileFeature.WallOfForce => ("forcewall", "forcewall"),

@@ -113,12 +113,19 @@ public partial class MainWindow
         return true;
     }
 
+    internal static bool IsMappedClassicSession(LevelMap map,bool schickLive,bool loreLive)=>
+        (schickLive && map.NoteProfile==SchicksalsklingeDosLive.Profile) ||
+        (loreLive && map.NoteProfile==LandsOfLoreSave.Profile);
+
     private void UpdateMarkerToolsVisibility()
     {
         bool show = Overview.Map is { Tiles.Count: > 0 } map
             && (demo || (live && position != null)
                 || (underkeepAutomatic && map.Underkeep)
-                || (grimrockAutomatic && map.Grimrock));
+                || (grimrockAutomatic && map.Grimrock)
+                || IsMappedClassicSession(map,SchickLiveMode,loreLiveMode)
+                || (StarLiveMode && map.NoteProfile==SternenschweifDosLive.Profile)
+                || (RivaLiveMode && map.NoteProfile==RivaDosLive.Profile));
         MarkerToolsRail.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (!show)
         {

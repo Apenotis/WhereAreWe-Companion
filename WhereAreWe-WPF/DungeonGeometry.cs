@@ -4,9 +4,9 @@ using System.Drawing;
 namespace WhereAreWe.EyeOfTheBeholder
 {
     internal enum DungeonEdge { Open, Wall, Door, DoorOpen }
-    internal enum DungeonWallFeature { None, DoorButton, LeverOn, LeverOff, Lever, Niche, InteractiveObject, Inscription, DrainGrate, StonePortal, Keyhole }
+    internal enum DungeonWallFeature { None, DoorButton, LeverOn, LeverOff, Lever, Niche, InteractiveObject, Inscription, DrainGrate, StonePortal, Keyhole, Chest, SecretDoorSpoiler }
 
-    internal enum DungeonTileFeature { None, StairsUp, StairsDown, Pit, PressurePlate, Teleporter, WallOfForce }
+    internal enum DungeonTileFeature { None, StairsUp, StairsDown, Pit, PressurePlate, Teleporter, WallOfForce, Hint }
 
     internal sealed class DungeonGeometry
     {
@@ -22,9 +22,10 @@ namespace WhereAreWe.EyeOfTheBeholder
         private readonly bool distinguishOpenDoors;
         private readonly bool darkMoon;
         private readonly DungeonTileFeature[] floorFeatures;
+        private readonly DungeonWallFeature[] explicitWallFaces;
 
         internal DungeonGeometry(byte[] blocks, byte[] wallFlags, byte[] specialWallTypes = null, bool distinguishOpenDoors = false, bool darkMoon = false,
-            DungeonTileFeature[] floorFeatures = null)
+            DungeonTileFeature[] floorFeatures = null, DungeonWallFeature[] explicitWallFaces = null)
         {
             this.blocks = blocks;
             this.wallFlags = wallFlags;
@@ -32,9 +33,12 @@ namespace WhereAreWe.EyeOfTheBeholder
             this.distinguishOpenDoors = distinguishOpenDoors;
             this.darkMoon = darkMoon;
             this.floorFeatures = floorFeatures;
+            this.explicitWallFaces = explicitWallFaces;
         }
 
         internal System.Collections.Generic.HashSet<int> SurfaceVisited { get; init; }
+        // Some games only refresh native exploration with a cartographer in the party.
+        internal bool NativeVisitsAreCurrent { get; init; } = true;
 
         internal bool WasVisited(int block) => (blocks[block * BlockRecordSize + VisitFlagsOffset] & 2) != 0;
 
@@ -47,6 +51,9 @@ namespace WhereAreWe.EyeOfTheBeholder
             if (other == null || (floorFeatures == null) != (other.floorFeatures == null))
                 return false;
             if (floorFeatures != null && !System.Linq.Enumerable.SequenceEqual(floorFeatures, other.floorFeatures))
+                return false;
+            if (!System.Linq.Enumerable.SequenceEqual(explicitWallFaces ?? Array.Empty<DungeonWallFeature>(),
+                other.explicitWallFaces ?? Array.Empty<DungeonWallFeature>()))
                 return false;
             if (other.distinguishOpenDoors != distinguishOpenDoors || other.darkMoon != darkMoon)
                 return false;
@@ -72,7 +79,7 @@ namespace WhereAreWe.EyeOfTheBeholder
             return true;
         }
 
-        internal bool HasWallFeatures => specialWallTypes != null;
+        internal bool HasWallFeatures => specialWallTypes != null || explicitWallFaces != null;
 
         internal bool HasTileFeatures => floorFeatures != null || !distinguishOpenDoors;
 
@@ -105,6 +112,8 @@ namespace WhereAreWe.EyeOfTheBeholder
 
         internal DungeonWallFeature FeatureAt(Point tile, DungeonFacing direction, int level = 0)
         {
+            if (explicitWallFaces != null)
+                return explicitWallFaces[NeighborBlock(tile,direction)*4+((int)direction^2)];
             if (specialWallTypes == null)
                 return DungeonWallFeature.None;
             byte wall = WallId(tile, direction);

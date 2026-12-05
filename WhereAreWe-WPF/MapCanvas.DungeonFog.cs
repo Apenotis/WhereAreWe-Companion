@@ -14,6 +14,8 @@ public sealed partial class MapCanvas
     private int[]? fogMaskTiles;
     private StreamGeometry? fogMask;
 
+    internal bool BackgroundCoveredByFog => Map is { Tiles.Count: > 0 } map && UsesDungeonFog(map);
+
     internal void SetDungeonFog(bool enabled)
     {
         if (dungeonFog == enabled)

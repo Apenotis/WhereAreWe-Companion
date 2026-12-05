@@ -53,7 +53,7 @@ internal sealed class MapHelpWindow : Window
                 "Click a circled stair or teleporter to see its known destination on the map.",
                 "“Regions” jumps to a mapped area when available.");
             AddSection(sections, "Map library",
-                "“Map library…” lists explored maps for the current game and any available reference maps. Reference maps may contain spoilers.",
+                "“Map library” lists explored maps for the current game and any available reference maps. Reference maps may show unexplored areas but do not reveal them on the live map.",
                 "For Underkeep and Grimrock, just load your save in the game. The mapper reads saved map data automatically when it needs it.");
             AddSection(sections, "Appearance and window controls",
                 "In Appearance, pick a preset to load its walls, floor and background. Choose a paper texture under Background, or click Color to open the color wheel. Save preset keeps your current combination in the selected preset.",
@@ -74,7 +74,7 @@ internal sealed class MapHelpWindow : Window
             "Ein Klick auf eine umrandete Treppe oder einen umrandeten Teleporter zeigt das bekannte Ziel auf der Karte.",
             "„Gebiete“ springt zu einem erkundeten Abschnitt, sofern verfügbar.");
         AddSection(sections, "Kartenbibliothek",
-            "Die „Kartenbibliothek“ zeigt erkundete Karten des gewählten Spiels und vorhandene Referenzkarten. Referenzkarten können Spoiler enthalten.",
+            "Die „Kartenbibliothek“ zeigt erkundete Karten des gewählten Spiels und vorhandene Referenzkarten. Referenzkarten können unerforschte Gebiete zeigen, decken aber nichts auf der Live-Karte auf.",
             "Lade bei Underkeep oder Grimrock deinen Spielstand wie gewohnt im Spiel. Der Mapper liest die gespeicherten Kartendaten bei Bedarf automatisch.");
         AddSection(sections, "Darstellung und Fenster",
             "Unter Darstellung lädt ein Kartenpreset Wände, Boden und Hintergrund gemeinsam. Wähle die Papierstruktur direkt unter Hintergrund. Farbe öffnet den Farbkreis. Preset speichern übernimmt deine aktuelle Kombination in das ausgewählte Preset.",

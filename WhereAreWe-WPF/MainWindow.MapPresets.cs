@@ -13,7 +13,7 @@ public partial class MainWindow
     private static readonly IReadOnlyDictionary<int,MapPreset> MapPresets = new Dictionary<int, MapPreset>
     {
         [0] = new(WallPattern.Line, 2.5, null, FloorPattern.Grid, null, 0),
-        [1] = new(WallPattern.Line, 2.5, null, FloorPattern.Grid, null, 0),
+        [1] = new(WallPattern.Line, 1.9, null, FloorPattern.Grid, null, 0),
         [3] = new(WallPattern.Line, 2.5, null, FloorPattern.Grid, null, 0),
         [5] = new(WallPattern.Line, 2.5, null, FloorPattern.Limestone, null, 0),
         [6] = new(WallPattern.Line, 2.5, null, FloorPattern.Grid, null, 0)
@@ -27,6 +27,8 @@ public partial class MainWindow
         {
             PalettePicker.SelectedIndex = Array.IndexOf(VisibleMapStyles, settings.Theme);
             ShowWallWidth();
+            ParchmentReliefToggle.Visibility = settings.Theme == 1 ? Visibility.Visible : Visibility.Collapsed;
+            ParchmentReliefToggle.IsChecked = settings.ShowParchmentRelief;
             WallPatternPicker.SelectedIndex = UsesManualWall
                 ? Math.Clamp(settings.WallPattern, 0, WallPatternPicker.Items.Count - 2)
                 : WallPatternPicker.Items.Count - 1;
@@ -37,11 +39,21 @@ public partial class MainWindow
         finally { syncingMapAppearance = false; }
     }
 
+    private void ToggleParchmentRelief(object sender, RoutedEventArgs e)
+    {
+        if (settings.Theme != 1)
+            return;
+        settings.ShowParchmentRelief = ParchmentReliefToggle.IsChecked == true;
+        Overview.SetParchmentRelief(settings.ShowParchmentRelief);
+        Persist();
+    }
+
     private bool UsesManualWall => settings.ManualWallPattern ?? (settings.WallPattern != (int)WallPattern.Line);
 
     private void ApplyWallSettings()
     {
         Overview.SetWallStyle(settings.WallWidth, ParseMapColor(settings.WallColor));
+        Overview.SetParchmentRelief(settings.ShowParchmentRelief);
         Overview.SetWallPattern((WallPattern)settings.WallPattern, UsesManualWall);
     }
 
@@ -116,6 +128,7 @@ public partial class MainWindow
     {
         bool open = MoreToolbarPanel.Visibility != Visibility.Visible;
         MoreToolbarPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (open) CloseGameOptions();
         if (open && MapAppearancePanel.Visibility == Visibility.Visible)
         {
             MapAppearancePanel.Visibility = Visibility.Collapsed;
@@ -130,6 +143,7 @@ public partial class MainWindow
             return;
         MoreToolbarButton.Content = Ui("Mehr", "More") +
             (MoreToolbarPanel.Visibility == Visibility.Visible ? " ▴" : " ▾");
+        LandsOfLoreImportButton.Content = Ui("Lands of Lore: Spielstand öffnen…", "Lands of Lore: Open save…");
         MoreToolbarButton.ToolTip = Ui("Weitere Bedienelemente", "More controls");
     }
 

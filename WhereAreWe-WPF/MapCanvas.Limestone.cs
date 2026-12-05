@@ -27,41 +27,42 @@ public sealed partial class MapCanvas
     static Point Fragment(Rect b, double x, double y) => new(b.X + b.Width * x, b.Y + b.Height * y);
     private void DrawLimestoneSlab(DrawingContext dc, LevelMap map, int block, Rect r)
     {
+        double slabSize = r.Width;
         int x = block % map.Width, y = block / map.Width;
         var rng = new Random((int)StoneHash(x,y,7));
         rng.Next(9);
         byte shade = (byte)(247 + StoneHash(x, y, 263) % 6);
         dc.DrawRectangle(GrayInk[shade], null, r);
         PaintFloorWeathering(dc, map, r, x, y);
-        if (size < 9) return;
-        var joint = Stroke(Tint(192,35,35,35), Math.Clamp(size * .026,.53,1.05));
-        var wear = Stroke(Tint(155,43,43,43), Math.Clamp(size * .016,.45,.72));
+        if (slabSize < 9) return;
+        var joint = Stroke(Tint(192,35,35,35), Math.Clamp(slabSize * .026,.53,1.05));
+        var wear = Stroke(Tint(155,43,43,43), Math.Clamp(slabSize * .016,.45,.72));
         if (floorPattern is FloorPattern.Grid or FloorPattern.Limestone)
         {
             void Joint(bool vertical, int sx, int sy, Point a, Vector axis, Vector wobble)
             {
                 var j = new Random((int)StoneHash(sx,sy,vertical ? 63 : 36));
                 Point At(double k, double w = 0) => a + axis*k + wobble*w;
-                double n = (j.NextDouble()-.5)*size*.09;
+                double n = (j.NextDouble()-.5)*slabSize*.09;
                 double gap = .42 + j.NextDouble()*.24;
                 InkPath(dc,null,joint,false,At(0),At(.19,-n*.35),At(gap-.05,n));
                 InkPath(dc,null,joint,false,At(gap+.025,n*.8),At(.82,n*.45),At(1));
-                if (j.Next(4)==0) dc.DrawLine(wear,At(.19,-n*.35),At(.23,size*.13));
+                if (j.Next(4)==0) dc.DrawLine(wear,At(.19,-n*.35),At(.23,slabSize*.13));
             }
-            Joint(false,x,y,r.TopLeft,new Vector(size,0),new Vector(0,1));
-            Joint(true,x,y,r.TopLeft,new Vector(0,size),new Vector(1,0));
+            Joint(false,x,y,r.TopLeft,new Vector(slabSize,0),new Vector(0,1));
+            Joint(true,x,y,r.TopLeft,new Vector(0,slabSize),new Vector(1,0));
             if (!map.Tiles.Contains(block+map.Width))
-                Joint(false,x,y+1,r.BottomLeft,new Vector(size,0),new Vector(0,1));
+                Joint(false,x,y+1,r.BottomLeft,new Vector(slabSize,0),new Vector(0,1));
             if (x==map.Width-1 || !map.Tiles.Contains(block+1))
-                Joint(true,x+1,y,r.TopRight,new Vector(0,size),new Vector(1,0));
+                Joint(true,x+1,y,r.TopRight,new Vector(0,slabSize),new Vector(1,0));
         }
         for (int i=0, n=rng.Next(1,5); i<n; i++)
         {
             double px=.14+rng.NextDouble()*.71, py=.13+rng.NextDouble()*.73;
             Point p=Fragment(r,px,py);
-            double z=Math.Clamp(size*(.011+rng.NextDouble()*.019),.33,1.07);
+            double z=Math.Clamp(slabSize*(.011+rng.NextDouble()*.019),.33,1.07);
             if (i==0 && rng.Next(4)==0)
-                InkPath(dc,null,wear,false,p,p+new Vector(size*.065,-size*.052),p+new Vector(size*.123,-size*.031));
+                InkPath(dc,null,wear,false,p,p+new Vector(slabSize*.065,-slabSize*.052),p+new Vector(slabSize*.123,-slabSize*.031));
             else dc.DrawEllipse(Tint((byte)rng.Next(56,162),36,36,36),null,p,z,z*.69);
         }
         if (rng.Next(4)==0)
@@ -76,6 +77,7 @@ public sealed partial class MapCanvas
     static double UnitHash(int x, int y, int seed) => (StoneHash(x,y,seed) & 0xFFFF) / 65535.0;
     private void PaintFloorWeathering(DrawingContext dc, LevelMap map, Rect r, int x, int y)
     {
+        double slabSize = r.Width;
         int seed = map.Level * 137 + 8347;
         double fX = (x + .5) / 3.8, fY = (y + .5) / 3.8;
         int gx=(int)Math.Floor(fX), gy=(int)Math.Floor(fY);
@@ -86,7 +88,7 @@ public sealed partial class MapCanvas
             Lerp(UnitHash(gx,gy+1,seed),UnitHash(gx+1,gy+1,seed),u),v);
         double score = field*.65 + UnitHash(x,y,seed+7)*.35;
         int grade = score < .39 ? 0 : score < .52 ? 1 : score < .66 ? 2 : 3;
-        if (grade==0 || size<8) return;
+        if (grade==0 || slabSize<8) return;
         var rng=new Random((int)StoneHash(x,y,seed+31));
         double ax=.20+rng.NextDouble()*.57, ay=.19+rng.NextDouble()*.57;
         double turn=rng.NextDouble()*Math.PI;
@@ -109,7 +111,7 @@ public sealed partial class MapCanvas
                 }
                 InkPath(dc,Tint(V(grade==3?36:20),38,38,38),null,true,blot);
             }
-            if (size >= 12)
+            if (slabSize >= 12)
             {
                 int dots = (grade==1?7:grade==2?22:47) * (k==0?2:1)/2;
                 for(int i=0;i<dots;i++)
@@ -117,19 +119,19 @@ public sealed partial class MapCanvas
                     double angle = rng.NextDouble()*Math.PI*2;
                     double radius=spread*Math.Pow(rng.NextDouble(),.63)*1.46;
                     double xx=px+Math.Cos(angle)*radius*1.28, yy=py+Math.Sin(angle)*radius*.89;
-                    double sz=Math.Clamp(size*(.008+rng.NextDouble()*.020),.26,.86);
+                    double sz=Math.Clamp(slabSize*(.008+rng.NextDouble()*.020),.26,.86);
                     dc.DrawEllipse(Tint(V(48+grade*18+(int)(rng.NextDouble()*95)),30,30,30),null,Mark(xx,yy),sz,sz*.72);
                 }
                 if (grade>=2)
                 {
-                    var hatch = Stroke(Tint(V(grade==3?122:84),39,39,39),Math.Clamp(size*.019,.49,.79));
+                    var hatch = Stroke(Tint(V(grade==3?122:84),39,39,39),Math.Clamp(slabSize*.019,.49,.79));
                     for(int i=0;i<(grade==3?7:3);i++)
                     {
                         double t=(i-(grade==3?3:1))*.043;
                         double len=.03+rng.NextDouble()*(grade==3?.115:.065);
                         double lift=(rng.NextDouble()-.5)*.135;
                         Point p=Mark(px+t,py+lift);
-                        dc.DrawLine(hatch,p,p+new Vector(size*len,-size*len*.66));
+                        dc.DrawLine(hatch,p,p+new Vector(slabSize*len,-slabSize*len*.66));
                     }
                 }
             }
@@ -139,7 +141,7 @@ public sealed partial class MapCanvas
 
 
     private void DrawLimestoneWalls(DrawingContext dc, int[] tiles, int width, Func<Point,Point> pixel,
-        List<(int Key, Point Start, Point End)> edges, List<(Point Start, Point End)> doors)
+        List<(int Key, Point Start, Point End)> edges, List<(Point Start, Point End)> doors, bool boundedStipple)
     {
         var floors = new GeometryGroup { FillRule = FillRule.Nonzero };
         foreach (int block in tiles)
@@ -176,7 +178,9 @@ public sealed partial class MapCanvas
             var rng = new Random((int)StoneHash(key,188,11));
             Point a=pixel(start), b=pixel(end);
             Vector t=end-start, outwards=new(t.Y,-t.X);
-            int dotCount=Math.Clamp((int)(size*size*.21),12,245);
+            // Keep the original shadows, outlines and chips, but bound decorative density on large live maps.
+            int dotLimit = boundedStipple ? Math.Clamp(8500 / edges.Count, 12, 72) : 245;
+            int dotCount=Math.Clamp((int)(size*size*.21),12,dotLimit);
             for (int j=0;j<dotCount;j++)
             {
                 double d=.17+.62*Math.Pow(rng.NextDouble(),1.82);

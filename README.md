@@ -1,83 +1,75 @@
 # WhereAreWe Mapper
 
-[Deutsch](#deutsch) · [English](#english) · [Downloads](https://github.com/Apenotis/WhereAreWe-Mapper/releases)
+**Deine Gruppe erkundet. Der Mapper zeichnet mit.**
 
-![Das alte Gewölbe im Kalkstein-Stil mit Dungeon-Nebel, verzweigten Gängen, Türen und Treppe](docs/automap-preview.png)
+*Live automapping for classic RPGs on Windows.*
 
-[Pergamentansicht ansehen · Parchment preview](docs/parchment-preview.png)
+[**Windows-Download · Download for Windows**](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest) · [Deutsch](#deutsch) · [English](#english) · [Spielkompatibilität / Compatibility](#compatibility)
+
+![Die Beispielkarte „Das alte Gewölbe“ im Kalkstein-Stil mit Dungeon-Nebel, Notizen und Kartenwerkzeugen](docs/mapper-v0.3-preview.png)
+
+*„Das alte Gewölbe“: Die eingebaute Beispielkarte lässt sich ohne installiertes Spiel ausprobieren. / Try the built-in sample dungeon without installing a game.*
 
 ## Deutsch
 
-WhereAreWe Mapper ist eine Windows-App für die 2D-Automap klassischer Rollenspiele und Underkeep. Öffne das Spiel und lade eine Partie. Der Mapper erkennt unterstützte Spiele automatisch und zeigt je nach Spiel erkundete Felder, die Gruppe, Wände, Türen und weitere Kartendetails.
+WhereAreWe Mapper läuft neben deinem Rollenspiel. Die Live-Karte zeigt, wo deine Gruppe steht, wie sie ausgerichtet ist und welche Bereiche sie erkundet hat. Statt nebenbei auf Papier zu zeichnen, kannst du dich aufs Spielen konzentrieren und eigene Hinweise direkt an der richtigen Stelle notieren.
 
-Unter **Darstellung** lädt ein Kartenpreset Wände, Boden und Hintergrund gemeinsam. Passe sie darunter einzeln an und übernimm deine Kombination mit **Preset speichern**. Papiertextur und Hintergrundfarbe sind getrennte Einstellungen. In der ein- und ausklappbaren Markerleiste rechts wählst du einen Marker per Klick oder ziehst ihn direkt auf ein erkundetes Feld. **Hilfe** erklärt die Bedienung. Oben rechts wechselst du zwischen Englisch (Standard) und Deutsch.
+### Das steckt drin
 
-Mit **Darstellung → Dungeon-Nebel** lässt sich der unerforschte Hintergrund abdunkeln. Der Effekt ist statisch und standardmäßig aus. In der **Symbolwerkstatt** (Türsymbol in der rechten Markerleiste) kannst du zwischen klassischen und zum Kartenpreset passenden Symbolen wechseln. Die Notizsuche kann nach offenen, unklaren und wichtigen Markierungen filtern.
+- **Live-Karte und Kartenbibliothek:** Der Mapper erkennt eine unterstützte laufende Partie. Folge deiner Gruppe, wechsle zwischen Karten und springe mit einem Klick zurück zur aktuellen Ansicht. Türen, Treppen und andere Markierungen hängen vom Spiel ab.
+- **Notizen und Marker:** Setze Markierungen per Rechtsklick oder ziehe Symbole aus der Werkzeugleiste auf die Karte. Durchsuche deine Notizen nach Text und Kategorie.
+- **Dein Kartenstil:** Passe Wände, Boden, Papier und Hintergrund an oder wähle ein Kartenpreset. Dungeon-Nebel und Symbolgrößen lassen sich separat einstellen. Der dunkle Fensterrahmen bleibt dabei unverändert.
+- **Spielhilfen:** Lands of Lore hat ein Gegenstandslexikon, die Nordlandtrilogie bietet Zauberlisten und Kapitelhilfen, und Grimrock 2 zeigt eine Inselübersicht. Die Optionen erscheinen dort, wo sie zum Spiel passen.
 
-Die automatische Livekarte wartet beim Start auf eine geladene Partie. Für Eye of the Beholder I/II, Might and Magic III und World of Xeen folgt sie dem gemeldeten Erkundungsstand des gerade ausgelesenen Bereichs. Persönliche Notizen und archivierte Karten bleiben getrennt erhalten.
+### In drei Schritten loslegen
 
-| Spiel | Anbindung |
-| --- | --- |
-| Eye of the Beholder I | ScummVM 2026.4.0 (Windows x64) oder DOSBox 0.74-3. Deutsche und englische DOS-Ausgaben. |
-| Eye of the Beholder II: The Legend of Darkmoon | ScummVM 2026.4.0 (Windows x64) oder DOSBox 0.74-3. Deutsche und englische DOS-Ausgaben. |
-| Eye of the Beholder III: Assault on Myth Drannor | DOSBox 0.74-3. Englische DOS-Ausgabe. |
-| Might and Magic III: Isles of Terra | DOSBox 0.74-3. Deutsche und englische DOS-Ausgaben. |
-| Might and Magic IV–V: World of Xeen | ScummVM 2026.4.0 (Windows x64). Deutsche und englische DOS-Ausgaben. |
-| Underkeep | Native Windows-Steam-Ausgabe, Build 26770834. Live-Karte, Gebietswechsel und erkundete Kartendetails. Deutsche und englische Kartenbeschriftungen. |
-| Legend of Grimrock | Erster Teil, native Windows-Steam-Ausgabe, Build 687244. Live-Karte mit automatischer Nutzung gespeicherter Kartendaten. |
-| Legend of Grimrock 2 | Native Windows-Steam-Ausgabe, Build 588981. Live-Karte und Inselübersicht mit automatischer Nutzung gespeicherter Kartendaten. |
+1. Lade das [aktuelle Windows-x64-ZIP](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest) herunter und entpacke es vollständig. Voraussetzung ist die **.NET 8 Desktop Runtime (x64)**.
+2. Starte `WhereAreWe.Wpf.exe`. Mit **Beispielkarte** kannst du den Mapper direkt ausprobieren.
+3. Starte dein Spiel separat und beginne eine Partie oder lade im Spiel einen Spielstand. Mit **Gruppe folgen** behältst du die Gruppe im Blick. Die Karte lässt sich mit gedrückter linker Maustaste verschieben und mit dem Mausrad zoomen.
 
-1. Entpacke das Windows-x64-ZIP vollständig und starte `WhereAreWe.Wpf.exe`. Der Build benötigt die **.NET 8 Desktop Runtime (x64)**.
-2. Starte das Spiel separat. Bei speicherbasierter Erkennung lade oder speichere eine Partie.
-3. Mit **Gruppe folgen** bleibt die Gruppe im Blick. Ziehen mit der linken Maustaste verschiebt die Karte, das Mausrad zoomt, und per Rechtsklick kannst du Notizen an ein Feld hängen.
-
-Die Kartenbibliothek zeigt spielabhängig erkundete Karten und vorhandene Referenzkarten. Referenzkarten können Spoiler enthalten. Die Sprachauswahl für Kartenbeschriftungen und unterstützte Hinweise ist im Mapper verfügbar. Unterkeep lädt Kartensymbole und Beschriftungen aus deiner lokalen Installation. Bei abweichenden Programmversionen kann die Live-Erkennung ausfallen.
-
-In Grimrock zeigt die Live-Karte erkundete Felder, Blickrichtung, Türzustände, Treppen, Wandinschriften als Symbol und Schlüssellöcher. Lade den Spielstand wie gewohnt im Spiel.
-
-Grimrock 2 ergänzt Truhen, Speicherkristalle und eine **Inselübersicht**, die erkundete Oberflächengebiete zusammenführt. Der Mapper lädt verfügbare Originalsymbole aus der lokalen Steam-Installation.
-
-Eigene Notizen und Kategoriesymbole sind in allen unterstützten Spielen per Rechtsklick auf ein Kartenfeld verfügbar. Auf der Grimrock-2-Inselübersicht wechselst du zum jeweiligen Gebiet, um einen Marker zu setzen.
+Die Kartenbibliothek unterscheidet zwischen erkundeten Karten und verfügbaren Referenzkarten. Referenzkarten können Spoiler enthalten. Unter **Mehr → Hilfe** findest du die Bedienung im Detail.
 
 ## English
 
-WhereAreWe Mapper is a Windows 2D automapper for classic RPGs and Underkeep. Run the game separately and load a save. Depending on the game, the mapper shows explored tiles, the party, walls, doors, and other map details.
+WhereAreWe Mapper runs alongside your RPG. It shows where your party is, which way they face and what they have explored. Keep playing instead of drawing on graph paper, and put your own reminders right where they belong.
 
-Under **Appearance**, a map preset sets the walls, floor, and background together. Adjust each separately and choose **Save preset** to keep your combination. Paper texture and background color have separate controls. Use the collapsible marker toolbar on the right to select a marker or drag it directly onto an explored tile. **Help** explains the controls. Use the top-right menu to switch between English (the default) and German.
+### What you can do
 
-Enable **Appearance → Dungeon fog** to darken unexplored areas. It is static and off by default. In the **Icon workshop** (door icon in the right-hand toolbar), choose classic icons or styles that match the map preset. Note search can filter open, unclear, and important markers.
+- **Follow the party and revisit maps.** The app detects supported sessions and shows game-specific doors, stairs and landmarks where available. Browse the map library and return to the current map in one click.
+- **Annotate as you go.** Right-click a tile or drag a marker onto it, then use text or category search to find your notes again.
+- **Make the map yours.** Choose presets for walls, floors and backgrounds, or adjust each separately. Optional dungeon fog and icon sizing affect the map, not the dark frame.
+- **Use game-specific extras.** Look up items in Lands of Lore, browse spell lists and chapter guides for Realms of Arkania, or see explored surface areas in Grimrock 2’s island overview.
 
-The automatic live map waits for a loaded game at startup. For Eye of the Beholder I/II, Might and Magic III, and World of Xeen, it follows the exploration state reported for the area being read. Personal notes and archived maps are kept separately.
+### Quick start
 
-| Game | Connection |
+1. Download the [latest Windows x64 ZIP](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest) and fully extract it. The app requires the **.NET 8 Desktop Runtime (x64)**.
+2. Run `WhereAreWe.Wpf.exe` and select **Example map** to try the controls without a game.
+3. Run your game separately and start or load a session in the game. Use **Follow party** to track the group, drag with the left mouse button to pan, and scroll to zoom.
+
+The library distinguishes explored maps from available reference maps. Reference maps may contain spoilers. Choose **More → Help** for the full controls.
+
+<a id="compatibility"></a>
+
+## Spielkompatibilität / Game compatibility
+
+Die Angaben beziehen sich auf geprüfte Ausgaben. Spiel und Emulator sind nicht enthalten. Die Oberfläche des Mappers ist auf Deutsch und Englisch verfügbar. / These are tested editions. Games and emulators are not bundled. The mapper interface is available in English and German.
+
+| Spiel / Game | Ausgabe / Edition |
 | --- | --- |
-| Eye of the Beholder I | ScummVM 2026.4.0 (Windows x64) or DOSBox 0.74-3. German and English DOS editions. |
-| Eye of the Beholder II: The Legend of Darkmoon | ScummVM 2026.4.0 (Windows x64) or DOSBox 0.74-3. German and English DOS editions. |
-| Eye of the Beholder III: Assault on Myth Drannor | DOSBox 0.74-3. English DOS edition. |
-| Might and Magic III: Isles of Terra | DOSBox 0.74-3. German and English DOS editions. |
-| Might and Magic IV–V: World of Xeen | ScummVM 2026.4.0 (Windows x64). German and English DOS editions. |
-| Underkeep | Native Windows Steam edition, build 26770834. Live mapping, area changes and explored map details. German and English map labels. |
-| Legend of Grimrock | First game, native Windows Steam edition, build 687244. Live map with automatic reading of saved map data. |
-| Legend of Grimrock 2 | Native Windows Steam edition, build 588981. Live map and island overview with automatic reading of saved map data. |
+| **Eye of the Beholder I & II** | GOG DOSBox or ScummVM 2026.4.0 (Windows x64); DE/EN editions |
+| **Eye of the Beholder III** | GOG DOSBox; per-save mapper exploration when the mapper is running while saving |
+| **Might and Magic I–III** | Tested GOG DOSBox editions |
+| **Might and Magic IV–V: World of Xeen** | ScummVM 2026.4.0 (Windows x64); DE/EN editions |
+| **Lands of Lore: The Throne of Chaos** | DOS CD, GOG DOSBox or ScummVM 2026.4.0 (Windows x64); DE/EN editions |
+| **Nordlandtrilogie / Realms of Arkania (Classic)** | Schicksalsklinge / Blade of Destiny, Sternenschweif / Star Trail, Schatten über Riva / Shadows over Riva; tested Steam Classic DOSBox editions, DE/EN |
+| **Legend of Grimrock 1 & 2** | Native Windows Steam builds 687244 and 588981 |
+| **Underkeep** | Native Windows Steam build 26770834 |
 
-Extract the entire Windows x64 ZIP and run `WhereAreWe.Wpf.exe`. The build requires the **.NET 8 Desktop Runtime (x64)**. Select **Follow party** to follow the party, drag with the left mouse button to pan, use the scroll wheel to zoom, and right-click to add a tile note. Some game profiles use save data to initialize mapping. The map library contains explored maps and reference maps where available. Reference maps may contain spoilers. Underkeep sprites and labels are read from your local game installation. Game or emulator updates can affect live detection.
+Das Verhalten beim Neuladen hängt davon ab, welche Erkundungsdaten das Spiel speichert und ob der Mapper beim Speichern mitlief. Manche Hilfen greifen auf Dateien deiner lokalen Spielinstallation zu. Eine vollständige englische Riva-Komplettlösung erfordert einen [optionalen lokalen Übersetzungscache](docs/Riva-Walkthrough-Languages.md). / Exploration on reload depends on the game’s save data and whether the mapper was running when you saved. Some extras read assets from your local installation. The full English Riva walkthrough requires an [optional local translation cache](docs/Riva-Walkthrough-Languages.md).
 
-Grimrock's live map shows explored tiles, facing, door states, stairs, inscription icons, and keyholes. Load your save in the game as usual.
+## Build & Credits
 
-Grimrock 2 adds chests, save crystals, and an **Island overview** that joins explored surface areas. The mapper loads available original icons from the local Steam installation.
-
-Personal notes and category markers are available in every supported game via the tile context menu. From the Grimrock 2 island overview, open the individual area map to place a marker.
-
-## Build
-
-[Adapter-Wartung bei Spiel- und Emulatorupdates](docs/adapter-wartung.md)
-
-Build on Windows with the .NET 8 SDK.
-
-```powershell
-dotnet publish WhereAreWe-WPF/WhereAreWe.Wpf.csproj -c Release -r win-x64 --self-contained false
-```
-
-## Credits
-
-The mapper incorporates adapters and map-book data from Eric VanHeest’s [WhereAreWe](https://github.com/ericvanheest/WhereAreWe) and its [ScummVM fork](https://github.com/Apenotis/WhereAreWe). See [LICENSE](LICENSE). Several map symbol shapes were inspired by [Gridmonger](https://gridmonger.johnnovak.net/) by John Novak. Games and emulators are obtained separately.
+- Windows source build: `dotnet publish WhereAreWe-WPF/WhereAreWe.Wpf.csproj -c Release` with the .NET 8 SDK.
+- [Adapter-Wartung / Adapter maintenance](docs/adapter-wartung.md) · [MIT License](LICENSE)
+- **Danke, Eric VanHeest, für das ursprüngliche WhereAreWe und die Inspiration für diesen Mapper.** / **Thank you, Eric VanHeest, for creating WhereAreWe and inspiring this mapper.**
+- Based on adapters and map-book data from Eric VanHeest’s [WhereAreWe](https://github.com/ericvanheest/WhereAreWe) and its [ScummVM fork](https://github.com/Apenotis/WhereAreWe). Some map symbol shapes are inspired by John Novak’s [Gridmonger](https://gridmonger.johnnovak.net/).

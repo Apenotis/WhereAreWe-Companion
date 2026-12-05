@@ -1,0 +1,70 @@
+#nullable enable
+
+namespace WhereAreWe.Wpf;
+
+internal static class LandsOfLoreVerifiedEffects
+{
+    // IDs and dispatcher arguments were checked against the installed game's item table.
+    // Evidence and exclusions: docs/Lands-of-Lore-Gegenstandswirkungen.md.
+    internal static string? Describe(LandsOfLoreItems.Entry i, bool en) => i switch
+    {
+        { Id: 25, Script: 11, Skill: 0 } => en ? "Fires a shot that always misses. The high weapon rating is misleading." : "Der Schuss verfehlt sein Ziel immer. Der hohe Waffenwert täuscht.",
+        { Id: 28, Script: 0 } => en ? "Clears certain cave-ins in the Urbish Mines." : "Räumt bestimmte verschüttete Durchgänge in den Urbish-Minen frei.",
+        { Id: 30, Script: 0 } => en ? "Can kill outright on a hit." : "Kann einen Gegner mit einem Treffer sofort töten.",
+        { Id: 31 or 32, Script: 0, Might: 11 } => en ? "Thomgogs wield this axe more effectively than other characters." : "Thomgogs führen diese Axt effektiver als andere Figuren.",
+        { Id: 36, Script: 11 } => en ? "Fires two arrows side by side." : "Schießt zwei Pfeile nebeneinander ab.",
+        { Id: 40, Script: 11 } => en ? "Fires flaming bolts instead of ordinary ones." : "Verschießt brennende statt gewöhnlicher Bolzen.",
+        { Id: 45, Script: 0, Protection: 25 } => en ? "Adds 25 Protection while equipped, making this dagger useful defensively." : "Gibt ausgerüstet +25 Schutz. Dieser Dolch eignet sich besonders zur Verteidigung.",
+        { Id: 51, Script: 0, Might: 45 } => en ? "A high-might dagger and possible tribute to the Draracle." : "Ein Dolch mit hoher Macht, der sich auch als Tribut für das Drarakel eignet.",
+        { Id: 59, Script: 0 } => en ? "Breaks certain walls in the Draracle's caves." : "Bricht bestimmte Wände in den Höhlen des Drarakels auf.",
+        { Id: 64, Script: 0, Might: 56 } => en ? "A strike can summon thunder and deal extra damage." : "Ein Schlag kann Donner auslösen und zusätzlichen Schaden verursachen.",
+        { Id: 82, Script: 0 } => en ? "Cursed: it can strike its own wielder." : "Verflucht: Kann die eigene Spielfigur treffen.",
+        { Id: 83, Script: 0, Protection: 5 } => en ? "Adds 5 Protection while equipped." : "Gibt ausgerüstet +5 Schutz.",
+        { Id: 91, Script: 0, Protection: 1 } => en ? "Adds 1 Protection while equipped." : "Gibt ausgerüstet +1 Schutz.",
+        { Id: 98, Script: 2 } => en ? "Fuel for a machine at the Urbish Mining Company." : "Brennstoff für eine Maschine der Urbish-Bergbaugesellschaft.",
+        { Id: 103, Script: 0, Might: 13 } => en ? "Thomgogs wield this sabre more effectively than other characters." : "Thomgogs führen diesen Säbel effektiver als andere Figuren.",
+        { Id: 114, Script: 0 } => en ? "A hit can deal unusually high damage." : "Ein Treffer kann ungewöhnlich hohen Schaden verursachen.",
+        { Id: 123, Script: 0 } => en ? "A one-use weapon that can kill a foe in one blow." : "Eine einmal einsetzbare Waffe, die einen Gegner mit einem Schlag töten kann.",
+        { Id: 126, Script: 0, Protection: 3 } => en ? "Adds 3 Protection while equipped." : "Gibt ausgerüstet +3 Schutz.",
+        { Id: 215 or 270, Script: 30 } => en ? "Fully restores the user's magic points." : "Füllt die Magiepunkte der Figur vollständig auf.",
+        { Id: 219, Script: 31 } => en ? "Raises the wearer's Rogue skill by one level." : "Erhöht die Diebesfertigkeit der tragenden Figur um eine Stufe.",
+        { Id: 220, Script: 31 } => en ? "Adds 5 Protection when worn as a necklace. Part of the Whole Truth." : "Gibt als Halskette +5 Schutz. Ein Teil der ganzen Wahrheit.",
+        { Id: 225, Script: 255 } => en ? "Prevents the wearer from being poisoned." : "Schützt vor Vergiftung, solange der Ring getragen wird.",
+        { Id: 226, Script: 1 } => en ? "Opens a passage on the first floor of the White Tower." : "Öffnet einen Durchgang auf der ersten Ebene des Weißen Turms.",
+        { Id: 228, Script: 255 } => en ? "Helps the wearer recover health faster." : "Die tragende Figur erholt sich schneller und gewinnt früher Lebenspunkte zurück.",
+        { Id: 230, Script: 255 } => en ? "Shortens the wearer's recovery between weapon attacks." : "Verkürzt die Wartezeit der tragenden Figur zwischen Waffenangriffen.",
+        { Id: 231, Script: 20, Might: 9 } => en ? "Casts Swarm when used on a character." : "Wirkt beim Benutzen auf eine Figur den Zauber Insektenschwarm.",
+        { Id: 253, Script: 2 } => en ? "Repairs the mechanism of a mining machine." : "Repariert den Mechanismus einer Bergbaumaschine.",
+        { Id: 254, Script: 28 } => en ? "Can push enemies back. Also opens passages with matching hand-shaped controls." : "Kann Gegner zurückstoßen. Öffnet auch Durchgänge mit passenden handförmigen Vorrichtungen.",
+        { Id: 262, Script: 18 } => en ? "Fully restores the user's health and cures poison. The cup's gems show its remaining uses." : "Heilt die Figur vollständig und beseitigt Vergiftungen. Die Edelsteine am Kelch zeigen die verbleibenden Anwendungen.",
+        { Id: 263 or 264, Script: 21 } => en ? "Dark: can break magical barriers and harm magic beings. Light: restores a character's magic points." : "Dunkel: Kann magische Barrieren brechen und magischen Wesen schaden. Hell: stellt Magiepunkte einer Figur wieder her.",
+        { Id: 266, Script: 29, Might: 8 } => en ? "Unleashes a cloud of acid that is especially useful against the Larkhon." : "Entfesselt einen Säurenebel, der besonders gegen den Larkhon nützlich ist.",
+        { Id: 269, Script: 24 } => en ? "Summons a magical blade that strikes nearby enemies." : "Beschwört eine magische Klinge, die Gegner in der Nähe trifft.",
+        { Id: 271, Script: 24, Skill: 4, Might: 4 } => en ? "Single-use card that casts level IV Hand of Fate." : "Einmalkarte: Wirkt die Hand des Schicksals auf Stufe IV.",
+        { Id: 272, Script: 24, Skill: 3, Might: 5 } => en ? "Single-use card that casts level IV Mists of Doom." : "Einmalkarte: Wirkt den Nebel des Verderbens auf Stufe IV.",
+        { Id: 274, Script: 0, Skill: 129 } => en ? "Can hit undead spirits, including wraiths that ordinary weapons struggle to harm." : "Kann untote Geister treffen, darunter Schemen, denen gewöhnliche Waffen kaum etwas anhaben.",
+        { Id: 19, Script: 20, Might: 5 } => en ? "Casts Mists of Doom when used on a character. Its power decreases as charges are spent." : "Wirkt beim Benutzen auf eine Figur den Todesnebel. Mit jeder verbrauchten Ladung nimmt die Zauberstärke ab.",
+        { Id: 20 or 21 or 22 or 23, Script: 255 } => en ? "One of four figurines that together lift the magical shroud around the Crystal Casket." : "Eine von vier Figuren, die zusammen den Zauberschleier um den Kristallsarg aufheben.",
+        { Id: 198 or 199 or 200 or 201, Script: 255, Flags: 260 } => en ? "One of the four pyramid keys needed to open King Richard's Crystal Casket." : "Einer der vier Pyramidenschlüssel, die König Richards Kristallsarg öffnen.",
+        { Id: 211, Script: 255 } => en ? "Used to collect ingredients for the Elixir of Tybal." : "Dient zum Sammeln der Zutaten für Tybals Elixier.",
+        { Id: 212, Script: 32 } => en ? "Contains swamp water for the Elixir of Tybal." : "Enthält Sumpfwasser für Tybals Elixier.",
+        { Id: 213, Script: 32 } => en ? "Contains hornet honey for the Elixir of Tybal." : "Enthält Hornissenhonig für Tybals Elixier.",
+        { Id: 214, Script: 32 } => en ? "Contains earth powder for the Elixir of Tybal." : "Enthält Erdpulver für Tybals Elixier.",
+        { Id: 221, Script: 255 } => en ? "Use on the crystal ball holding Dawn prisoner in Castle Cimmeria." : "Befreit Dawn aus der Kristallkugel in Schloss Cimmeria.",
+        { Id: 222, Script: 255 } => en ? "Fits one of the dragon carvings on the second level of the Draracle's caves and opens its passage." : "Passt in eines der Drachenreliefs auf der zweiten Ebene der Drarakel-Höhlen und öffnet dessen Durchgang.",
+        { Id: 223, Script: 255 } => en ? "Fits one of the dragon carvings on the second level of the Draracle's caves and opens the sapphire route." : "Passt in eines der Drachenreliefs auf der zweiten Ebene der Drarakel-Höhlen und öffnet den Saphirpfad.",
+        { Id: 224, Script: 255 } => en ? "Opens access to the mine cart on the third level of the Urbish Mines." : "Öffnet den Zugang zur Lore auf der dritten Ebene der Urbish-Minen.",
+        { Id: 232, Script: 20, Might: 3 } => en ? "Casts Fireball when used on a character. Its power decreases as charges are spent." : "Wirkt beim Benutzen auf eine Figur den Feuerballzauber. Mit jeder verbrauchten Ladung nimmt die Zauberstärke ab.",
+        { Id: 233, Script: 20, Might: 6 } => en ? "Casts Lightning when used on a character. Its power decreases as charges are spent." : "Wirkt beim Benutzen auf eine Figur den Blitzzauber. Mit jeder verbrauchten Ladung nimmt die Zauberstärke ab.",
+        { Id: 241, Script: 17 } => en ? "Hints at the ingredients for the Elixir of Tybal. Showing the riddle to the right people can help decipher it." : "Umschreibt die Zutaten für Tybals Elixier. Einige Figuren können beim Entschlüsseln helfen, wenn du ihnen das Rätsel zeigst.",
+        { Id: 246, Script: 15 } => en ? "Can heal a character, or be offered as tribute to the Draracle." : "Kann eine Figur heilen oder dem Drarakel als Tribut überreicht werden.",
+        { Id: 255, Script: 255 } => en ? "Place it on the matching pedestal to open the route to the Xeobs and Knowles." : "Öffnet auf dem passenden Sockel den Weg zu den Xeobs und Knowles.",
+        { Id: 259, Script: 1 } => en ? "Can be traded to the Gorkha for the Ruby of Truth." : "Lässt sich bei den Gorkha gegen den Rubin der Wahrheit eintauschen.",
+        { Id: 260, Script: 255 } => en ? "The vessel used to mix the ingredients for the Elixir of Tybal." : "In diesem Gefäß werden die Zutaten für Tybals Elixier gemischt.",
+        { Id: 267, Script: 24, Might: 9 } => en ? "Releases insects that attack nearby foes. It is ineffective against insects, spirits and creatures made of stone." : "Setzt Insekten frei, die Gegner in der Nähe angreifen. Wirkt nicht gegen Insekten, Geister oder Steinwesen.",
+        { Id: 273, Script: 255 } => en ? "An ingredient for the Elixir of Tybal. It can also be thrown like an ordinary stone." : "Eine Zutat für Tybals Elixier. Lässt sich auch wie ein gewöhnlicher Stein werfen.",
+        { Id: 280, Script: 31 } => en ? "Formed by combining the Ruby and Shard of Truth. It counters Scotia's Nether Mask." : "Entsteht aus Rubin und Splitter der Wahrheit. Kann Scotias Nethermaske entgegenwirken.",
+        { Id: 281, Script: 255 } => en ? "Adds 5 Protection when worn as a ring. Combine it with the Ruby of Truth to make the Whole Truth." : "Gibt als Ring +5 Schutz. Zusammen mit dem Rubin der Wahrheit ergibt er die ganze Wahrheit.",
+        _ => null
+    };
+}

@@ -165,7 +165,7 @@ internal sealed class GrimrockLive(SafeProcessHandle handle, uint partySlot, boo
                 if (Pointer(definition, "name", StringTag, out uint name) && ReadKey(name) is { } text)
                 {
                     var (floor, wall) = secondGame ? Grimrock2Save.FeatureFor(text) : GrimrockSave.FeatureFor(text);
-                    type = (floor, wall, secondGame ? Grimrock2Save.MarkerFor(text) : null);
+                    type = (floor, wall, secondGame ? Grimrock2Save.MarkerFor(text) : GrimrockSave.MarkerFor(text));
                 }
                 types.Add(arch, type);
             }

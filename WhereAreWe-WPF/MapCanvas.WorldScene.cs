@@ -1,4 +1,5 @@
 #nullable enable
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -14,18 +15,35 @@ public sealed partial class MapCanvas
     private readonly DrawingVisual fogVisual = new MarkerOverlayVisual();
     private readonly ContainerVisual worldClip = new();
     private readonly DrawingVisual worldFloor = new MarkerOverlayVisual();
+    private readonly DrawingVisual worldZoomPreview = new MarkerOverlayVisual();
     private readonly DrawingVisual worldGrid = new MarkerOverlayVisual();
     private readonly DrawingVisual worldInk = new MarkerOverlayVisual();
     private readonly DrawingVisual worldParty = new MarkerOverlayVisual();
+    private readonly DrawingVisual rivaPlaceFocusVisual = new MarkerOverlayVisual();
+    private static readonly Brush RivaFocusColor = Ink(82, 235, 254);
+    private static readonly Brush RivaFocusBack = Ink(10, 28, 37);
+    private static readonly Pen RivaFocusOutline = Stroke(RivaFocusColor, 2);
+    private static readonly Pen RivaFocusShadow = Stroke(Brushes.Black, 5);
     private readonly DrawingVisual noteLinesVisual = new MarkerOverlayVisual();
     private readonly DrawingVisual notesVisual = new MarkerOverlayVisual();
     private readonly TranslateTransform worldOffset = new();
+    private readonly MatrixTransform transientZoom = new();
+    private DispatcherTimer? zoomCommit, rasterIdle;
+    internal bool IsGrimrockZooming => zoomCommit?.IsEnabled == true;
 
     private sealed record WorldScene(LevelMap Map, int TileCount, double TileSize, Rect View,
         Rect InkArea, DpiScale Dpi, Point Projection, Rect Coverage, bool WholeMap, int[] Tiles);
     private WorldScene? worldScene;
     private bool worldDirty = true;
     private Dictionary<int, int>? screenNoteNumbers;
+    internal Action<string,double>? RenderTiming { get; set; }
+    internal bool DisableSoftwareBake { get; set; }
+    private long StartTiming() => RenderTiming == null ? 0 : Stopwatch.GetTimestamp();
+    private void EndTiming(string phase,long start)
+    {
+        if (start != 0)
+            RenderTiming?.Invoke(phase,Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+    }
 
     private const int RasterTilePixels = 1536;
     private const int RasterSideBudget = 8192;
@@ -59,8 +77,21 @@ public sealed partial class MapCanvas
     private bool SceneCovers(WorldScene scene, Rect viewport, Point projection) =>
         scene.WholeMap || scene.Coverage.Contains(PanDrawBuffer.ToLocal(viewport, projection));
 
+    private static Rect GrimrockViewportCoverage(Rect viewport, Rect full, double tileSize)
+    {
+        if (viewport.IsEmpty || full.IsEmpty)
+            return viewport;
+        var coverage = viewport;
+        // A modest apron lets the camera track several steps without acquiring new artwork.
+        double apron = Math.Clamp(tileSize * 2, 36, 144);
+        coverage.Inflate(apron, apron);
+        return coverage.Contains(full) ? full : coverage;
+    }
+
     private void PaintWorld(LevelMap map, ReferencePalette? reference, Dictionary<int, int> noteNumbers)
     {
+        zoomCommit?.Stop();
+        RestoreZoomLayers();
         Rect viewport = WorldViewport();
         var projection = LimestoneProjectionOrigin;
         var dpi = VisualTreeHelper.GetDpi(this);
@@ -77,7 +108,9 @@ public sealed partial class MapCanvas
             double wholePixelBudget = Math.Clamp(visiblePixels * 3, 2500000, RasterAreaBudget);
             double wholeSideBudget = Math.Clamp(Math.Max(viewport.Width * dpi.DpiScaleX,
                 viewport.Height * dpi.DpiScaleY) * 2.5, 2048, RasterSideBudget);
-            Rect coverage = PanDrawBuffer.SelectCoverage(localViewport, full, dpi, wholeSideBudget, wholePixelBudget);
+            Rect coverage = map.Grimrock && !map.Grimrock2
+                ? GrimrockViewportCoverage(localViewport, full, size)
+                : PanDrawBuffer.SelectCoverage(localViewport, full, dpi, wholeSideBudget, wholePixelBudget);
             bool whole = coverage == full;
             Rect screen = coverage;
             screen.Offset(projection.X, projection.Y);
@@ -94,15 +127,20 @@ public sealed partial class MapCanvas
             }
             bool surface = LevelMap.IsOverworld(map.Level);
 
+            long drawingStarted = StartTiming();
             using (var floor = worldFloor.RenderOpen())
-                DrawMapFloor(floor, map, reference, tiles, surface);
+                DrawMapFloor(floor, map, reference, tiles, surface, coverage);
+            EndTiming("floor",drawingStarted);
+            long inkStarted = StartTiming();
             using (var ink = worldInk.RenderOpen())
                 DrawMapInk(ink, map, reference, noteNumbers, screen, tiles, surface);
+            EndTiming("ink",inkStarted);
+            EndTiming("draw",drawingStarted);
             UseCompositionCache(worldFloor, dpi);
             UseCompositionCache(worldInk, dpi);
             worldScene = scene = new(map, map.Tiles.Count, size, view, mapInkArea, dpi, projection, coverage, whole, tiles);
             worldDirty = false;
-            QueueWorldRaster(scene);
+            ScheduleWorldRaster(scene);
         }
         if (worldClip.Clip is not RectangleGeometry clip || clip.Rect != mapInkArea)
             worldClip.Clip = new RectangleGeometry(mapInkArea);
@@ -127,10 +165,46 @@ public sealed partial class MapCanvas
 
     // Warm up native-resolution images off the UI thread, not on the first drag.
     // Keep at most one working request and the newest pending snapshot per canvas.
+    private void ScheduleWorldRaster(WorldScene scene)
+    {
+        if (scene.Map.NoteProfile == RivaDosLive.Profile && RivaArtwork != null)
+        {
+            activeRaster?.Cancel();
+            pendingRaster = null;
+            rasterIdle?.Stop();
+            return;
+        }
+        if (!scene.Map.Grimrock || scene.Map.Grimrock2)
+        {
+            rasterIdle?.Stop();
+            QueueWorldRaster(scene);
+            return;
+        }
+        activeRaster?.Cancel();
+        pendingRaster = null;
+        // The reused stone artwork is already retained by WPF; avoid duplicating
+        // it in a large software bitmap on the expensive live limestone preset.
+        if (DisableSoftwareBake || floorPattern == FloorPattern.Limestone)
+            return;
+        if (rasterIdle == null)
+        {
+            rasterIdle = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(160) };
+            rasterIdle.Tick += (_, _) =>
+            {
+                rasterIdle.Stop();
+                if (worldScene is { } current && !worldDirty && zoomCommit?.IsEnabled != true)
+                    QueueWorldRaster(current);
+            };
+        }
+        rasterIdle.Stop();
+        rasterIdle.Start();
+    }
+
     private void QueueWorldRaster(WorldScene scene)
     {
         activeRaster?.Cancel();
         pendingRaster = null;
+        long captureStarted = StartTiming();
         Rect bounds = worldFloor.ContentBounds;
         bounds.Union(worldInk.ContentBounds);
         double pixelArea = bounds.Width * scene.Dpi.DpiScaleX * bounds.Height * scene.Dpi.DpiScaleY;
@@ -139,7 +213,7 @@ public sealed partial class MapCanvas
             // At high DPI pack floor and ink into one tiled image when there is
             // no screen grid between them. The world still moves all at once.
             bool surface = LevelMap.IsOverworld(scene.Map.Level);
-            bool canCombine = floorPattern != FloorPattern.Grid || !(surface || Parchment);
+            bool canCombine = floorPattern != FloorPattern.Grid || !surface;
             bool combined = pixelArea >= 4000000 && canCombine;
             if (combined)
             {
@@ -159,6 +233,7 @@ public sealed partial class MapCanvas
                     pendingRaster = new(scene, floor, ink, Combined: false);
             }
         }
+        EndTiming("prepare",captureStarted);
         StartPendingRaster();
     }
 
@@ -206,8 +281,10 @@ public sealed partial class MapCanvas
             RasterImage[] floor = [], ink = [];
             try
             {
+                long rasterStarted = StartTiming();
                 floor = Rasterize(request.Floor, token);
                 ink = Rasterize(request.Ink, token);
+                EndTiming("bitmap",rasterStarted);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -227,6 +304,7 @@ public sealed partial class MapCanvas
                     {
                         if (!token.IsCancellationRequested && ReferenceEquals(worldScene, request.Scene))
                         {
+                            long uploadStarted = StartTiming();
                             ShowRaster(worldFloor, floor);
                             if (request.Combined && floor.Length > 0)
                             {
@@ -235,6 +313,7 @@ public sealed partial class MapCanvas
                             }
                             else
                                 ShowRaster(worldInk, ink);
+                            EndTiming("install",uploadStarted);
                         }
                         activeRaster = null;
                         cancellation.Dispose();
@@ -335,9 +414,132 @@ public sealed partial class MapCanvas
             dc.DrawImage(image.Image, image.Area);
     }
 
+    private bool TryPreviewMapZoom(double factor)
+    {
+        // Limestone has expensive procedural shadows and weathering on every
+        // supported game's map. Reproject a plain map during a wheel
+        // gesture; rebuild at full detail once the final scale is known.
+        bool usePreview = (Map is { Grimrock: true, Grimrock2: false }) ||
+            (floorPattern == FloorPattern.Limestone && RivaArtwork == null);
+        if (!usePreview || worldScene is not { } scene ||
+            scene.Map != Map || worldDirty || scene.TileCount != scene.Map.Tiles.Count ||
+            !IsArrangeValid || dragStart.HasValue || !scene.Dpi.Equals(VisualTreeHelper.GetDpi(this)))
+            return false;
+        double nextSize = size * factor;
+        if (!double.IsFinite(nextSize) || nextSize <= 0)
+            return false;
+        long previewStarted = StartTiming();
+        if (worldParty.Transform != transientZoom)
+        {
+            if (floorPattern == FloorPattern.Limestone && !LevelMap.IsOverworld(scene.Map.Level) && RivaArtwork == null)
+                DrawPlainZoomPreview(scene);
+            if (UsesDungeonFog(scene.Map))
+            {
+                // Screen-space backdrop, behind opaque explored tiles. It
+                // covers the viewport even when zooming out, without rebuilding
+                // the settled fog mask or flashing the background color.
+                using var fog = fogVisual.RenderOpen();
+                fog.DrawRectangle(DungeonFogInk.Value, null, mapInkArea);
+            }
+        }
+        size = nextSize;
+        Point? center = FollowParty && Party >= 0 ? PreciseParty ?? TileCenter(Party) : focus;
+        origin = center is Point p ? CameraOrigin(p) : CenteredOrigin();
+        ApplyTransientZoom(scene);
+        // Keep the entire wheel path in the composition tree: no new fog, labels,
+        // outlines or party drawing until the last wheel event has settled.
+        worldGrid.Transform = transientZoom;
+        worldParty.Transform = transientZoom;
+        RenderOptions.SetBitmapScalingMode(worldFloor, BitmapScalingMode.LowQuality);
+        RenderOptions.SetBitmapScalingMode(worldInk, BitmapScalingMode.LowQuality);
+        noteLinesVisual.Opacity = 0;
+        markerOverlay.Opacity = 0;
+        rasterIdle?.Stop();
+        activeRaster?.Cancel();
+        pendingRaster = null;
+        if (zoomCommit == null)
+        {
+            zoomCommit = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(145) };
+            zoomCommit.Tick += (_, _) => CommitZoomPreview();
+        }
+        zoomCommit.Stop();
+        zoomCommit.Start();
+        EndTiming("wheel",previewStarted);
+        return true;
+    }
+
+    private void DrawPlainZoomPreview(WorldScene scene)
+    {
+        if (size != scene.TileSize)
+            return;
+        // The layout may have panned after recording the world layers. Draw
+        // using the original projection so we can reuse the same zoom matrix.
+        long drawStarted = StartTiming();
+        Point previousOrigin = origin;
+        try
+        {
+            origin = scene.Projection + new Vector(view.X * size, view.Y * size);
+            var screen = scene.Coverage;
+            screen.Offset(scene.Projection.X, scene.Projection.Y);
+            using (var preview = worldZoomPreview.RenderOpen())
+            {
+                foreach (int block in scene.Tiles)
+                    preview.DrawRectangle(GrayInk[249], null, Bounds(block));
+                DrawMapInk(preview, scene.Map, ReferenceStyle, screenNoteNumbers ?? new(),
+                    screen, scene.Tiles, surface: false, lightPreview: true);
+            }
+            if (!worldZoomPreview.ContentBounds.IsEmpty)
+            {
+                UseCompositionCache(worldZoomPreview, scene.Dpi);
+                worldFloor.Opacity = worldInk.Opacity = 0;
+            }
+        }
+        finally
+        {
+            origin = previousOrigin;
+            EndTiming("plain-preview", drawStarted);
+        }
+    }
+
+    private bool UsesDungeonFog(LevelMap map) => dungeonFog && !LevelMap.IsOverworld(map.Level) &&
+        !(map.Grimrock2 && map.Level == Grimrock2Save.WorldMapLevel);
+    private void ApplyTransientZoom(WorldScene scene)
+    {
+        double scale = size / scene.TileSize;
+        var projection = LimestoneProjectionOrigin;
+        transientZoom.Matrix = new Matrix(scale, 0, 0, scale,
+            projection.X - scene.Projection.X * scale, projection.Y - scene.Projection.Y * scale);
+        worldFloor.Transform = transientZoom;
+        worldInk.Transform = transientZoom;
+        if (!worldZoomPreview.ContentBounds.IsEmpty)
+            worldZoomPreview.Transform = transientZoom;
+    }
+
+    private void RestoreZoomLayers()
+    {
+        if (worldParty.Transform != transientZoom)
+            return;
+        worldGrid.Transform = Transform.Identity;
+        worldParty.Transform = Transform.Identity;
+        worldFloor.Opacity = worldInk.Opacity = 1;
+        worldZoomPreview.Transform = Transform.Identity;
+        worldZoomPreview.CacheMode = null;
+        Erase(worldZoomPreview);
+        worldFloor.ClearValue(RenderOptions.BitmapScalingModeProperty);
+        worldInk.ClearValue(RenderOptions.BitmapScalingModeProperty);
+        noteLinesVisual.Opacity = 1;
+        markerOverlay.Opacity = 1;
+    }
+
+    internal void CommitZoomPreview()
+    {
+        zoomCommit?.Stop();
+        base.InvalidateVisual();
+    }
+
     private bool TryMoveWorld(Point center)
     {
-        if (worldScene is not { } scene || size <= 0 || FollowParty || Map != scene.Map ||
+        if (worldScene is not { } scene || size <= 0 || scene.TileSize != size || FollowParty || Map != scene.Map ||
             scene.TileCount != scene.Map.Tiles.Count || (worldDirty && !(dragStart.HasValue && moved)))
             return false;
         var nextOrigin = CameraOrigin(center);
@@ -351,6 +553,46 @@ public sealed partial class MapCanvas
         origin = nextOrigin;
         ApplyWorldOffset(scene, projection);
         RedrawScreenLayers(scene, viewport);
+        return true;
+    }
+
+    // Stable live samples move the overlay or reproject cached art while following.
+    internal bool TryRefreshPartyMarker(int block, WhereAreWe.EyeOfTheBeholder.DungeonFacing facing, bool directionUnknown = false,
+        Point? precise = null,double? bearing = null)
+    {
+        if (IsGrimrockZooming || worldScene is not { } scene || size <= 0 || !IsArrangeValid || worldDirty || dragStart.HasValue ||
+            Map != scene.Map || scene.TileCount != scene.Map.Tiles.Count || block < 0 ||
+            !scene.Map.Tiles.Contains(block) || !scene.Dpi.Equals(VisualTreeHelper.GetDpi(this)))
+            return false;
+        Rect viewport = WorldViewport();
+        if (FollowParty)
+        {
+            var nextOrigin = CameraOrigin(precise ?? TileCenter(block));
+            var projection = new Point(nextOrigin.X - view.X * size, nextOrigin.Y - view.Y * size);
+            if (!SceneCovers(scene, viewport, projection))
+                return false;
+            origin = nextOrigin;
+            Party = block;
+            Facing = facing;
+            PartyDirectionUnknown = directionUnknown;
+            PreciseParty = precise;
+            PartyBearing = bearing;
+            if (scene.TileSize == size && zoomCommit?.IsEnabled != true)
+                ApplyWorldOffset(scene, projection);
+            else
+                ApplyTransientZoom(scene);
+            RedrawScreenLayers(scene, viewport);
+        }
+        else
+        {
+            Party = block;
+            Facing = facing;
+            PartyDirectionUnknown = directionUnknown;
+            PreciseParty = precise;
+            PartyBearing = bearing;
+            using var party = worldParty.RenderOpen();
+            DrawParty(party, scene.Map, viewport);
+        }
         return true;
     }
 
@@ -369,7 +611,7 @@ public sealed partial class MapCanvas
     {
         var map = scene.Map;
         bool surface = LevelMap.IsOverworld(map.Level);
-        if (dungeonFog && !surface && !(map.Grimrock2 && map.Level == Grimrock2Save.WorldMapLevel))
+        if (UsesDungeonFog(map))
         {
             using var fog = fogVisual.RenderOpen();
             DrawDungeonFog(fog, map.Width, scene.Tiles.Where(block => viewport.IntersectsWith(Bounds(block))).ToArray());
@@ -377,7 +619,7 @@ public sealed partial class MapCanvas
         else
             Erase(fogVisual);
 
-        if (floorPattern == FloorPattern.Grid && (surface || Parchment))
+        if (floorPattern == FloorPattern.Grid && surface)
         {
             using var grid = worldGrid.RenderOpen();
             DrawMapGrid(grid, surface);
@@ -392,8 +634,48 @@ public sealed partial class MapCanvas
         }
         else
             Erase(worldParty);
+        RedrawRivaPlaceFocus(map);
         RedrawNoteLines(map);
         UpdateMarkerOverlay();
+    }
+
+    private void RedrawRivaPlaceFocus(LevelMap map)
+    {
+        if(rivaPlaceFocus is not { } place || map.NoteProfile!=RivaDosLive.Profile || map.Level!=RivaDosLive.City)
+        {
+            Erase(rivaPlaceFocusVisual);
+            return;
+        }
+        Point pin=Bounds(0).TopLeft+new Vector(place.Center.X*size,place.Center.Y*size);
+        var area=mapInkArea;
+        if(!area.Contains(pin))
+        {
+            Erase(rivaPlaceFocusVisual);
+            return;
+        }
+        using var dc=rivaPlaceFocusVisual.RenderOpen();
+        dc.DrawEllipse(null,RivaFocusShadow,pin,11,11);
+        dc.DrawEllipse(null,RivaFocusOutline,pin,11,11);
+        dc.DrawEllipse(RivaFocusColor,Stroke(Brushes.Black,1),pin,3,3);
+        if(area.Width<60 || area.Height<62)return;
+        var text=NoteText(place.Name,14,RivaFocusColor,Math.Min(260,area.Width-22),true);
+        double width=text.Width+16,height=text.Height+10;
+        if(height>area.Height-6)return;
+        double x=Math.Clamp(pin.X-width/2,area.Left+3,area.Right-width-3);
+        double y=pin.Y-height-20;
+        if(y<area.Top+3)y=pin.Y+20;
+        y=Math.Clamp(y,area.Top+3,area.Bottom-height-3);
+        var label=new Rect(x,y,width,height);
+        var anchor=new Point(Math.Clamp(pin.X,label.Left+6,label.Right-6),label.Top>pin.Y?label.Top:label.Bottom);
+        var direction=anchor-pin;
+        if(direction.Length>11)
+        {
+            direction.Normalize();
+            dc.DrawLine(RivaFocusShadow,pin+direction*11,anchor);
+            dc.DrawLine(RivaFocusOutline,pin+direction*11,anchor);
+        }
+        dc.DrawRoundedRectangle(RivaFocusBack,RivaFocusOutline,label,5,5);
+        dc.DrawText(text,label.TopLeft+new Vector(8,5));
     }
 
     private void RedrawScreenNotes(bool redrawLines = true)
@@ -432,7 +714,7 @@ public sealed partial class MapCanvas
             var field = Bounds(block);
             double badge = NoteBadgeDiameter(map, block);
             var anchor = NoteSymbol(map, block) != null ? Center(field) :
-                NoteAnchor(field, badge) - new Vector(badge / 2, 0);
+                Center(field) - new Vector(badge / 2, 0);
             if (!markerArea.Contains(anchor))
                 continue;
             if (block == hoveredNote)
@@ -453,6 +735,9 @@ public sealed partial class MapCanvas
     private void ClearWorld()
     {
         worldScene = null;
+        zoomCommit?.Stop();
+        RestoreZoomLayers();
+        rasterIdle?.Stop();
         activeRaster?.Cancel();
         pendingRaster = null;
         screenNoteNumbers = null;
@@ -462,6 +747,7 @@ public sealed partial class MapCanvas
         worldFloor.CacheMode = null;
         worldInk.CacheMode = null;
         Erase(worldParty);
+        Erase(rivaPlaceFocusVisual);
         Erase(worldGrid);
         Erase(fogVisual);
         Erase(noteLinesVisual);
