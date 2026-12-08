@@ -14,6 +14,27 @@
 
 *Die aktuelle öffentliche Version kann noch den bisherigen Namen „WhereAreWe Mapper“ anzeigen. / The current public build may still display the previous name “WhereAreWe Mapper”.*
 
+<details>
+<summary><strong>Entwicklungsstand nach Spiel · Development status by game</strong></summary>
+
+**Stand / Snapshot: 8. Dezember 2026.** Das ist die Abnahme für kommende Builds, nicht der Funktionsumfang des aktuellen [Downloads](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest). / These checks are for upcoming builds, not the feature list of the current [download](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest).
+
+| Spiel / Game | Bestätigt / Verified | Stand / Status |
+| --- | ---: | --- |
+| Lands of Lore: The Throne of Chaos | 🟢 7/7 | GOG DOSBox und ScummVM / both tested |
+| Eye of the Beholder I | 🟢 7/7 | GOG DOSBox und ScummVM / both tested |
+| Eye of the Beholder II: Darkmoon | 🟢 7/7 | GOG DOSBox und ScummVM / both tested |
+| Eye of the Beholder III | 🟢 7/7 | Für GOG DOSBox bestätigt / verified for GOG DOSBox |
+| Might & Magic I | 🟡 6/7 | Hauptquest-Hilfe noch nicht vollständig live abgenommen / main-quest help still needs live verification |
+| Might & Magic II und III | 🟡 je / each 0/7 | Mapper-Unterstützung vorhanden; vollständige Abnahme offen / mapper support exists; full verification pending |
+| Clouds of Xeen, Darkside of Xeen und World of Xeen | 🟡 je / each 0/7 | Einzelspiele und Kombiversion getrennt prüfen / standalone and combined versions checked separately |
+| Nordlandtrilogie / Realms of Arkania | 🟡 je / each 0/7 | Alle drei Titel einzeln abzunehmen / all three titles need individual verification |
+| Legend of Grimrock I und II, Underkeep | 🟡 je / each 0/7 | Native Unterstützung vorhanden; vollständige Abnahme offen / native support exists; full verification pending |
+
+**7/7** heißt: alle sieben Prüfpunkte für die angegebenen Ausgaben bestätigt. **0/7** heißt nicht „nicht spielbar“; noch keine Kategorie wurde in dieser Abnahme vollständig bestätigt. / **7/7** means all seven checks are verified for the stated editions. **0/7** does not mean unsupported; no category has yet passed this full verification.
+
+</details>
+
 ## Deutsch
 
 Die App läuft neben dem Spiel. Sie zeigt die Position und Blickrichtung deiner Gruppe und hält fest, welche Wege du schon erkundet hast. Du spielst ganz normal weiter.
