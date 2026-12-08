@@ -1,8 +1,8 @@
-# WhereAreWe Mapper
+# WhereAreWe Companion
 
-**Deine Gruppe erkundet. Der Mapper zeichnet mit.**
+**Dein Begleiter für klassische Rollenspiele.** Die Live-Karte zeichnet mit, während du erkundest. Markiere später interessante Stellen oder schlag bei Bedarf einen Gegenstand, Zauber oder Hinweis nach. Welche Spielhilfen verfügbar sind, hängt vom Titel ab.
 
-*Live automapping for classic RPGs on Windows.*
+**Your companion for classic RPGs.** The live map keeps track as you explore. Mark places to revisit or look up items, spells, and hints when you need them. Game-specific help varies by title.
 
 [**Windows-Download · Download for Windows**](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest) · [Deutsch](#deutsch) · [English](#english) · [Spielkompatibilität / Compatibility](#compatibility)
 
@@ -10,11 +10,13 @@
 
 *„Das alte Gewölbe“: Die eingebaute Beispielkarte lässt sich ohne installiertes Spiel ausprobieren. / Try the built-in sample dungeon without installing a game.*
 
-**Neu / New: Animations-Update v0.3.3.** [Änderungen / Release notes](https://github.com/Apenotis/WhereAreWe-Mapper/releases/tag/v0.3.3)
+**Aktueller Download / Current download: v0.3.3.** [Änderungen / Release notes](https://github.com/Apenotis/WhereAreWe-Mapper/releases/tag/v0.3.3)
+
+*Die aktuelle öffentliche Version kann noch den bisherigen Namen „WhereAreWe Mapper“ anzeigen. / The current public build may still display the previous name “WhereAreWe Mapper”.*
 
 ## Deutsch
 
-WhereAreWe Mapper läuft neben deinem Rollenspiel. Die Live-Karte zeigt, wo deine Gruppe steht, wie sie ausgerichtet ist und welche Bereiche sie erkundet hat. Statt nebenbei auf Papier zu zeichnen, kannst du dich aufs Spielen konzentrieren und eigene Hinweise direkt an der richtigen Stelle notieren.
+Die App läuft neben dem Spiel. Sie zeigt die Position und Blickrichtung deiner Gruppe und hält fest, welche Wege du schon erkundet hast. Du spielst ganz normal weiter.
 
 ### Das steckt drin
 
@@ -34,7 +36,7 @@ Die Kartenbibliothek unterscheidet zwischen erkundeten Karten und verfügbaren R
 
 ## English
 
-WhereAreWe Mapper runs alongside your RPG. It shows where your party is, which way they face and what they have explored. Keep playing instead of drawing on graph paper, and put your own reminders right where they belong.
+The app runs alongside the game. It tracks position, facing and explored areas while you keep playing normally.
 
 ### What you can do
 
