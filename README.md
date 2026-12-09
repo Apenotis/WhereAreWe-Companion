@@ -26,7 +26,7 @@
 | Eye of the Beholder I | 🟢 7/7 | – | Original-GOG-DOSBox und ScummVM, DE/EN / both tested |
 | Eye of the Beholder II: Darkmoon | 🟢 7/7 | – | Original-GOG-DOSBox und ScummVM, DE/EN / both tested |
 | Eye of the Beholder III | 🟢 7/7 | – | Original-GOG-DOSBox, EN / verified |
-| Might & Magic I | 🟡 6/7 | 1 | Hauptquest-Hilfe: durchgehender Live-Nachweis noch offen / end-to-end live check pending |
+| Might & Magic I | 🟢 7/7 | – | Original-GOG-DOSBox (EN) und ScummVM 2026.4.0; Hauptquest-Hilfe mit getrennten Live-Prüfständen bestätigt, kein durchgehender DOS-Lauf / quest guide verified with separate live checkpoints, not a continuous DOS run |
 | Might & Magic II | 🟡 0/7 | 2 | Original-GOG-DOSBox |
 | Might & Magic III: Isles of Terra | 🟡 0/7 | 2 | Original-GOG-DOSBox |
 | Might & Magic IV: Clouds of Xeen | 🟡 0/7 | 3 | GOG-DOSBox und ScummVM / Einzelstart · standalone |
