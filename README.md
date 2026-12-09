@@ -27,7 +27,7 @@
 | Eye of the Beholder II: Darkmoon | 🟢 7/7 | – | Original-GOG-DOSBox und ScummVM, DE/EN / both tested |
 | Eye of the Beholder III | 🟢 7/7 | – | Original-GOG-DOSBox, EN / verified |
 | Might & Magic I | 🟢 7/7 | – | Original-GOG-DOSBox (EN) und ScummVM 2026.4.0; Hauptquest-Hilfe mit getrennten Live-Prüfständen bestätigt, kein durchgehender DOS-Lauf / quest guide verified with separate live checkpoints, not a continuous DOS run |
-| Might & Magic II | 🟡 1/7 | 4 | Original-GOG-DOSBox EN; Stadttor, Oberwelt und Middlegate-Höhle live / town gate, overworld and Middlegate cavern live |
+| Might & Magic II | 🟡 2/7 | 5 | Original-GOG-DOSBox EN; Woodhaven und Archiv live geprüft, Zauber- und Gegenstandslexika DE/EN / Woodhaven and archive tested live, bilingual spell and item references |
 | Might & Magic III: Isles of Terra | 🟡 0/7 | 2 | Original-GOG-DOSBox |
 | Might & Magic IV: Clouds of Xeen | 🟡 0/7 | 3 | GOG-DOSBox und ScummVM / Einzelstart · standalone |
 | Might & Magic V: Darkside of Xeen | 🟡 0/7 | 3 | GOG-DOSBox und ScummVM / Einzelstart · standalone |
