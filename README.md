@@ -27,7 +27,7 @@
 | Eye of the Beholder II: Darkmoon | 🟢 7/7 | – | Original-GOG-DOSBox und ScummVM, DE/EN / both tested |
 | Eye of the Beholder III | 🟢 7/7 | – | Original-GOG-DOSBox, EN / verified |
 | Might & Magic I | 🟢 7/7 | – | Original-GOG-DOSBox (EN) und ScummVM 2026.4.0; Hauptquest-Hilfe mit getrennten Live-Prüfständen bestätigt, kein durchgehender DOS-Lauf / quest guide verified with separate live checkpoints, not a continuous DOS run |
-| Might & Magic II | 🟡 3/7 | 4 | Original-GOG-DOSBox EN; Live-Kartenbibliothek bestätigt, Rückladen von Middlegate-Karten und -Notizen getestet; Lexika DE/EN / Live map library verified; Middlegate map and note restore tested; bilingual catalogs |
+| Might & Magic II | 🟡 4/7 | 3 | Original-GOG-DOSBox EN; Karten und Notizen in allen fünf Gasthäusern geprüft, auch mit Söldner; Lexika DE/EN / Map and note restore tested at all five inns, including a hireling party; bilingual catalogs |
 | Might & Magic III: Isles of Terra | 🟡 0/7 | 2 | Original-GOG-DOSBox |
 | Might & Magic IV: Clouds of Xeen | 🟡 0/7 | 3 | GOG-DOSBox und ScummVM / Einzelstart · standalone |
 | Might & Magic V: Darkside of Xeen | 🟡 0/7 | 3 | GOG-DOSBox und ScummVM / Einzelstart · standalone |
