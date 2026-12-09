@@ -4,13 +4,13 @@
 
 **Your companion for classic RPGs.** The live map keeps track as you explore. Mark places to revisit or look up items, spells, and hints when you need them. Game-specific help varies by title.
 
-[**Windows-Download · Download for Windows**](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest) · [Deutsch](#deutsch) · [English](#english) · [Spielkompatibilität / Compatibility](#compatibility)
+[**Windows-Download · Download for Windows**](https://github.com/Apenotis/WhereAreWe-Companion/releases/latest) · [Deutsch](#deutsch) · [English](#english) · [Spielkompatibilität / Compatibility](#compatibility)
 
 ![Obsidian-Beispielkarte mit Wandfackeln, Spielfigur, Notizleiste und Messingrelief-Markern / Obsidian sample dungeon with wall torches, party, notes and brass relief markers](docs/animations-preview-brass.png)
 
 *„Das alte Gewölbe“: Die eingebaute Beispielkarte lässt sich ohne installiertes Spiel ausprobieren. / Try the built-in sample dungeon without installing a game.*
 
-**Aktueller Download / Current download: v0.3.3.** [Änderungen / Release notes](https://github.com/Apenotis/WhereAreWe-Mapper/releases/tag/v0.3.3)
+**Aktueller Download / Current download: v0.3.3.** [Änderungen / Release notes](https://github.com/Apenotis/WhereAreWe-Companion/releases/tag/v0.3.3)
 
 *Die aktuelle öffentliche Version kann noch den bisherigen Namen „WhereAreWe Mapper“ anzeigen. / The current public build may still display the previous name “WhereAreWe Mapper”.*
 
@@ -18,7 +18,7 @@
 <details>
 <summary><strong>Entwicklungsstand nach Spiel · Development status by game</strong></summary>
 
-**Stand / Snapshot: 9. Dezember 2026.** Die Tabelle zeigt den Prüfstand für kommende Builds, nicht den Funktionsumfang des aktuellen [Downloads](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest). / This table tracks verification for upcoming builds, not the features of the current [download](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest).
+**Stand / Snapshot: 9. Dezember 2026.** Die Tabelle zeigt den Prüfstand für kommende Builds, nicht den Funktionsumfang des aktuellen [Downloads](https://github.com/Apenotis/WhereAreWe-Companion/releases/latest). / This table tracks verification for upcoming builds, not the features of the current [download](https://github.com/Apenotis/WhereAreWe-Companion/releases/latest).
 
 | Spiel / Game | Bestätigt / Verified | Teilgeprüft / Partial | Prüfumfang / Scope |
 | --- | ---: | ---: | --- |
@@ -57,7 +57,7 @@ Die App läuft neben dem Spiel. Sie zeigt die Position und Blickrichtung deiner 
 
 ### In drei Schritten loslegen
 
-1. Lade das [aktuelle Windows-x64-ZIP](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest) herunter und entpacke es vollständig. Voraussetzung ist die **.NET 8 Desktop Runtime (x64)**.
+1. Lade das [aktuelle Windows-x64-ZIP](https://github.com/Apenotis/WhereAreWe-Companion/releases/latest) herunter und entpacke es vollständig. Voraussetzung ist die **.NET 8 Desktop Runtime (x64)**.
 2. Starte `WhereAreWe.Wpf.exe`. Mit **Beispielkarte** kannst du den Mapper direkt ausprobieren.
 3. Starte dein Spiel separat und beginne eine Partie oder lade im Spiel einen Spielstand. Mit **Gruppe folgen** behältst du die Gruppe im Blick. Die Karte lässt sich mit gedrückter linker Maustaste verschieben und mit dem Mausrad zoomen.
 
@@ -77,7 +77,7 @@ The app runs alongside the game. It tracks position, facing and explored areas w
 
 ### Quick start
 
-1. Download the [latest Windows x64 ZIP](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest) and fully extract it. The app requires the **.NET 8 Desktop Runtime (x64)**.
+1. Download the [latest Windows x64 ZIP](https://github.com/Apenotis/WhereAreWe-Companion/releases/latest) and fully extract it. The app requires the **.NET 8 Desktop Runtime (x64)**.
 2. Run `WhereAreWe.Wpf.exe` and select **Example map** to try the controls without a game.
 3. Run your game separately and start or load a session in the game. Use **Follow party** to track the group, drag with the left mouse button to pan, and scroll to zoom.
 
