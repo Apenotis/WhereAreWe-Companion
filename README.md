@@ -28,7 +28,7 @@
 | Eye of the Beholder III | 🟢 7/7 | – | Original-GOG-DOSBox, EN / verified |
 | Might & Magic I | 🟢 7/7 | – | Original-GOG-DOSBox (EN) und ScummVM 2026.4.0; Hauptquest-Hilfe mit getrennten Live-Prüfständen bestätigt, kein durchgehender DOS-Lauf / quest guide verified with separate live checkpoints, not a continuous DOS run |
 | Might & Magic II | 🟢 7/7 | 0 | Original-GOG-DOSBox EN, Companion DE/EN; Spielstände, Türen, Ortsmarken, 4K-Desktop und natives Schlussrätsel geprüft. / Original GOG DOSBox EN, Companion DE/EN; save restore, doors, landmarks, 4K desktop and the native final riddle verified. |
-| Might & Magic III: Isles of Terra | 🟡 1/7 | 5 | Original-GOG-DOSBox 0.74-2.1 DE: Ingame-Menüs geprüft, Live-Wechsel Fountain Head ↔ Oberwelt bestätigt; EN und Spielstandbindung offen. / Stock GOG DOSBox 0.74-2.1 DE: native menus checked, live Fountain Head ↔ overworld tested; EN and save binding pending. |
+| Might & Magic III: Isles of Terra | 🟡 2/7 | 4 | Original-GOG-DOSBox 0.74-2.1 DE: Stadt, Oberwelt, Verlies und getrennte Live-/Archivbibliothek geprüft; genaue Notizbindung und EN offen. / Stock GOG DOSBox 0.74-2.1 DE: town, overworld, dungeon and separate live/archive library tested; exact save-note binding and EN pending. |
 | Might & Magic IV: Clouds of Xeen | 🟡 0/7 | 3 | GOG-DOSBox und ScummVM / Einzelstart · standalone |
 | Might & Magic V: Darkside of Xeen | 🟡 0/7 | 3 | GOG-DOSBox und ScummVM / Einzelstart · standalone |
 | World of Xeen (IV + V) | 🟡 0/7 | 3 | GOG-DOSBox und ScummVM / Kombiversion · combined edition |
