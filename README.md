@@ -18,7 +18,7 @@
 <details>
 <summary><strong>Entwicklungsstand nach Spiel · Development status by game</strong></summary>
 
-**Stand / Snapshot: 9. Dezember 2026.** Die Tabelle zeigt den Prüfstand für kommende Builds, nicht den Funktionsumfang des aktuellen [Downloads](https://github.com/Apenotis/WhereAreWe-Companion/releases/latest). / This table tracks verification for upcoming builds, not the features of the current [download](https://github.com/Apenotis/WhereAreWe-Companion/releases/latest).
+**Stand / Snapshot: 11. Dezember 2026.** Die Tabelle zeigt den Prüfstand für kommende Builds, nicht den Funktionsumfang des aktuellen [Downloads](https://github.com/Apenotis/WhereAreWe-Companion/releases/latest). / This table tracks verification for upcoming builds, not the features of the current [download](https://github.com/Apenotis/WhereAreWe-Companion/releases/latest).
 
 | Spiel / Game | Bestätigt / Verified | Teilgeprüft / Partial | Prüfumfang / Scope |
 | --- | ---: | ---: | --- |
@@ -28,7 +28,7 @@
 | Eye of the Beholder III | 🟢 7/7 | – | Original-GOG-DOSBox, EN / verified |
 | Might & Magic I | 🟢 7/7 | – | Original-GOG-DOSBox (EN) und ScummVM 2026.4.0; Hauptquest-Hilfe mit getrennten Live-Prüfständen bestätigt, kein durchgehender DOS-Lauf / quest guide verified with separate live checkpoints, not a continuous DOS run |
 | Might & Magic II | 🟢 7/7 | 0 | Original-GOG-DOSBox EN, Companion DE/EN; Spielstände, Türen, Ortsmarken, 4K-Desktop und natives Schlussrätsel geprüft. / Original GOG DOSBox EN, Companion DE/EN; save restore, doors, landmarks, 4K desktop and the native final riddle verified. |
-| Might & Magic III: Isles of Terra | 🟡 3/7 | 4 | Original-GOG-DOSBox 0.74-2.1 DE: Karten, Spielstand-Notizen und automatische Hilfe zum nativ gewählten Zauber live geprüft. Fallgitter, Grube und Leiter geprüft; weitere Barrieren, Questschritte und englisches Original offen. / Stock GOG DOSBox 0.74-2.1 DE: maps, save-bound notes and automatic help for the spell selected in-game verified live. Portcullis, pit and ladder tested; further barriers, quest steps and the English game remain open. |
+| Might & Magic III: Isles of Terra | 🟡 3/7 | 4 | Original-GOG-DOSBox 0.74-2.1: Deutsche Karten und Spielstand-Notizen geprüft; Lagerhausgitter live geöffnet, durchquert und zurückgeladen. Englische GOG-Ausgabe 1.03 gestartet, Fountain Head → Oberwelt und Rückladen geprüft. Automatische Zauberhilfe DE/EN, in EN auch im Kampf. Weitere Barrieren, Questschritte und EN-Notizabnahme offen. / Stock GOG DOSBox 0.74-2.1: German maps and save-bound notes verified; storehouse portcullis opened, crossed and reset by reload. English GOG 1.03 start, Fountain Head to overworld and reload verified. Automatic spell help in DE/EN, including combat in EN. More barriers, quest steps and English save-note validation pending. |
 | Might & Magic IV: Clouds of Xeen | 🟡 0/7 | 3 | GOG-DOSBox und ScummVM / Einzelstart · standalone |
 | Might & Magic V: Darkside of Xeen | 🟡 0/7 | 3 | GOG-DOSBox und ScummVM / Einzelstart · standalone |
 | World of Xeen (IV + V) | 🟡 0/7 | 3 | GOG-DOSBox und ScummVM / Kombiversion · combined edition |
