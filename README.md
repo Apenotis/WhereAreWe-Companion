@@ -34,7 +34,7 @@
 | World of Xeen (IV + V) | 🟢 7/7 | 0 | GOG-DOSBox DE-Disk/EN-CD: Live-Karte, Bibliothek, Weltenwechsel, Spielstand-Notizen und Türen bestätigt. ScummVM 2026.4.0: EN-CD mit Hin-/Rückreise und passender Spielhilfe geprüft. Zauber-Kontexthilfe in beiden GOG-Ausgaben belegt. Gemeinsames Finale mit unverändertem deutschem DOS-Spielstand nativ bestätigt. / Bundled GOG DOSBox DE disk/EN CD: live maps, library, world travel, save-bound notes and doors verified. English CD round trip and guide verified in ScummVM 2026.4.0. Contextual spell help verified in both GOG editions. Combined ending triggered natively from an unchanged German DOS save. |
 | Schicksalsklinge / Blade of Destiny | 🟡 1/7 | 6 | Original-DOSBox 0.74, DE/EN-Stichproben; Ingame-Abgrenzung bestätigt / stock DOSBox, DE/EN spot checks; in-game scope verified (2026-12-11) |
 | Sternenschweif / Star Trail | 🟡 1/7 | 6 | Original-DOSBox 0.74, DE/EN-Stichproben; Ingame-Abgrenzung bestätigt / stock DOSBox, DE/EN spot checks; in-game scope verified (2026-12-11) |
-| Schatten über Riva / Shadows over Riva | 🟡 1/7 | 6 | Original-DOSBox 0.74, DE/EN-Stichproben; Ingame-Abgrenzung bestätigt / stock DOSBox, DE/EN spot checks; in-game scope verified (2026-12-11) |
+| Schatten über Riva / Shadows over Riva | 🟡 2/7 | 5 | Original-DOSBox 0.74, DE/EN: Spielstand-Notizen und Marker nativ geprüft / notes and markers verified with native saves and reloads (2026-12-11) |
 | Legend of Grimrock I | 🟡 0/7 | 3 | Steam · Windows nativ / native |
 | Legend of Grimrock II | 🟡 0/7 | 4 | Steam · Windows nativ / native |
 | Underkeep | 🟡 0/7 | 3 | Steam · Windows nativ / native |
