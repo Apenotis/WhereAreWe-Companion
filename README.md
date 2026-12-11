@@ -34,7 +34,7 @@
 | World of Xeen (IV + V) | 🟢 7/7 | 0 | GOG-DOSBox DE-Disk/EN-CD: Live-Karte, Bibliothek, Weltenwechsel, Spielstand-Notizen und Türen bestätigt. ScummVM 2026.4.0: EN-CD mit Hin-/Rückreise und passender Spielhilfe geprüft. Zauber-Kontexthilfe in beiden GOG-Ausgaben belegt. Gemeinsames Finale mit unverändertem deutschem DOS-Spielstand nativ bestätigt. / Bundled GOG DOSBox DE disk/EN CD: live maps, library, world travel, save-bound notes and doors verified. English CD round trip and guide verified in ScummVM 2026.4.0. Contextual spell help verified in both GOG editions. Combined ending triggered natively from an unchanged German DOS save. |
 | Schicksalsklinge / Blade of Destiny | 🟡 3/7 | 4 | Original-DOSBox 0.74: Thorwal und Alte Zwingfeste live samt Kartenbibliothek und Rückkehr / live map switch, library and return; save notes DE/EN (2026-12-11) |
 | Sternenschweif / Star Trail | 🟡 3/7 | 4 | Original-DOSBox 0.74: Schmiede ↔ Abschnitt 6A, Kartenbibliothek und Live-Rückkehr / native map transition, library and return; save notes DE/EN (2026-12-11) |
-| Schatten über Riva / Shadows over Riva | 🟡 3/7 | 4 | Original-DOSBox 0.74: Gruft und Boronsacker live samt Kartenbibliothek und Rückkehr / live map switch, library and return; save notes DE/EN (2026-12-11) |
+| Schatten über Riva / Shadows over Riva | 🟡 4/7 | 3 | Original-DOSBox 0.74: Fallgitter, Kryptasymbole und Kartenlegende im vereinbarten Umfang / verified symbols and contextual legend (2026-12-11) |
 | Legend of Grimrock I | 🟡 0/7 | 3 | Steam · Windows nativ / native |
 | Legend of Grimrock II | 🟡 0/7 | 4 | Steam · Windows nativ / native |
 | Underkeep | 🟡 0/7 | 3 | Steam · Windows nativ / native |
