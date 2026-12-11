@@ -29,9 +29,9 @@
 | Might & Magic I | 🟢 7/7 | – | Original-GOG-DOSBox (EN) und ScummVM 2026.4.0; Hauptquest-Hilfe mit getrennten Live-Prüfständen bestätigt, kein durchgehender DOS-Lauf / quest guide verified with separate live checkpoints, not a continuous DOS run |
 | Might & Magic II | 🟢 7/7 | 0 | Original-GOG-DOSBox EN, Companion DE/EN; Spielstände, Türen, Ortsmarken, 4K-Desktop und natives Schlussrätsel geprüft. / Original GOG DOSBox EN, Companion DE/EN; save restore, doors, landmarks, 4K desktop and the native final riddle verified. |
 | Might & Magic III: Isles of Terra | 🟢 7/7 | 0 | Companion-Abnahme in Original-GOG-DOSBox 0.74-2.1 DE/EN: Live-Karte, Spielstand-Notizen, geprüfte Symbole, Komplettlösung, Hinweise und Zauberhilfe auch im Kampf. Native Schlusssequenz bis zum Finalscore mit isoliertem Prüfstand bestätigt; kein kompletter Spieldurchlauf und keine neue Downloadfreigabe. / Companion acceptance in stock GOG DOSBox 0.74-2.1 DE/EN: live map, save-bound notes, verified symbols, walkthrough, hints and contextual spells including combat. Native finale verified through its final score with isolated test saves; not a full playthrough or a new downloadable release. |
-| Might & Magic IV: Clouds of Xeen | 🟡 0/7 | 3 | GOG-DOSBox und ScummVM / Einzelstart · standalone |
+| Might & Magic IV: Clouds of Xeen | 🟡 0/7 | 3 | Einzelstart nicht live bestätigt. Cloudside-Befunde im GOG-Verbund stehen unter World of Xeen. / Standalone not yet verified live. See World of Xeen for the included Cloudside campaign. |
 | Might & Magic V: Darkside of Xeen | 🟡 0/7 | 3 | GOG-DOSBox und ScummVM / Einzelstart · standalone |
-| World of Xeen (IV + V) | 🟡 0/7 | 3 | GOG-DOSBox und ScummVM / Kombiversion · combined edition |
+| World of Xeen (IV + V) | 🟡 0/7 | 6 | Cloudside: Vertigo mit Karte, nativem Rückladen und Spielhilfe DE/EN in der mitgelieferten GOG-DOSBox geprüft. Weitere Gebiete, Darkside und Weltenwechsel offen. / Cloudside: Vertigo mapping, native reload and game guide verified in DE/EN with bundled GOG DOSBox. Further areas, Darkside and switching worlds pending. |
 | Schicksalsklinge / Blade of Destiny | 🟡 0/7 | 6 | Steam Classic · DOSBox · DE/EN |
 | Sternenschweif / Star Trail | 🟡 0/7 | 5 | Steam Classic · DOSBox · DE/EN |
 | Schatten über Riva / Shadows over Riva | 🟡 0/7 | 5 | Steam Classic · DOSBox · DE/EN |
