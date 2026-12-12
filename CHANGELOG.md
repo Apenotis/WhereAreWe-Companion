@@ -10,7 +10,7 @@
 - **Hilfe ohne unnötige Spoiler:** gestufte Rätselhinweise, Kartenmarkierungen und Zauber- oder Gegenstandslexika, jeweils dort, wo sie unterstützt werden.
 - **16 geprüfte Spiele und Varianten:** von Might & Magic und der Nordlandtrilogie bis zu Eye of the Beholder, Lands of Lore, Legend of Grimrock und Underkeep. Die [Kompatibilitätsliste](https://github.com/Apenotis/WhereAreWe-Companion#compatibility) nennt die geprüften Ausgaben.
 
-[35 Sekunden Showcase ansehen](https://github.com/Apenotis/WhereAreWe-Companion/releases/download/v1.0.0/WhereAreWe-Companion-Showcase.mp4)
+[35 Sekunden Showcase ansehen](https://youtu.be/xx5lcUubQ3c)
 
 **Starten:** `WhereAreWe-Companion-v1.0.0-Windows-x64.zip` vollständig entpacken und im Ordner `WhereAreWe-Companion` die Datei `WhereAreWe Companion.exe` starten. .NET ist enthalten. Spiele und Emulatoren sind nicht enthalten. Die Beispielkarte funktioniert ohne Spiel.
 
@@ -26,7 +26,7 @@ Das ZIP mit **Mapper** im Namen ist für den bisherigen Updater, nicht für Neui
 - **Help at your own pace:** staged puzzle hints, map pins, and spell or item references where supported.
 - **16 tested games and variants:** from Might & Magic and Realms of Arkania to Eye of the Beholder, Lands of Lore, Legend of Grimrock, and Underkeep. See the [compatibility list](https://github.com/Apenotis/WhereAreWe-Companion#compatibility) for tested editions.
 
-[Watch the 35-second showcase](https://github.com/Apenotis/WhereAreWe-Companion/releases/download/v1.0.0/WhereAreWe-Companion-Showcase.mp4)
+[Watch the 35-second showcase](https://youtu.be/xx5lcUubQ3c)
 
 **Getting started:** Extract `WhereAreWe-Companion-v1.0.0-Windows-x64.zip` in full, then run `WhereAreWe Companion.exe` inside the `WhereAreWe-Companion` folder. .NET is included. Games and emulators are not. You can try the example map without a game.
 
