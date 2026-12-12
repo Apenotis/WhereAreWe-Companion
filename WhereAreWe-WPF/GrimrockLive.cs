@@ -18,11 +18,11 @@ internal sealed class GrimrockLive(SafeProcessHandle handle, uint partySlot, boo
     private readonly Dictionary<uint, string> keys = new();
     private uint featureMap;
     private GrimrockSave.MapFeature[] mapFeatures = [];
-    private readonly List<(uint Entity, uint Component, int Block, int Side)> doors = [];
+    private readonly List<(uint Entity, uint Component, int Block, int Side, bool BreakableCage)> doors = [];
     internal bool SecondGame => secondGame;
 
     internal sealed record Sample(int Level, int Block, DungeonFacing Facing, string? Title, byte[] Cells,
-        GrimrockSave.MapFeature[] Features, bool SecondGame, (int X, int Y, int Depth)? Region);
+        GrimrockSave.MapFeature[] Features, bool SecondGame, (int X, int Y, int Depth)? Region, uint MapIdentity, uint PartyIdentity = 0);
 
     internal static GrimrockLive? Connect(Process process)
     {
@@ -106,8 +106,8 @@ internal sealed class GrimrockLive(SafeProcessHandle handle, uint partySlot, boo
         string? title = Pointer(map, "name", StringTag, out uint nameAddress) ? ReadKey(nameAddress) : null;
         if (string.IsNullOrWhiteSpace(title) || title.Equals("Menu", StringComparison.OrdinalIgnoreCase))
             return null;
-        if (mapAddress != featureMap && Pointer(map, "entities", TableTag, out uint entities)
-            && ReadFeatures(entities, level, mapAddress) is { } found)
+        bool hasEntities = Pointer(map, "entities", TableTag, out uint entities);
+        if (mapAddress != featureMap && hasEntities && ReadFeatures(entities, level, mapAddress) is { } found)
         {
             featureMap = mapAddress;
             mapFeatures = found;
@@ -116,8 +116,8 @@ internal sealed class GrimrockLive(SafeProcessHandle handle, uint partySlot, boo
             ? ReadRegion(coords) : null;
         var features = featureMap == mapAddress ? mapFeatures : [];
         if (secondGame && featureMap == mapAddress && doors.Count > 0)
-            features = [.. features, .. ReadDoors()];
-        return new Sample(level, block, (DungeonFacing)facing, title, cells, features, secondGame, region);
+            features = [.. features, .. ReadDoors(hasEntities ? entities : 0)];
+        return new Sample(level, block, (DungeonFacing)facing, title, cells, features, secondGame, region, mapAddress, U32(slot, 0));
     }
 
     private (int, int, int)? ReadRegion(uint address)
@@ -139,19 +139,24 @@ internal sealed class GrimrockLive(SafeProcessHandle handle, uint partySlot, boo
         return (coordinates[0], coordinates[1], coordinates[2]);
     }
 
-    private GrimrockSave.MapFeature[]? ReadFeatures(uint address, int level, uint mapAddress)
+    private byte[]? ReadEntityEntries(uint address)
     {
         var header = ReadBytes(address, 32);
         if (header.Length != 32 || header[5] != 11 || U32(header, 24) is 0 or > 4097)
             return null;
         int length = (int)U32(header, 24) * 8;
         var entries = ReadBytes(U32(header, 8), length);
-        if (entries.Length != length)
+        return entries.Length == length ? entries : null;
+    }
+
+    private GrimrockSave.MapFeature[]? ReadFeatures(uint address, int level, uint mapAddress)
+    {
+        if (ReadEntityEntries(address) is not { } entries)
             return null;
-        var types = new Dictionary<uint, (DungeonTileFeature Floor, DungeonWallFeature Wall, string? Marker)>();
+        var types = new Dictionary<uint, (DungeonTileFeature Floor, DungeonWallFeature Wall, string? Marker, bool BreakableCage)>();
         var features = new List<GrimrockSave.MapFeature>();
         doors.Clear();
-        for (int offset = 0; offset < length; offset += 8)
+        for (int offset = 0; offset < entries.Length; offset += 8)
         {
             if (U32(entries, offset + 4) != TableTag)
                 continue;
@@ -165,7 +170,8 @@ internal sealed class GrimrockLive(SafeProcessHandle handle, uint partySlot, boo
                 if (Pointer(definition, "name", StringTag, out uint name) && ReadKey(name) is { } text)
                 {
                     var (floor, wall) = secondGame ? Grimrock2Save.FeatureFor(text) : GrimrockSave.FeatureFor(text);
-                    type = (floor, wall, secondGame ? Grimrock2Save.MarkerFor(text) : GrimrockSave.MarkerFor(text));
+                    type = (floor, wall, secondGame ? Grimrock2Save.MarkerFor(text) : GrimrockSave.MarkerFor(text),
+                        secondGame && text == "prison_cage_door_breakable");
                 }
                 types.Add(arch, type);
             }
@@ -175,11 +181,11 @@ internal sealed class GrimrockLive(SafeProcessHandle handle, uint partySlot, boo
                 || !Number(entity, "y", 0, Size - 1, out int y) || !Number(entity, "facing", 0, 3, out int facing))
                 continue;
             int block = y * Size + x;
-            if (type is not (DungeonTileFeature.None, DungeonWallFeature.None, null))
+            if (type is not (DungeonTileFeature.None, DungeonWallFeature.None, null, _))
                 features.Add(new GrimrockSave.MapFeature(block, facing, type.Floor, type.Wall, type.Marker));
             if (secondGame && Pointer(entity, "components", TableTag, out uint components)
                 && FindDoor(components) is uint door)
-                doors.Add((entityAddress, door, block, facing));
+                doors.Add((entityAddress, door, block, facing, type.BreakableCage));
         }
         return features.ToArray();
     }
@@ -202,10 +208,22 @@ internal sealed class GrimrockLive(SafeProcessHandle handle, uint partySlot, boo
         return null;
     }
 
-    private IEnumerable<GrimrockSave.MapFeature> ReadDoors()
+    private IEnumerable<GrimrockSave.MapFeature> ReadDoors(uint entities)
     {
+        // A broken cage panel can leave behind a readable Lua object with state "closed".
+        // Only the map entity list tells us whether that panel is still present.
+        HashSet<uint>? activeEntities = null;
+        if (doors.Any(door => door.BreakableCage) && ReadEntityEntries(entities) is { } entries)
+        {
+            activeEntities = [];
+            for (int offset = 0; offset < entries.Length; offset += 8)
+                if (U32(entries, offset + 4) == TableTag)
+                    activeEntities.Add(U32(entries, offset));
+        }
         foreach (var door in doors)
         {
+            if (door.BreakableCage && activeEntities?.Contains(door.Entity) == false)
+                continue;
             var fields = ReadTable(door.Component, "go", "state");
             if (!Pointer(fields, "go", TableTag, out uint owner) || owner != door.Entity
                 || !Pointer(fields, "state", StringTag, out uint state))

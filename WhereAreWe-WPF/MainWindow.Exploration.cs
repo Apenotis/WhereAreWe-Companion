@@ -44,7 +44,8 @@ public partial class MainWindow
             (1, DemoTeleporter) => new(2, DemoTeleporterArrival),
             (2, DemoTeleporterArrival) => new(1, DemoTeleporter),
             _ => null
-        } : imported == null ? CurrentExploration.Transitions.GetValueOrDefault($"{level}:{block}") : NativeTransition(level, block);
+        } : imported == null ? (HasLiveEobNotes ? eobLiveTransitions : ClassicActiveNotes.Transitions).GetValueOrDefault($"{level}:{block}")
+            : NativeTransition(level, block);
         return target != null && MapForLevel(target.Level)?.Tiles.Contains(target.Block) == true ? target : null;
     }
 

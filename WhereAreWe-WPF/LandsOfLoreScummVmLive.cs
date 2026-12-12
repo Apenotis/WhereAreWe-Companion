@@ -16,7 +16,7 @@ internal sealed record LandsOfLoreLiveFrame(int Area, int Party, DungeonFacing F
 
 internal sealed record LandsOfLoreArchivedArea(int Area, byte[] WallChanges, int[] Visited);
 
-internal sealed class LandsOfLoreScummVmLive : IDisposable
+internal sealed partial class LandsOfLoreScummVmLive : IDisposable
 {
     // One verified Windows x64 release. Never apply these RVAs to an unrecognized image.
     private const string VerifiedSha256 = "9ACC778864AC4964F2366A7B501DF3DED8D8C340A786DAF0FE40116FE3C688B6";
@@ -193,6 +193,57 @@ internal sealed class LandsOfLoreScummVmLive : IDisposable
             Read(engine+PartyFields,stateAgain)&&state.AsSpan().SequenceEqual(stateAgain)&&
             Read(image+EngineSlot,invActorPtr)&&BinaryPrimitives.ReadInt64LittleEndian(invActorPtr)==engine&&
             LandsOfLoreInventory.Decode(invCarried,invActors,invObjects,true,out inventory);
+    }
+
+    // LoLEngine::_availableSpells[8] for the verified ScummVM executable.
+    // The following fields are the selected slot and spell-properties pointer;
+    // its pointed-to record names and mana values independently verified this offset.
+    private const int SpellbookField = 0x4660;
+    // Same packed bytes as the serializer, matched to a live save on VerifiedSha256.
+    private const int GameFlagsField = 0x1bc;
+    private readonly byte[] questFlags=new byte[LandsOfLoreHelpProgress.BytesNeeded],questFlagsAgain=new byte[LandsOfLoreHelpProgress.BytesNeeded];
+
+    internal LoreHelpProgress ReadHelpProgress(LandsOfLoreLiveFrame? frame=null)
+    {
+        if(!HasGameWindow || !Read(image+EngineSlot,pointer)) return LoreHelpProgress.None;
+        long engine=BinaryPrimitives.ReadInt64LittleEndian(pointer);
+        if(!ValidPointer(engine) || !Read(engine,vtable) || BinaryPrimitives.ReadInt64LittleEndian(vtable)!=image+Vtable ||
+           !Read(engine+PartyFields,state) || state[0] is <1 or >29 || Word(state,2)>=1024 ||
+           !Read(engine+GameFlagsField,questFlags) || !Read(engine+GameFlagsField,questFlagsAgain) ||
+           !questFlags.AsSpan().SequenceEqual(questFlagsAgain) || !Read(engine+PartyFields,stateAgain) ||
+           !state.AsSpan().SequenceEqual(stateAgain) || !Read(image+EngineSlot,pointer) ||
+           BinaryPrimitives.ReadInt64LittleEndian(pointer)!=engine) return LoreHelpProgress.None;
+        var geometry=frame!=null && state[0]==frame.Area && Word(state,2)==frame.Party
+            ? LandsOfLoreHelpProgress.Geometry(frame.Area,frame.Walls,frame.Flags,frame.Party) : LoreHelpProgress.None;
+        return LandsOfLoreHelpProgress.Decode(questFlags,geometry);
+    }
+
+    internal bool TryReadSpellbook(out int[] spellIds)
+    {
+        spellIds=[];
+        if (!HasGameWindow || !Read(image+EngineSlot,pointer)) return false;
+        long engine=BinaryPrimitives.ReadInt64LittleEndian(pointer);
+        byte[] book=new byte[8], bookAgain=new byte[8];
+        if (!ValidPointer(engine) || !Read(engine,vtable) || BinaryPrimitives.ReadInt64LittleEndian(vtable)!=image+Vtable ||
+            !Read(engine+PartyFields,state) || state[0] is <1 or >29 || Word(state,2)>=1024 || Word(state,4)>3 ||
+            !Read(engine+SpellbookField,book) || !Read(engine+SpellbookField,bookAgain) ||
+            !book.AsSpan().SequenceEqual(bookAgain) || !Read(engine+PartyFields,stateAgain) ||
+            !state.AsSpan().SequenceEqual(stateAgain) || !Read(image+EngineSlot,pointer) ||
+            BinaryPrimitives.ReadInt64LittleEndian(pointer)!=engine || book[0]!=0 || book[7]!=255)
+            return false;
+        var available=new List<int>(7);
+        int seen=0;
+        bool atEnd=false;
+        for (int i=0;i<7;i++)
+        {
+            int spell=book[i];
+            if (spell==255) { atEnd=true; continue; }
+            if (atEnd || spell>6 || (seen & (1<<spell))!=0) return false;
+            seen|=1<<spell;
+            available.Add(spell);
+        }
+        spellIds=available.ToArray();
+        return true;
     }
 
     private static int Word(byte[] b,int at) => BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(at));

@@ -49,7 +49,8 @@ internal static class GrimrockZoomChecks
     }
     private static void Verify(LevelMap map,string label)
     {
-        const int width=1100,height=780;
+        bool wide = Environment.GetEnvironmentVariable("MAPPER_GRIMROCK_4K_RENDER") == "1";
+        int width=wide ? 3840 : 1100, height=wide ? 2160 : 780;
         var cells=map.Tiles.Order().ToArray();
         Need(cells.Length>4,"Requires multiple explored tiles.");
         var canvas=new MapCanvas{Map=map,Party=cells[0],Facing=DungeonFacing.North};
@@ -72,7 +73,7 @@ internal static class GrimrockZoomChecks
         var original=Pixels();
         var scene=f.GetValue(canvas);
         Need(scene!=null,"Missing original world drawing.");
-        var mouse=new Point(680,335);
+        var mouse=new Point(width*.618,height*.429);
         var partyVisual=(DrawingVisual)typeof(MapCanvas).GetField("worldParty",field)!.GetValue(canvas)!;
         var fog=(DrawingVisual)typeof(MapCanvas).GetField("fogVisual",field)!.GetValue(canvas)!;
         var floor=(DrawingVisual)typeof(MapCanvas).GetField("worldFloor",field)!.GetValue(canvas)!;
@@ -114,7 +115,7 @@ internal static class GrimrockZoomChecks
         var moved=f.GetValue(canvas)!;
         var recached=(int[])moved.GetType().GetProperty("Tiles")!.GetValue(moved)!;
         Need(recached.Contains(outside),"Panning to a previously omitted tile must draw it.");
-        Console.WriteLine($"PASS {label}: at close zoom {cached.Length}/{cells.Length} tiles redrawn; fit cached {oldCached.Length}; moving outside coverage loaded the new region.");
+        Console.WriteLine($"PASS {label} ({width}x{height}): at close zoom {cached.Length}/{cells.Length} tiles redrawn; fit cached {oldCached.Length}; moving outside coverage loaded the new region.");
     }
     private static void VerifyStoneTileReuse()
     {

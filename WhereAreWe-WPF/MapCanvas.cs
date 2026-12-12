@@ -23,6 +23,7 @@ public sealed partial class MapCanvas : FrameworkElement
         worldClip.Children.Add(atmosphereVisual);
         worldClip.Children.Add(reactionVisual);
         worldClip.Children.Add(rivaPlaceFocusVisual);
+        worldClip.Children.Add(loreHintVisual);
         worldClip.Children.Add(worldParty);
         AddVisualChild(fogVisual);
         AddVisualChild(worldClip);
@@ -41,6 +42,7 @@ public sealed partial class MapCanvas : FrameworkElement
     private static readonly Brush Lime = Ink(193, 230, 144);
     private static readonly Brush DarkWallInk = Ink(195, 213, 221);
     private static readonly Pen Door = Stroke(Amber, 3);
+    private static readonly Brush DoorJambShadow = Tint(160, 23, 28, 29);
     private static readonly Pen Grid = Stroke(Ink(69, 95, 105), 0.6);
     private static readonly Pen Selected = Stroke(Mint, 1.5);
     private static readonly Brush ParchmentPaper = CreatePaper(221, 193, 149);
@@ -248,8 +250,13 @@ public sealed partial class MapCanvas : FrameworkElement
         var reference = ReferenceStyle;
         noteWidth = NotePaneWidth;
         var paperArea = new Rect(noteWidth, 0, Math.Max(0, ActualWidth - noteWidth), ActualHeight);
-        mapInkArea = PaperSheetEdge.ContentArea(paperArea, paperSheet);
-        if (paperSheet != 0 && customBackground != null)
+        bool plainVertigo = UsesPlainVertigoBackdrop(Map);
+        mapInkArea = plainVertigo ? paperArea : PaperSheetEdge.ContentArea(paperArea, paperSheet);
+        if (plainVertigo || TownArt(Map) != null)
+            dc.DrawRectangle(TownPaper,null,paperArea);
+        else if (Map is { } preview && UsesThorwalCityPlan(preview))
+            dc.DrawRectangle(ThorwalAtlasPreview ? (ThorwalAtlasPaving ? ThorwalPavedExterior : ThorwalAtlasFog) : ThorwalFog,null,paperArea);
+        else if (paperSheet != 0 && customBackground != null)
             PaperSheetEdge.Draw(dc, paperArea, paperSheet, paperSheetColor, customBackground);
         else
             dc.DrawRectangle(customBackground ?? (UsesSandstoneIcons ? Brushes.Black : Theme==7 ? SilverMapBackground.Value : Theme==8 ? QuillMapBackground.Value : Theme==9 ? EmbossMapBackground.Value : Theme==11 ? ChalkMapBackground.Value : Theme==12 ? ObsidianMapBackground.Value : reference?.Background)
@@ -281,10 +288,12 @@ public sealed partial class MapCanvas : FrameworkElement
             return;
         }
 
-        int left = map.Tiles.Min(tile => tile % map.Width);
-        int top = map.Tiles.Min(tile => tile / map.Width);
-        int right = map.Tiles.Max(tile => tile % map.Width);
-        int bottom = map.Tiles.Max(tile => tile / map.Width);
+        IEnumerable<int> footprint=UsesThorwalCityPlan(map) && ThorwalAtlasPaving
+            ? map.Tiles.Concat(map.ThorwalTerrain.Keys).ToArray() : map.Tiles;
+        int left = footprint.Min(tile => tile % map.Width);
+        int top = footprint.Min(tile => tile / map.Width);
+        int right = footprint.Max(tile => tile % map.Width);
+        int bottom = footprint.Max(tile => tile / map.Width);
         view = new Rect(left, top, right - left + 1, bottom - top + 1);
 
         size = DisplayScale(zoom);
@@ -303,7 +312,7 @@ public sealed partial class MapCanvas : FrameworkElement
         int count = 0, symbolCount = 0;
         foreach (int block in map.VisibleNoteBlocks().Order())
         {
-            if (NoteSymbol(map, block) != null)
+            if (map.Categories.ContainsKey(block) || map.Notes.ContainsKey(block))
                 noteNumbers.Add(block, --symbolCount);
             else if (map.HasReferenceNotes && !map.Notes.ContainsKey(block))
             {
@@ -339,6 +348,21 @@ public sealed partial class MapCanvas : FrameworkElement
             }
             return;
         }
+        if (TownArt(map) is { } town)
+        {
+            DrawMmTownFloor(dc,town,visibleTiles);
+            return;
+        }
+        if (UsesThorwalCityPlan(map))
+        {
+            DrawThorwalCityFloor(dc,map,visibleTiles);
+            return;
+        }
+        if (RivaSchematic)
+        {
+            DrawRivaSchematicFloor(dc,map,visibleTiles);
+            return;
+        }
         Brush? areaAccent = map.Underkeep ? UnderkeepAccent(map.UnderkeepLevelName) : null;
         if (!surface && UsesSandstoneFloor && size >= 8)
             DrawReferenceAssetFloor(dc, map, visibleTiles);
@@ -369,42 +393,60 @@ public sealed partial class MapCanvas : FrameworkElement
     private void DrawMapInk(DrawingContext dc, LevelMap map, ReferencePalette? reference,
         Dictionary<int, int> noteNumbers, Rect mapViewport, int[] visibleTiles, bool surface, bool lightPreview = false)
     {
-        if (!surface)
+        var town=TownArt(map);
+        bool plainVertigo=UsesPlainVertigoBackdrop(map);
+        bool drawFloorShadows=!plainVertigo;
+        var townWall=town!=null ? Stroke(TownBoundary,Math.Clamp(size*.044,.75,1.9)) : null;
+        bool cityPlan=UsesThorwalCityPlan(map) || town!=null;
+        var markets=UsesThorwalCityPlan(map) ? ThorwalMarketAnchors(map) : null;
+        if (!surface && !cityPlan)
             foreach (int block in visibleTiles)
                 if (map.FillAt(block) is { } fill)
-                    dc.DrawRectangle(fill, floorPattern == FloorPattern.Grid ? reference?.Grid ?? Grid : null, Bounds(block));
+                {
+                    // The blue swatch in Eric's Vertigo book denotes solid
+                    // space inside wall runs, not a kind of paving. Blend it
+                    // with the blank field instead of coloring individual
+                    // revealed pieces of the same wall differently.
+                    bool wallInterior=plainVertigo && fill is SolidColorBrush { Color: { R:25,G:25,B:112 } };
+                    dc.DrawRectangle(wallInterior ? TownPaper : fill,
+                        !wallInterior && floorPattern==FloorPattern.Grid ? reference?.Grid ?? Grid : null,Bounds(block));
+                }
 
-        if (size >= 8 && floorPattern is FloorPattern.Rounded or FloorPattern.Slabs or FloorPattern.Cobble or FloorPattern.Crosses)
+        if (!cityPlan && !RivaSchematic && size >= 8 && floorPattern is FloorPattern.Rounded or FloorPattern.Slabs or FloorPattern.Cobble or FloorPattern.Crosses)
             DrawFloorPattern(dc, visibleTiles);
 
-        bool sandstoneWalls=UsesSandstoneWalls && !lightPreview && !surface && RivaArtwork==null && size>=10;
+        bool sandstoneWalls=!cityPlan && UsesSandstoneWalls && !lightPreview && !surface && RivaArtwork==null && size>=10;
         var wallArt=WallIllustration;
-        bool illustratedWalls=wallArt.HasValue && !lightPreview && !surface && RivaArtwork==null && size>=10;
-        var shapedEdges = !lightPreview && reference != null && !surface && !manualWallPattern && !sandstoneWalls && !illustratedWalls
+        bool illustratedWalls=!cityPlan && wallArt.HasValue && !lightPreview && !surface && RivaArtwork==null && size>=10;
+        var shapedEdges = !cityPlan && !lightPreview && reference != null && !surface && !manualWallPattern && !sandstoneWalls && !illustratedWalls
             ? DrawReferenceWalls(dc, map, visibleTiles, reference) : null;
 
         double lineWidth = wallWidth;
         var scaledWall = lineWidth != wallWidth || size < lineWidth * 2
             ? Stroke(wallPen.Brush, Math.Min(lineWidth, Math.Max(.5, size / 2))) : wallPen;
-        if (parchmentRelief && Parchment && !lightPreview && !surface && RivaArtwork == null && size >= 10)
+        if (drawFloorShadows && !cityPlan && parchmentRelief && Parchment && !lightPreview && !surface && RivaArtwork == null && size >= 10)
             DrawParchmentWallRelief(dc, map, visibleTiles, shapedEdges, scaledWall.Thickness);
 
         var detailWall = !lightPreview && wallPattern != WallPattern.Line && size >= 10
             ? Stroke(scaledWall.Brush, Math.Clamp(scaledWall.Thickness * .5, .65, 2)) : null;
+        // The effects switch drives motion only; both modes use the same resting art.
+        bool projectedFixtures = size >= 17 && AtmosphereMap(map);
+        bool projectedLevers = projectedFixtures && ObjectStyle("lever").HasValue;
         HashSet<(int X, int Y, bool Vertical)>? drawnDoors = null, drawnJambControls = null;
+        HashSet<(int Edge, bool Vertical, MmReferenceEdgeKind Kind)>? drawnReferenceBarriers = null;
         if (sandstoneWalls)
         {
-            DrawReferenceAssetShadows(dc,map,visibleTiles);
+            if(drawFloorShadows) DrawReferenceAssetShadows(dc,map,visibleTiles);
             shapedEdges=DrawReferenceAssetMasonry(dc,map,visibleTiles);
         }
-        else if (illustratedWalls)
+        else if (illustratedWalls && wallArt is {} material)
         {
-            DrawIllustratedShadows(dc,map,visibleTiles,wallArt!.Value);
-            shapedEdges=DrawIllustratedWalls(dc,map,visibleTiles,wallArt.Value);
+            if(drawFloorShadows) DrawIllustratedShadows(dc,map,visibleTiles,material);
+            shapedEdges=DrawIllustratedWalls(dc,map,visibleTiles,material);
         }
-        else if (PresetRelief && !lightPreview && !surface && RivaArtwork == null && size >= 10)
+        else if (!cityPlan && PresetRelief && !lightPreview && !surface && RivaArtwork == null && size >= 10)
         {
-            DrawPresetContactShadows(dc,map,visibleTiles);
+            if(drawFloorShadows) DrawPresetContactShadows(dc,map,visibleTiles);
 
             if (!manualWallPattern)
             {
@@ -418,9 +460,20 @@ public sealed partial class MapCanvas : FrameworkElement
             var b = Bounds(block);
             if (map.UnderkeepTerrain.TryGetValue(block, out var terrain))
                 DrawUnderkeepDetail(dc, terrain, Center(b), size);
-            if (!surface && RivaArtwork == null)
+            if (size >= 8 && map.MmReferenceEdges.Count > 0)
+                DrawMmReferenceEdges(dc, map, block, b, ref drawnReferenceBarriers);
+            if ((town!=null || !cityPlan) && !surface && RivaArtwork == null)
             {
                 var corners = new[] { b.TopLeft, b.TopRight, b.BottomRight, b.BottomLeft };
+                for(int axis=0;axis<2;axis++)
+                    if(TryCenteredLoreDoor(map,block,axis,out var centered) &&
+                        !FixtureInMotion(CenteredDoorKey(block,axis),lightPreview,door:true))
+                    {
+                        var (start,end)=CenteredDoorSpan(b,axis);
+                        DrawDoor(dc,centered,start,end,symbolScale:MapSymbolScale);
+                        if (map.CenteredTileDoors.TryGetValue(block*2+axis,out var nativeDoor) && nativeDoor.Locked)
+                            DrawCenteredDoorKeyhole(dc,start,end,MapSymbolScale);
+                    }
                 for (int side = 0; side < 4; side++)
                 {
                     var edge = map.Edge(block, side);
@@ -428,26 +481,42 @@ public sealed partial class MapCanvas : FrameworkElement
                     var end = corners[(side + 1) % 4];
                     if (edge == DungeonEdge.Wall && shapedEdges?.Contains(block * 4 + side) != true)
                     {
-                        bool rough = !lightPreview && wallPattern == WallPattern.Rock && size >= 10;
-                        if (rough)
-                            DrawRockEdge(dc, scaledWall, start, end);
+                        if(townWall!=null)
+                            dc.DrawLine(townWall,start,end);
                         else
-                            dc.DrawLine(scaledWall, start, end);
-                        if (detailWall != null && !rough)
-                            DrawWallPattern(dc, detailWall, start, end);
+                        {
+                            bool rough = !lightPreview && wallPattern == WallPattern.Rock && size >= 10;
+                            if (rough)
+                                DrawRockEdge(dc, scaledWall, start, end);
+                            else
+                                dc.DrawLine(scaledWall, start, end);
+                            if (detailWall != null && !rough)
+                                DrawWallPattern(dc, detailWall, start, end);
+                        }
                     }
                     bool doorway = edge is DungeonEdge.Door or DungeonEdge.DoorOpen;
                     var feature = map.Wall(block, side);
+                    if (feature == DungeonWallFeature.OpenedTerraWall)
+                    {
+                        var key = (block % map.Width + (side == 1 ? 1 : 0),
+                            block / map.Width + (side == 2 ? 1 : 0), (side & 1) != 0);
+                        if ((drawnDoors ??= new()).Add(key))
+                            DrawOpenedTerraWall(dc, start, end, MapSymbolScale);
+                        continue;
+                    }
                     if (doorway)
                     {
+                        if (IsEdgeToNativeDoorTile(map,block,side)) continue;
+                        (start,end)=SternenschweifForgeSymbols.DoorSpan(map,block,side,start,end);
                         // Adjacent explored faces can report the same physical doorway.
                         var key = (block % map.Width + (side == 1 ? 1 : 0),
                             block / map.Width + (side == 2 ? 1 : 0), (side & 1) != 0);
-                        if ((drawnDoors ??= new()).Add(key) &&
-                            !FixtureInMotion(EdgeFixtureKey(block,side,map.Width),lightPreview))
+                        if ((size < 8 || !HasMmReferenceBarrier(map, block, side)) && !EdgeReportsCenteredLoreDoor(map,block,side) &&
+                            (drawnDoors ??= new()).Add(key) &&
+                            !FixtureInMotion(EdgeFixtureKey(block,side,map.Width),lightPreview,door:true))
                         {
-                            if (fixtureEffects && size >= 17 && AtmosphereMap(map))
-                                DrawSwingingDoorSprite(dc,start,end,edge==DungeonEdge.DoorOpen ? 1 : 0,MapSymbolScale);
+                            if (IsTerraPortcullis(map, block, side))
+                                DrawTerraPortcullis(dc, start, end, edge == DungeonEdge.DoorOpen ? 1 : 0, MapSymbolScale);
                             else
                                 DrawDoor(dc, edge, start, end, symbolScale: MapSymbolScale);
                         }
@@ -463,25 +532,28 @@ public sealed partial class MapCanvas : FrameworkElement
                         (feature is not (DungeonWallFeature.Lever or DungeonWallFeature.LeverOn or DungeonWallFeature.LeverOff) ||
                          !FixtureInMotion(int.MinValue+block*4+side,lightPreview)))
                     {
-                        if (fixtureEffects && size >= 17 && AtmosphereMap(map) &&
-                            feature is (DungeonWallFeature.Lever or DungeonWallFeature.LeverOn or DungeonWallFeature.LeverOff))
-                            DrawThrowingLeverSprite(dc,start,end,feature==DungeonWallFeature.Lever ? 0 :
-                                feature==DungeonWallFeature.LeverOn ? 1 : -1,MapSymbolScale);
+                        if (projectedLevers &&
+                            feature is (DungeonWallFeature.LeverOn or DungeonWallFeature.LeverOff))
+                            DrawThrowingLeverSprite(dc,start,end,feature==DungeonWallFeature.LeverOn ? 1 : -1,MapSymbolScale);
                         else
                             DrawWallFeature(dc, feature, start, end, size, MapSymbolScale);
                     }
                 }
                 DrawFloor(dc, map.Floor(block), Center(b), size, MapSymbolScale);
             }
-            if (size >= 13 && map.MarkerAt(block) is { } marker)
+            var townSign=size>=13 && town!=null ? VisibleTownPlace(map,town,block) : null;
+            if (townSign is {} townPlace)
+                DrawMmTownPlace(dc,townPlace,Center(b));
+            else if (size >= 13 && map.MarkerAt(block) is { } marker &&
+                (markets==null || marker!="Ma" || markets.Contains(block)))
             {
                 if (map.Grimrock2 && marker == "GrimrockChest")
                     DrawGrimrockMarker(dc, Center(b), size * .58, crystal: false, symbolScale: MapSymbolScale);
-                else if ((map.Grimrock || map.Grimrock2) && marker == "GrimrockCrystal")
+                else if (marker == "GrimrockCrystal")
                     DrawGrimrockMarker(dc, Center(b), size * .58, crystal: true, symbolScale: MapSymbolScale);
                 else if (map.Underkeep && marker is "T" or "UnderkeepDoorOpen" or "UnderkeepDoorClosed")
                     DrawUnderkeepDoor(dc, marker, Center(b), size, map.UnderkeepDoorDirections.GetValueOrDefault(block), MapSymbolScale);
-                else
+                else if(!DrawBladeTownPlace(dc,map,marker,Center(b),BladeTownPlaceWidth(size,MapSymbolScale)))
                 {
                     var caption = NoteText(marker, Math.Min(14, size * .57) * MapSymbolScale, Brushes.Black, size, true);
                     dc.DrawText(caption, new Point(b.X + (size - caption.Width) / 2, b.Y + (size - caption.Height) / 2));
@@ -489,10 +561,11 @@ public sealed partial class MapCanvas : FrameworkElement
             }
             if (map.UnderkeepLandmarks.TryGetValue(block, out var landmark))
                 DrawUnderkeepLandmark(dc, landmark, Center(b), size);
-            if (noteNumbers.TryGetValue(block, out int number))
-            {
-                DrawMapNote(dc, map, block, b, number);
-            }
+            // The city sign already identifies a reference note on this tile.
+            // Keep user-authored markers above it and preserve the same hit area.
+            if (noteNumbers.ContainsKey(block) &&
+                (townSign==null || map.Notes.ContainsKey(block) || map.Categories.ContainsKey(block)))
+                DrawMapNote(dc, map, block, b);
             if (size >= 12 && CanJumpTransition?.Invoke(block) == true)
                 dc.DrawEllipse(null, Stroke(WaterInk, 1.4), Center(b), size * .39, size * .39);
             if (block == Selection)
@@ -501,7 +574,9 @@ public sealed partial class MapCanvas : FrameworkElement
         if (!lightPreview && size >= 12 && map.Geometry is { LorePlaces.Length: >0 } loreGeometry)
             foreach (var place in loreGeometry.LorePlaces)
                 if (place.VisibleTile(map.Tiles) is int tile && mapViewport.IntersectsWith(Bounds(tile)))
-                    DrawLorePlace(dc,place,Center(Bounds(tile)),LorePlaceSymbolExtent(size,MapSymbolScale,UsesSandstoneIcons));
+                    DrawLorePlace(dc,place,LorePlaceCenter(place,Bounds(tile)),place.ApproachFace>=0
+                        ? Math.Min(LorePlaceSymbolExtent(size,MapSymbolScale,UsesSandstoneIcons),size*.69)
+                        : LorePlaceSymbolExtent(size,MapSymbolScale,UsesSandstoneIcons));
         if (RivaPlaces.Length > 0) DrawRivaLandmarks(dc,mapViewport);
         if (size >= 12)
             foreach (var (x, y, text) in map.Reference?.Labels ?? map.Labels)
@@ -561,52 +636,12 @@ public sealed partial class MapCanvas : FrameworkElement
             if(place==rivaPlaceFocus)continue; // the selected label is in the foreground layer
             Point pin=zero+new Vector(place.Center.X*size,place.Center.Y*size);
             if(!viewport.Contains(pin))continue;
-            if(place.Kind is "door-open" or "door-shut" or "stairs" or "gate-open" or "gate-shut" or "rubble" or "passage-open")
-            {
-                var rim=Stroke(Brushes.Black,1.4);
-                var plate=new Rect(pin.X-7,pin.Y-7,14,14);
-                var color=place.Kind is "door-open" or "gate-open" or "passage-open" ? Ink(143,223,174)
-                    : place.Kind is "door-shut" or "gate-shut" or "rubble" ? Ink(255,174,103) : Ink(130,205,252);
-                dc.DrawRoundedRectangle(back,rim,plate,3,3);
-                var pen=Stroke(color,1.7);
-                if(place.Kind=="stairs")
-                    for(int i=0;i<3;i++)
-                    {
-                        var step=pin+new Vector(-4+i*3,4-i*3);
-                        dc.DrawLine(pen,step,step+new Vector(3,0));
-                        dc.DrawLine(pen,step+new Vector(3,0),step+new Vector(3,-3));
-                    }
-                else if(place.Kind is "gate-shut" or "gate-open")
-                {
-                    var end=place.Kind=="gate-open" ? -1 : 5;
-                    dc.DrawLine(pen,pin+new Vector(-4,-5),pin+new Vector(4,-5));
-                    for(int i=-4;i<=4;i+=4)
-                        dc.DrawLine(pen,pin+new Vector(i,-5),pin+new Vector(i,end));
-                    if(place.Kind=="gate-shut")dc.DrawLine(pen,pin+new Vector(-4,1),pin+new Vector(4,1));
-                }
-                else if(place.Kind=="rubble")
-                {
-                    dc.DrawEllipse(color,null,pin+new Vector(-3,2),2,2);
-                    dc.DrawEllipse(color,null,pin+new Vector(3,2),2,2);
-                    dc.DrawEllipse(color,null,pin+new Vector(0,-2),2,2);
-                }
-                else if(place.Kind=="passage-open")
-                {
-                    dc.DrawLine(pen,pin+new Vector(-4,0),pin+new Vector(4,0));
-                    dc.DrawLine(pen,pin+new Vector(4,0),pin+new Vector(0,-4));
-                    dc.DrawLine(pen,pin+new Vector(4,0),pin+new Vector(0,4));
-                }
-                else
-                {
-                    dc.DrawRectangle(null,pen,new Rect(pin.X-4,pin.Y-5,8,10));
-                    if(place.Kind=="door-open")dc.DrawLine(pen,pin+new Vector(-4,-5),pin+new Vector(0,3));
-                    else dc.DrawEllipse(color,null,pin+new Vector(2,0),1,1);
-                }
-            }
+            double markerWidth=IsRivaObstacle(place.Kind) ? RivaObstacleBadgeWidth(size,MapSymbolScale) : 0;
+            if(markerWidth>0)DrawRivaObstacleGlyph(dc,pin,place.Kind,markerWidth);
             else dc.DrawEllipse(labelInk,outline,pin,4.5,4.5);
-            // At overview scale give each name space; zooming in separates neighbors.
+            // Keep the label outside the badge even when the map symbols are enlarged.
             var name=NoteText(place.Name,11.5,labelInk,205,true);
-            var position=pin+new Vector(8,-7);
+            var position=pin+new Vector(markerWidth>0 ? markerWidth/2+5 : 8,-7);
             var box=new Rect(position-new Vector(4,1),new Size(name.Width+8,name.Height+2));
             if(placed.Any(r=>r.IntersectsWith(box)))continue;
             placed.Add(box);
@@ -615,10 +650,103 @@ public sealed partial class MapCanvas : FrameworkElement
         }
     }
 
+    private static bool IsRivaObstacle(string kind)=>
+        kind is "door-open" or "door-shut" or "stairs" or "gate-open" or "gate-shut" or "rubble" or "passage-open";
+
+    internal (string Kind,string Name)[] RivaObstacleLegend() =>
+        Map?.NoteProfile!=RivaDosLive.Profile ? [] : RivaPlaces
+            .Where(p=>IsRivaObstacle(p.Kind)).Select(p=>(p.Kind,p.Name)).Distinct()
+            .OrderBy(p=>p.Kind,StringComparer.Ordinal).ThenBy(p=>p.Name,StringComparer.Ordinal).ToArray();
+
+    // Keep an overview badge readable, but don't magnify it like world geometry.
+    // The WPF legend intentionally uses a constant swatch size.
+    internal static double RivaObstacleBadgeWidth(double cellSize,double scale)=>
+        Math.Clamp((10+Math.Clamp(cellSize,0,50)*.18)*scale,8,24);
+
+    internal void DrawRivaObstacleGlyph(DrawingContext dc,Point pin,string kind,double width=14)
+    {
+        double magnification=width/14;
+        dc.PushTransform(new ScaleTransform(magnification,magnification,pin.X,pin.Y));
+        var back=Tint(235,24,31,42);
+        var rim=Stroke(Brushes.Black,1.4);
+        var plate=new Rect(pin.X-7,pin.Y-7,14,14);
+        var color=kind is "door-open" or "gate-open" or "passage-open" ? Ink(143,223,174)
+            : kind is "door-shut" or "gate-shut" or "rubble" ? Ink(255,174,103) : Ink(130,205,252);
+        dc.DrawRoundedRectangle(back,rim,plate,3,3);
+        var pen=Stroke(color,1.7);
+        if(kind=="stairs")
+            for(int i=0;i<3;i++)
+            {
+                var step=pin+new Vector(-4+i*3,4-i*3);
+                dc.DrawLine(pen,step,step+new Vector(3,0));
+                dc.DrawLine(pen,step+new Vector(3,0),step+new Vector(3,-3));
+            }
+        else if(kind is "gate-shut" or "gate-open")
+        {
+            var end=kind=="gate-open" ? -1 : 5;
+            dc.DrawLine(pen,pin+new Vector(-4,-5),pin+new Vector(4,-5));
+            for(int i=-4;i<=4;i+=4)
+                dc.DrawLine(pen,pin+new Vector(i,-5),pin+new Vector(i,end));
+            if(kind=="gate-shut")dc.DrawLine(pen,pin+new Vector(-4,1),pin+new Vector(4,1));
+        }
+        else if(kind=="rubble")
+        {
+            dc.DrawEllipse(color,null,pin+new Vector(-3,2),2,2);
+            dc.DrawEllipse(color,null,pin+new Vector(3,2),2,2);
+            dc.DrawEllipse(color,null,pin+new Vector(0,-2),2,2);
+        }
+        else if(kind=="passage-open")
+        {
+            dc.DrawLine(pen,pin+new Vector(-4,0),pin+new Vector(4,0));
+            dc.DrawLine(pen,pin+new Vector(4,0),pin+new Vector(0,-4));
+            dc.DrawLine(pen,pin+new Vector(4,0),pin+new Vector(0,4));
+        }
+        else
+        {
+            dc.DrawRectangle(null,pen,new Rect(pin.X-4,pin.Y-5,8,10));
+            if(kind=="door-open")dc.DrawLine(pen,pin+new Vector(-4,-5),pin+new Vector(0,3));
+            else dc.DrawEllipse(color,null,pin+new Vector(2,0),1,1);
+        }
+        dc.Pop();
+    }
+
+    internal static DungeonTileFeature FacingUnmappedObstacle(LevelMap map, int party, DungeonFacing facing)
+    {
+        if (map.Geometry is null || !map.Tiles.Contains(party)) return DungeonTileFeature.None;
+        int x = party % map.Width, y = party / map.Width;
+        switch (facing)
+        {
+            case DungeonFacing.North: --y; break;
+            case DungeonFacing.East: ++x; break;
+            case DungeonFacing.South: ++y; break;
+            case DungeonFacing.West: --x; break;
+            default: return DungeonTileFeature.None;
+        }
+        if (x < 0 || y < 0 || x >= map.Width || y >= map.Height) return DungeonTileFeature.None;
+        int ahead = y * map.Width + x;
+        if (map.Tiles.Contains(ahead)) return DungeonTileFeature.None;
+        var feature = map.Floor(ahead);
+        return map.Geometry.ShowsBreakableFace(new System.Drawing.Point(party % map.Width, party / map.Width), facing, feature)
+            ? feature : DungeonTileFeature.None;
+    }
+
     private void DrawParty(DrawingContext dc, LevelMap map, Rect mapViewport)
     {
         bool tour = demoWalk && walkingFigure && tourMap == map && tourParty >= 0;
         int displayTile = tour ? tourParty : Party;
+        if (!tour && !PartyDirectionUnknown && size >= 10 &&
+            FacingUnmappedObstacle(map, Party, Facing) is var obstacle && obstacle != DungeonTileFeature.None)
+        {
+            var step = Facing switch
+            {
+                DungeonFacing.North => new Vector(0, -1), DungeonFacing.East => new Vector(1, 0),
+                DungeonFacing.South => new Vector(0, 1), _ => new Vector(-1, 0)
+            };
+            // Mark the approach edge without painting a floor or adding a visited tile.
+            var marker = Center(Bounds(Party)) + step * (size * .50);
+            if (mapViewport.Contains(marker))
+                DrawFloor(dc, obstacle, marker, size * .72, MapSymbolScale);
+        }
         Point? precise = tour ? null : PreciseParty;
         if (displayTile >= 0 && mapViewport.IntersectsWith(Bounds(displayTile)))
         {
@@ -917,7 +1045,7 @@ public sealed partial class MapCanvas : FrameworkElement
         noteOffset = Math.Clamp(noteOffset, 0, maxNoteOffset);
         var listBounds = new Rect(0, top, noteWidth - 4, viewportHeight);
         double y = top - noteOffset;
-        foreach (var (block, number, text, heading, height) in rows)
+        foreach (var (block, _, text, heading, height) in rows)
         {
             double rowTop = y;
             if (heading != null)
@@ -946,10 +1074,7 @@ public sealed partial class MapCanvas : FrameworkElement
             if (block == Selection)
                 dc.DrawRectangle(null, Stroke(ink, 1), row);
             var badgeCenter = new Point(row.X + 3 + badgeSize / 2, row.Y + 13);
-            if (NoteSymbol(map, block) is { } symbol)
-                DrawNoteSymbol(dc, map, block, symbol, badgeCenter, 20);
-            else
-                DrawNoteBadge(dc, badgeCenter, badgeSize * .68, number, NoteInk(map, block));
+            DrawNoteSymbol(dc, map, block, NoteSymbol(map, block), badgeCenter, 20);
             dc.DrawText(text, new Point(row.X + badgeSize + 5, row.Y + 4));
             dc.Pop();
         }
@@ -973,24 +1098,12 @@ public sealed partial class MapCanvas : FrameworkElement
         RedrawScreenNotes();
     }
 
-    private double NoteBadgeDiameter(LevelMap map, int block) =>
-        (map.NoteProfile == RivaDosLive.Profile ? Math.Clamp(size * .31, 12, 19) : Math.Min(19, size * .31))
-            * (map.Notes.ContainsKey(block) ? MapSymbolScale : 1);
-
     private double NoteSymbolSize => IsRivaCity ? Math.Max(17, size * .72) : size * .72;
-    private static double NoteSymbolBox(double size) => Math.Min(size, 25);
+    private static double NoteSymbolBox(double size) => Math.Min(size, 32);
     private readonly Dictionary<(string Symbol, bool Dark, bool Paper, double Dpi), DrawingGroup> classicNoteShapes = new();
 
-    private void DrawMapNote(DrawingContext dc, LevelMap map, int block, Rect field, int number)
-    {
-        if (NoteSymbol(map, block) is { } symbol)
-            DrawNoteSymbol(dc, map, block, symbol, Center(field), NoteSymbolSize, onMap: true);
-        else
-        {
-            double diameter = NoteBadgeDiameter(map, block);
-            DrawNoteBadge(dc, Center(field), diameter, number, NoteInk(map, block));
-        }
-    }
+    private void DrawMapNote(DrawingContext dc, LevelMap map, int block, Rect field) =>
+        DrawNoteSymbol(dc, map, block, NoteSymbol(map, block), Center(field), NoteSymbolSize, onMap: true);
 
     private void DrawNoteSymbol(DrawingContext dc, LevelMap map, int block, string symbol, Point center, double symbolSize, bool onMap = false)
     {
@@ -999,12 +1112,13 @@ public sealed partial class MapCanvas : FrameworkElement
             dc.DrawEllipse(Tint(192, 22, 32, 39), Stroke(Tint(220, 237, 232, 214), 1),
                 center, box * .5, box * .5);
         int category = MainWindow.MarkerCategoryId(map.Categories.GetValueOrDefault(block));
-        if (symbolSize >= 12 && category > 0 && MarkerPreviewSprite?.Invoke(category) is { } sprite)
+        if (category < 0 && symbol == "✎") category = 0;
+        if (symbolSize >= 12 && category >= 0 && MarkerPreviewSprite?.Invoke(category) is { } sprite)
         {
-            dc.DrawImage(sprite, CenteredSpriteRect(center, box));
+            dc.DrawImage(sprite, onMap ? MarkerInkFootprint.Fit(sprite,center,box*.90) : CenteredSpriteRect(center,box));
             return;
         }
-        double inkSize = onMap ? box * .85 : symbolSize * .75;
+        double inkSize = onMap ? box * .90 : symbolSize * .75;
         if (map.Grimrock2 && symbol == "×" && Grimrock2Sprites.Draw(dc, 14, 4, center, inkSize))
             return;
         if (!onMap)
@@ -1071,26 +1185,10 @@ public sealed partial class MapCanvas : FrameworkElement
         dc.Pop();
     }
 
-    private bool HitsNoteMarker(Point point, int block)
-    {
-        Rect field = Bounds(block);
-        var map = Map!;
-        if (NoteSymbol(map, block) != null)
-            return (point - Center(field)).Length <= Math.Max(4, NoteSymbolBox(NoteSymbolSize) * MapSymbolScale / 2);
-        double diameter = NoteBadgeDiameter(map, block);
-        return (point - Center(field)).Length <= Math.Max(4, diameter / 2);
-    }
+    private bool HitsNoteMarker(Point point, int block) =>
+        (point - Center(Bounds(block))).Length <= Math.Max(4, NoteSymbolBox(NoteSymbolSize) * MapSymbolScale / 2);
 
-    private void DrawNoteBadge(DrawingContext dc, Point center, double diameter, int number, Brush fill)
-    {
-        string digits = number.ToString(CultureInfo.CurrentCulture);
-        double fontSize = diameter * (digits.Length <= 2 ? .62 : .47);
-        var text = NoteText(digits, fontSize, Brushes.White, diameter * 1.2, true);
-        dc.DrawEllipse(fill, Stroke(Brushes.White, Math.Min(1, diameter * .07)), center, diameter / 2, diameter / 2);
-        dc.DrawText(text, center - new Vector(text.Width / 2, text.Height / 2));
-    }
-
-    private static string? NoteSymbol(LevelMap map, int block) => map.Categories.GetValueOrDefault(block) switch
+    private static string NoteSymbol(LevelMap map, int block) => map.Categories.GetValueOrDefault(block) switch
     {
         "Hinweis" => "ℹ",
         "Schlüssel" => "🔑",
@@ -1099,7 +1197,7 @@ public sealed partial class MapCanvas : FrameworkElement
         "× Gesperrt" => "×",
         "? Unklar" => "?",
         "! Wichtig" => "!",
-        _ => null
+        _ => map.Categories.ContainsKey(block) || map.Notes.ContainsKey(block) ? "✎" : "ℹ"
     };
 
     internal static string NoteLabel(LevelMap map, int block, string note, bool english)
@@ -1245,51 +1343,43 @@ public sealed partial class MapCanvas : FrameworkElement
         return paper;
     }
 
-    private void DrawDoor(DrawingContext dc, DungeonEdge edge, Point start, Point end, bool knownState = true, double symbolScale = 1, bool frameOnly = false)
+    private void DrawDoor(DrawingContext dc, DungeonEdge edge, Point start, Point end, bool knownState = true, double symbolScale = 1)
     {
         var axis = end - start;
         double length = axis.Length;
-        if (length < 6)
-        {
-            double half = Math.Min(.5, .3 * symbolScale);
-            dc.DrawLine(Parchment ? PaperDoor : Door, Between(start, end, .5 - half), Between(start, end, .5 + half));
-            return;
-        }
+        if (length <= 0) return;
 
-        axis /= length;
-        var across = new Vector(-axis.Y, axis.X);
         var center = Between(start, end, .5);
-        var sprite = knownState && length >= 15
-            ? ConfiguredObjectSprite("door", edge == DungeonEdge.DoorOpen ? "door-open" : "door")
-            : null;
-        double iconSize = DoorSpriteSize(length, symbolScale);
-        double halfWidth = sprite == null ? length * .22 * symbolScale : iconSize * .45;
-        // Keep the flanking strokes within the original doorway edge.
-        double opening = Math.Min(halfWidth, length * .45);
-        var pen = Stroke(ReferenceStyle?.Wall ?? (Parchment ? PaperWallInk : DarkWallInk), Math.Clamp(length * .045, 1, 2.5));
-        dc.DrawLine(pen, start, center - axis * opening);
-        dc.DrawLine(pen, center + axis * opening, end);
-        if (frameOnly) return;
+        var sprite = knownState ? ConfiguredObjectSprite("door","door") : null;
+        double iconSize=Math.Min(DoorSpriteSize(length,symbolScale),length*.92);
+        DrawLayeredDoor(dc,center,iconSize,sprite,edge==DungeonEdge.DoorOpen ? 1 : 0);
+    }
 
-        // A selected variant replaces the classic panel; the wall flanks still show the doorway's orientation.
-        if (sprite != null)
-        {
-            dc.DrawImage(sprite, CenteredSpriteRect(center, iconSize));
-            return;
-        }
+    internal static Rect CenteredDoorKeyhole(Point center,double doorSize,int? doorStyle=null)
+    {
+        // The Sandstone illustration has a gold knob at this spot inside its
+        // padded sprite. Don't guess its location for player-selected styles.
+        bool atKnob=doorStyle==6;
+        var badge=center+(atKnob?new Vector(doorSize*.245,doorSize*.012):new Vector(doorSize*.30,doorSize*.30));
+        return CenteredSpriteRect(badge,doorSize*(atKnob?.30:.34));
+    }
 
-        var left = center - axis * halfWidth;
-        var right = center + axis * halfWidth;
-        var inset = across * Math.Max(length * .08, 1.25) * symbolScale;
-        var panel = new StreamGeometry();
-        using (var path = panel.Open())
+    private void DrawCenteredDoorKeyhole(DrawingContext dc,Point start,Point end,double scale)
+    {
+        double length=(end-start).Length;
+        if(length<=0)return;
+        // A keyhole is part of the one door icon, not a separate wall marker.
+        // Scale the badge with the capped door sprite rather than the zoomed tile.
+        var badge=CenteredDoorKeyhole(Between(start,end,.5),Math.Min(DoorSpriteSize(length,scale),length*.92),ObjectStyle("door"));
+        if(ConfiguredObjectSprite("keyhole","keyhole") is {} sprite)
+            dc.DrawImage(sprite,badge);
+        else
         {
-            path.BeginFigure(left - inset, true, true);
-            path.PolyLineTo(new[] { right - inset, right + inset, left + inset }, true, false);
+            var p=Center(badge);
+            dc.DrawEllipse(FixtureInk,null,p,badge.Width*.23,badge.Height*.23);
+            Polygon(dc,FixtureInk,p,p+new Vector(-badge.Width*.15,badge.Height*.36),
+                p+new Vector(badge.Width*.15,badge.Height*.36));
         }
-        Brush fill = edge == DungeonEdge.DoorOpen ? Brushes.Transparent
-            : Parchment ? Ink(231, 199, 131) : Amber;
-        dc.DrawGeometry(fill, pen, panel);
     }
 
     // Lever, niche, plate and pit shapes inspired by John Novak’s Gridmonger (WTFPL v2).
@@ -1297,6 +1387,7 @@ public sealed partial class MapCanvas : FrameworkElement
     {
         double baseRadius = Math.Max(tileSize * .15, 1.8);
         double r = baseRadius * symbolScale;
+        if(feature==DungeonWallFeature.StarForgeDoubleLock)r=Math.Clamp(r,3.8,10);
         var axis = end - start;
         axis.Normalize();
         var inward = new Vector(-axis.Y, axis.X);
@@ -1322,6 +1413,10 @@ public sealed partial class MapCanvas : FrameworkElement
                 dc.DrawLine(pen,new Point(p.X-r*.80,p.Y),new Point(p.X+r*.80,p.Y));
                 dc.DrawEllipse(ink,null,p,r*.18,r*.18);
                 break;
+            case DungeonWallFeature.PullChain:
+                dc.DrawEllipse(null,pen,p-inward*(r*.40),r*.29,r*.40);
+                dc.DrawEllipse(null,pen,p+inward*(r*.34),r*.43,r*.46);
+                break;
             case DungeonWallFeature.WallButton:
             case DungeonWallFeature.DoorButton:
                 dc.DrawEllipse(ink, null, p, r * .60, r * .60);
@@ -1335,6 +1430,12 @@ public sealed partial class MapCanvas : FrameworkElement
                 dc.DrawLine(pen, p, tip);
                 dc.DrawEllipse(ink, null, p, r * .38, r * .38);
                 dc.DrawEllipse(ink, null, tip, r * .30, r * .30);
+                break;
+            case DungeonWallFeature.InteractiveObject:
+                var extent = Math.Max(5, r * 2.75);
+                dc.PushTransform(new MatrixTransform(axis.X, axis.Y, -inward.X, -inward.Y, p.X, p.Y));
+                dc.DrawImage(DungeonSprites.Object("switch", Theme), CenteredSpriteRect(new Point(), extent));
+                dc.Pop();
                 break;
             case DungeonWallFeature.Inscription:
                 dc.DrawLine(pen, p - inward * r, p + inward * r);
@@ -1352,6 +1453,14 @@ public sealed partial class MapCanvas : FrameworkElement
                     path.LineTo(p + axis * r + inward * r * .8, true, false);
                 }
                 dc.DrawGeometry(null, portalInk, portal);
+                break;
+            case DungeonWallFeature.StarForgeDoubleLock:
+                // This is one double-bearded key, not two separate keyholes.
+                dc.DrawRoundedRectangle(null,pen,new Rect(p.X-r*1.12,p.Y-r*.69,r*2.24,r*1.38),r*.25,r*.25);
+                dc.DrawEllipse(null,pen,p-new Vector(r*.57,0),r*.24,r*.24);
+                dc.DrawLine(pen,p-new Vector(r*.30,0),p+new Vector(r*.65,0));
+                dc.DrawLine(pen,p+new Vector(r*.28,0),p+new Vector(r*.28,-r*.36));
+                dc.DrawLine(pen,p+new Vector(r*.57,0),p+new Vector(r*.57,r*.36));
                 break;
             case DungeonWallFeature.Keyhole:
                 dc.DrawEllipse(ink, null, p - inward * r * .24, r * .46, r * .46);
@@ -1382,7 +1491,7 @@ public sealed partial class MapCanvas : FrameworkElement
         }
     }
 
-    private void DrawFloor(DrawingContext dc, DungeonTileFeature feature, Point p, double tileSize, double symbolScale = 1)
+    private void DrawFloor(DrawingContext dc, DungeonTileFeature feature, Point p, double tileSize, double symbolScale = 1, bool nativeGrimrockStairs = true)
     {
         if (DrawThemedFloorSprite(dc, feature, p, tileSize, symbolScale))
             return;
@@ -1394,7 +1503,7 @@ public sealed partial class MapCanvas : FrameworkElement
         {
             case DungeonTileFeature.StairsUp:
             case DungeonTileFeature.StairsDown:
-                if (Map?.Grimrock2 == true && Grimrock2Sprites.Draw(dc, 12,
+                if (nativeGrimrockStairs && Map?.Grimrock2 == true && Grimrock2Sprites.Draw(dc, 12,
                     feature == DungeonTileFeature.StairsUp ? 0 : 4, p, tileSize * .68 * symbolScale))
                     break;
                 var stairInk = DarkSymbols ? PaperStairs : Lime;
@@ -1415,6 +1524,38 @@ public sealed partial class MapCanvas : FrameworkElement
                 Polygon(dc, stairInk, new Point(arrowX, y + sign * r),
                     new Point(arrowX - r * .32, y + sign * r * .45), new Point(arrowX + r * .32, y + sign * r * .45));
                 break;
+            case DungeonTileFeature.BreakableBarrierHorizontal:
+            case DungeonTileFeature.BreakableBarrierVertical:
+                bool horizontal = feature == DungeonTileFeature.BreakableBarrierHorizontal;
+                Point BarrierPoint(double along, double across) => p + (horizontal
+                    ? new Vector(r * along, r * across) : new Vector(r * across, r * along));
+                var barrierPen = Stroke(DarkSymbols ? PaperStairs : Lime, Math.Clamp(r * .17, .9, 2));
+                dc.DrawLine(barrierPen, BarrierPoint(-1.3, .15), BarrierPoint(-.35, -.27));
+                dc.DrawLine(barrierPen, BarrierPoint(-.35, -.27), BarrierPoint(.2, .27));
+                dc.DrawLine(barrierPen, BarrierPoint(.2, .27), BarrierPoint(1.3, -.15));
+                break;
+            case DungeonTileFeature.BreakableObject:
+                dc.DrawRoundedRectangle(null, fixture, outer, r * .24, r * .24);
+                dc.DrawLine(fixture, p + new Vector(r * .18, -r), p + new Vector(-r * .33, -r * .04));
+                dc.DrawLine(fixture, p + new Vector(-r * .33, -r * .04), p + new Vector(r * .31, r * .17));
+                dc.DrawLine(fixture, p + new Vector(r * .31, r * .17), p + new Vector(-r * .11, r));
+                break;
+            case DungeonTileFeature.AreaExit:
+                var upper = p - new Vector(r * .18, r);
+                var lower = p + new Vector(r * .66, r);
+                dc.DrawLine(fixture, upper, new Point(lower.X, upper.Y));
+                dc.DrawLine(fixture, new Point(lower.X, upper.Y), lower);
+                dc.DrawLine(fixture, lower, new Point(upper.X, lower.Y));
+                var exitInk = DarkSymbols ? PaperStairs : Lime;
+                dc.DrawLine(Stroke(exitInk, Math.Clamp(r * .17, .9, 2)), p - new Vector(r, 0), p + new Vector(r * .72, 0));
+                Polygon(dc, exitInk, p + new Vector(r * 1.18, 0),
+                    p + new Vector(r * .48, -r * .48), p + new Vector(r * .48, r * .48));
+                break;
+            case DungeonTileFeature.CenterSwitch:
+                dc.DrawEllipse(null, fixture, p, r * .78, r * .78);
+                dc.DrawLine(fixture, p + new Vector(-r * .34, r * .42), p + new Vector(r * .33, -r * .44));
+                dc.DrawEllipse(FixtureInk, null, p + new Vector(r * .33, -r * .44), r * .18, r * .18);
+                break;
             case DungeonTileFeature.Hint:
                 dc.DrawEllipse(null,fixture,p,r*.87,r*.87);
                 dc.DrawLine(fixture,p-new Vector(0,r*.50),p+new Vector(0,r*.18));
@@ -1429,6 +1570,16 @@ public sealed partial class MapCanvas : FrameworkElement
                 dc.DrawRectangle(Parchment ? Ink(90, 58, 33) : Ink(15, 29, 42), Stroke(WaterInk, 1), outer);
                 if (r >= 4)
                     dc.DrawLine(Stroke(WaterInk, 1), new Point(outer.Left, outer.Bottom), new Point(outer.Right, outer.Top));
+                break;
+            case DungeonTileFeature.IllusionWall:
+                // A light dashed masonry outline, distinct from a breakable barrier or pit.
+                var illusion = Stroke(DarkSymbols ? PaperStairs : Lime, Math.Clamp(r * .17, .85, 1.8));
+                foreach (double row in new[] { -.56, 0, .56 })
+                {
+                    bool middle = row == 0;
+                    dc.DrawLine(illusion, p + new Vector(-r, r * row), p + new Vector(r * (middle ? -.3 : .14), r * row));
+                    dc.DrawLine(illusion, p + new Vector(r * (middle ? -.02 : .42), r * row), p + new Vector(r, r * row));
+                }
                 break;
             case DungeonTileFeature.WallOfForce:
                 dc.DrawRectangle(null, Stroke(WaterInk, 1), outer);
@@ -1454,6 +1605,7 @@ public sealed partial class MapCanvas : FrameworkElement
     ];
 
     private static ulong UnderkeepLegend(UnderkeepDetail detail) => 1UL << (32 + (int)detail);
+    private const ulong GrimrockPullChainLegend = 1UL << 22; // Chest uses 46; Xeen starts at bit 23.
     private const ulong GrimrockChestLegend = 1UL << 42;
     private const ulong GrimrockCrystalLegend = 1UL << 43;
     private const ulong UnderkeepDoorOpenLegend = 1UL << 44;
@@ -1566,6 +1718,9 @@ public sealed partial class MapCanvas : FrameworkElement
                     symbols |= LorePlaceLegend(place.Kind);
         foreach (int block in map.Tiles)
         {
+            for(int axis=0;axis<2;axis++)
+                if(TryCenteredLoreDoor(map,block,axis,out var centered))
+                    symbols |= EdgeLegend(centered);
             if (map.UnderkeepTerrain.TryGetValue(block, out var terrain))
                 symbols |= UnderkeepLegend(terrain);
             if (map.UnderkeepLandmarks.TryGetValue(block, out var landmark))
@@ -1583,7 +1738,7 @@ public sealed partial class MapCanvas : FrameworkElement
                     "UnderkeepDoorClosed" => UnderkeepDoorClosedLegend,
                     _ => 0
                 };
-            int markerIndex = marker == null ? -1 : Array.FindIndex(XeenLegend, entry => entry.Symbol == marker);
+            int markerIndex = marker == null || map.Grimrock ? -1 : Array.FindIndex(XeenLegend, entry => entry.Symbol == marker);
             if (markerIndex >= 0)
                 symbols |= 1u << (23 + markerIndex);
             if ((map.NoteProfile is SchicksalsklingeDosLive.Profile or SternenschweifDosLive.Profile) && marker!=null)
@@ -1597,10 +1752,11 @@ public sealed partial class MapCanvas : FrameworkElement
             for (int side = 0; side < 4; side++)
             {
                 var edge = map.Edge(block, side);
-                if (edge is DungeonEdge.Door or DungeonEdge.DoorOpen)
+                if ((edge is DungeonEdge.Door or DungeonEdge.DoorOpen) && !HasMmReferenceBarrier(map, block, side) &&
+                    !IsTerraPortcullis(map, block, side))
                     symbols |= EdgeLegend(edge);
                 var wall = map.Wall(block, side);
-                if (wall != DungeonWallFeature.None)
+                if (wall is not (DungeonWallFeature.None or DungeonWallFeature.OpenedTerraWall or DungeonWallFeature.StarForgeDoubleLock))
                     symbols |= map.NoteProfile == LandsOfLoreSave.Profile && wall == DungeonWallFeature.DoorButton
                         ? edge is DungeonEdge.Door or DungeonEdge.DoorOpen ? LoreDoorControlLegend : LoreWallControlLegend
                         : WallLegend(wall);
@@ -1617,15 +1773,25 @@ public sealed partial class MapCanvas : FrameworkElement
     private const ulong LoreRegionExitLegend = 1UL << 58;
     private const ulong LoreLandmarkLegend = 1UL << 59;
     private const ulong LoreSpinSquareLegend = 1UL << 60;
+    private const ulong LoreSecretPassageLegend = 1UL << 61;
 
     private static uint EdgeLegend(DungeonEdge edge) => 1u << (int)edge;
-    private static uint FloorLegend(DungeonTileFeature feature) => 1u << (4 + (int)feature);
+    private static ulong FloorLegend(DungeonTileFeature feature) => feature switch
+    {
+        DungeonTileFeature.IllusionWall => 1UL << 15, // Neutral lever shares LeverOn; its nominal bit is unused.
+        DungeonTileFeature.CenterSwitch => 1UL << 62,
+        DungeonTileFeature.AreaExit => 1UL << 63,
+        DungeonTileFeature.BreakableObject or DungeonTileFeature.BreakableBarrierHorizontal or
+            DungeonTileFeature.BreakableBarrierVertical => 1UL << 4, // The None slot has no legend entry.
+        _ => 1UL << (4 + (int)feature)
+    };
     private static ulong WallLegend(DungeonWallFeature feature)
     {
         if (feature is DungeonWallFeature.Lever or DungeonWallFeature.LeverOff)
             feature = DungeonWallFeature.LeverOn;
         return feature switch
         {
+            DungeonWallFeature.PullChain => GrimrockPullChainLegend,
             DungeonWallFeature.Chest => 1UL << 46,
             DungeonWallFeature.SecretDoorSpoiler => 1UL << 52,
             DungeonWallFeature.WallButton => LoreWallControlLegend,
@@ -1639,8 +1805,11 @@ public sealed partial class MapCanvas : FrameworkElement
 
         void Add(ulong flag, string label, Action<DrawingContext, Point> draw)
         {
-            if ((symbols & flag) == 0)
-                return;
+            if ((symbols & flag) != 0) AddEntry(label, draw);
+        }
+
+        void AddEntry(string label, Action<DrawingContext, Point> draw)
+        {
             var entry = new System.Windows.Controls.StackPanel
             {
                 Orientation = System.Windows.Controls.Orientation.Horizontal,
@@ -1654,11 +1823,11 @@ public sealed partial class MapCanvas : FrameworkElement
             legend.Children.Add(entry);
         }
 
-        void WallGlyph(string label, DungeonWallFeature feature) => Add(WallLegend(feature), label, (dc, p) =>
+        void WallGlyph(DungeonWallFeature feature) => Add(WallLegend(feature), MapSymbolLabels.Wall(feature, EnglishUi), (dc, p) =>
             DrawWallFeature(dc, feature, new Point(p.X - 8, p.Y - 6), new Point(p.X + 8, p.Y - 6), 20));
 
-        void FloorGlyph(string label, DungeonTileFeature feature) => Add(FloorLegend(feature), label, (dc, p) =>
-            DrawFloor(dc, feature, p, Map?.Grimrock2 == true && feature is DungeonTileFeature.StairsUp or DungeonTileFeature.StairsDown ? 30 : 24));
+        void FloorGlyph(DungeonTileFeature feature) => Add(FloorLegend(feature), MapSymbolLabels.Floor(feature, EnglishUi), (dc, p) =>
+            DrawFloor(dc, feature, p, 24, nativeGrimrockStairs: false));
 
         Add(GrimrockChestLegend, Label("Truhe", "Chest"), (dc, p) => DrawGrimrockMarker(dc, p, 22, crystal: false));
         Add(GrimrockCrystalLegend, Label("Speicherkristall", "Save crystal"), (dc, p) => DrawGrimrockMarker(dc, p, 22, crystal: true));
@@ -1675,6 +1844,7 @@ public sealed partial class MapCanvas : FrameworkElement
             var (symbol, de, en) = XeenLegend[index];
             Add(1u << (23 + index), Label(de, en), (dc, p) =>
             {
+                if(DrawBladeTownPlace(dc,Map,symbol,p,22))return;
                 var glyph = NoteText(symbol, 14, Parchment ? PaperWallInk : Ice, 25, true);
                 dc.DrawText(glyph, p - new Vector(glyph.Width / 2, glyph.Height / 2));
             });
@@ -1685,26 +1855,36 @@ public sealed partial class MapCanvas : FrameworkElement
             var (mark,de,en)=SchickPlaces[i];
             Add(1UL<<(47+i),Label(de,en),(dc,p)=>
             {
+                if(DrawBladeTownPlace(dc,Map,mark,p,22))return;
                 var glyph=NoteText(mark,14,Parchment?PaperWallInk:Ice,25,true);
                 dc.DrawText(glyph,p-new Vector(glyph.Width/2,glyph.Height/2));
             });
         }
 
+        int mmReference = VisibleMmReferenceEdgeMask(Map);
+        foreach (var kind in Enum.GetValues<MmReferenceEdgeKind>())
+            if ((mmReference & (1 << (int)kind)) != 0)
+                AddEntry(MmReferenceEdge.Label(kind, EnglishUi),
+                    (dc, p) => DrawMmReferenceEdge(dc, kind, p, new Vector(1, 0), new Vector(0, -1), 6));
+
         Add(PartyLegend, Label("Gruppe", "Party"), (dc, p) => Polygon(dc, DarkSymbols ? PaperParty : Mint,
             new Point(p.X, p.Y - 6), new Point(p.X - 5, p.Y + 5), new Point(p.X + 5, p.Y + 5)));
         Add(EdgeLegend(DungeonEdge.Door), Label("Tür geschlossen", "Closed door"), (dc, p) => DrawDoor(dc, DungeonEdge.Door,
             new Point(p.X - 8, p.Y), new Point(p.X + 8, p.Y)));
-        Add(EdgeLegend(DungeonEdge.DoorOpen), Label("Tür offen", "Open door"), (dc,p) =>
+        Add(EdgeLegend(DungeonEdge.DoorOpen), Label("Tür offen", "Open door"), (dc,p) => DrawDoor(dc,DungeonEdge.DoorOpen,
+            p-new Vector(8,0),p+new Vector(8,0)));
+        foreach (var gate in TerraGateLegendStates(Map))
         {
-            var a=p-new Vector(8,0);
-            var b=p+new Vector(8,0);
-            if (fixtureEffects && Map is { } level && AtmosphereMap(level))
-                DrawSwingingDoorSprite(dc,a,b,1,1);
-            else
-                DrawDoor(dc,DungeonEdge.DoorOpen,a,b);
-        });
+            bool open = gate == DungeonEdge.DoorOpen;
+            AddEntry(open ? Label("Fallgitter offen", "Open portcullis") :
+                Label("Fallgitter geschlossen", "Closed portcullis"), (dc,p) =>
+                DrawTerraPortcullis(dc,p-new Vector(10,0),p+new Vector(10,0),open ? 1 : 0,1));
+        }
+        if (ShowsOpenedTerraWall(Map))
+            AddEntry(Label("Aufgebrochene Wand", "Breached wall"),
+                (dc,p) => DrawOpenedTerraWall(dc, p - new Vector(10,0), p + new Vector(10,0), 1));
         if (Map?.NoteProfile != LandsOfLoreSave.Profile)
-            WallGlyph(Label("Türknopf", "Door button"), DungeonWallFeature.DoorButton);
+            WallGlyph(DungeonWallFeature.DoorButton);
         Add(LoreDoorControlLegend, Label("Tür mit Knopf", "Door with button"), (dc, p) =>
         {
             var a=p-new Vector(10,0);
@@ -1713,27 +1893,37 @@ public sealed partial class MapCanvas : FrameworkElement
             if (LoreJambControls) DrawDoorJambControl(dc,a,b,1);
             else DrawWallFeature(dc,DungeonWallFeature.DoorButton,a,b,20);
         });
-        Add(LoreWallControlLegend, Label("Wandknopf", "Wall button"), (dc, p) =>
+        Add(LoreWallControlLegend, MapSymbolLabels.Wall(DungeonWallFeature.WallButton, EnglishUi), (dc, p) =>
             DrawWallFeature(dc,DungeonWallFeature.WallButton,p-new Vector(9,5),p+new Vector(9,-5),20));
-        foreach (var place in VisibleLorePlaces())
+        foreach (var place in VisibleLorePlaces().DistinctBy(place=>place.Kind==LandsOfLorePlaceKind.SecretPassage ? (place.Kind,place.Name(EnglishUi),0) : (place.Kind,place.Name(EnglishUi),place.LabelTile)))
             if (place.Name(EnglishUi) is { } name)
                 Add(LorePlaceLegend(place.Kind),name,(dc,p)=>DrawLorePlace(dc,place,p,19));
-        WallGlyph(Label("Hebel", "Lever"), DungeonWallFeature.LeverOn);
-        WallGlyph(Label("Wandobjekt", "Wall object"), DungeonWallFeature.InteractiveObject);
-        WallGlyph(Label("Inschrift", "Inscription"), DungeonWallFeature.Inscription);
-        WallGlyph(Label("Abflussrost", "Drain grate"), DungeonWallFeature.DrainGrate);
-        WallGlyph(Label("Schlüsselloch", "Keyhole"), DungeonWallFeature.Keyhole);
-        WallGlyph(Label("Steinportal", "Stone portal"), DungeonWallFeature.StonePortal);
-        WallGlyph(Label("Nische", "Niche"), DungeonWallFeature.Niche);
-        WallGlyph(Label("Truhe", "Chest"), DungeonWallFeature.Chest);
-        WallGlyph(Label("Verborgene Tür (Spoiler)", "Hidden door (spoiler)"), DungeonWallFeature.SecretDoorSpoiler);
-        FloorGlyph(Label("Hinweis", "Clue"), DungeonTileFeature.Hint);
-        FloorGlyph(Label("Druckplatte", "Pressure plate"), DungeonTileFeature.PressurePlate);
-        FloorGlyph(Label("Treppe hoch", "Stairs up"), DungeonTileFeature.StairsUp);
-        FloorGlyph(Label("Treppe runter", "Stairs down"), DungeonTileFeature.StairsDown);
-        FloorGlyph(Label("Fallgrube", "Pit"), DungeonTileFeature.Pit);
-        FloorGlyph(Label("Teleporter", "Teleporter"), DungeonTileFeature.Teleporter);
-        FloorGlyph(Label("Kraftwand", "Wall of force"), DungeonTileFeature.WallOfForce);
+        if (Map?.Grimrock2==true) WallGlyph(DungeonWallFeature.PullChain);
+        WallGlyph(DungeonWallFeature.LeverOn);
+        WallGlyph(DungeonWallFeature.InteractiveObject);
+        WallGlyph(DungeonWallFeature.Inscription);
+        WallGlyph(DungeonWallFeature.DrainGrate);
+        WallGlyph(DungeonWallFeature.Keyhole);
+        if(SternenschweifForgeSymbols.ShowsDoubleLock(Map))
+            AddEntry(MapSymbolLabels.Wall(DungeonWallFeature.StarForgeDoubleLock,EnglishUi), (dc,p)=>
+                DrawWallFeature(dc,DungeonWallFeature.StarForgeDoubleLock,p-new Vector(9,4),p+new Vector(9,-4),20));
+        WallGlyph(DungeonWallFeature.StonePortal);
+        WallGlyph(DungeonWallFeature.Niche);
+        WallGlyph(DungeonWallFeature.Chest);
+        WallGlyph(DungeonWallFeature.SecretDoorSpoiler);
+        foreach(var (kind,name) in RivaObstacleLegend())
+            AddEntry(name,(dc,p)=>DrawRivaObstacleGlyph(dc,p,kind));
+        FloorGlyph(DungeonTileFeature.Hint);
+        FloorGlyph(DungeonTileFeature.PressurePlate);
+        FloorGlyph(DungeonTileFeature.CenterSwitch);
+        FloorGlyph(DungeonTileFeature.StairsUp);
+        FloorGlyph(DungeonTileFeature.StairsDown);
+        FloorGlyph(DungeonTileFeature.Pit);
+        FloorGlyph(DungeonTileFeature.Teleporter);
+        FloorGlyph(DungeonTileFeature.AreaExit);
+        FloorGlyph(DungeonTileFeature.BreakableObject);
+        FloorGlyph(DungeonTileFeature.WallOfForce);
+        FloorGlyph(DungeonTileFeature.IllusionWall);
     }
 
     private sealed class LegendGlyph : FrameworkElement
@@ -1754,6 +1944,22 @@ public sealed partial class MapCanvas : FrameworkElement
             if (map.Parchment)
                 dc.DrawRoundedRectangle(Ink(237, 218, 171), null, new Rect(RenderSize), 3, 3);
             var center = new Point(ActualWidth / 2, ActualHeight / 2);
+            if (map.Map?.Grimrock2==true)
+            {
+                // Fit the painted bounds, not the sprite's nominal dimensions.
+                // Keep map symbols and other games unchanged.
+                var ink=new DrawingGroup();
+                using(var glyph=ink.Open()) draw(glyph,center);
+                Rect bounds=ink.Bounds;
+                double span=Math.Max(bounds.Width,bounds.Height);
+                if(bounds.IsEmpty || !double.IsFinite(span) || span<=0) return;
+                double scale=18/span;
+                var origin=Center(bounds);
+                dc.PushTransform(new MatrixTransform(scale,0,0,scale,center.X-origin.X*scale,center.Y-origin.Y*scale));
+                dc.DrawDrawing(ink);
+                dc.Pop();
+                return;
+            }
             dc.PushTransform(new ScaleTransform(1.65, 1.65, center.X, center.Y));
             draw(dc, center);
             dc.Pop();
@@ -1771,6 +1977,9 @@ public sealed partial class MapCanvas : FrameworkElement
     private double BaseTileSize()
     {
         double width = mapInkArea.Width - FitInset, height = mapInkArea.Height - FitInset;
+        // Room for the town banner and quick actions at fit-to-map zoom.
+        if(Map is { } city && UsesThorwalCityPlan(city))
+            height-=Math.Clamp(height*.23,0,84);
         double fit = FitTileSize(width, height, view.Width, view.Height, detailView && Map?.Underkeep == true);
         if (!IsRivaCity || !FollowParty) return fit;
         // A city cell is a small fraction of a street. Follow at a local scale,
@@ -2087,6 +2296,9 @@ internal sealed record UnderkeepLabel(string? German, string? English, int? Alig
 internal sealed class LevelMap
 {
     internal int Level { get; init; }
+    internal bool VerifiedXeenDoorLayout { get; set; }
+    internal bool MmTownBook { get; init; }
+    internal Dictionary<int,MmTownPlace> MmTownPlaces { get; } = new();
     internal static bool IsOverworld(int level) => XeenSession.IsSurface(level) || level == Mm3DosMap.Overworld;
     internal bool Underkeep { get; init; }
     internal bool Grimrock { get; init; }
@@ -2111,6 +2323,9 @@ internal sealed class LevelMap
     internal string? MarkerAt(int block) => Markers.GetValueOrDefault(block) ?? Reference?.Markers.GetValueOrDefault(block);
     internal Dictionary<int, Brush> Fills { get; } = new();
     internal Dictionary<int, string> Markers { get; } = new();
+    internal Dictionary<int,byte>? ThorwalBuildings { get; set; }
+    internal Dictionary<int,byte> ThorwalMarketSites { get; } = new();
+    internal Dictionary<int,ThorwalGround> ThorwalTerrain { get; } = new();
     internal Dictionary<int, UnderkeepDetail> UnderkeepTerrain { get; } = new();
     internal Dictionary<int, UnderkeepDetail> UnderkeepLandmarks { get; } = new();
     internal Dictionary<int, DungeonFacing> UnderkeepDoorDirections { get; } = new();
@@ -2159,18 +2374,40 @@ internal sealed class LevelMap
         return personal == null ? reference : personal + "\n\n" + reference;
     }
     internal DungeonGeometry? Geometry { get; set; }
+    internal bool CheckpointFixturesUnavailable { get; set; }
     internal Dictionary<int, DungeonEdge> SavedEdges { get; } = new();
+    internal Dictionary<int, MmReferenceEdgeKind> MmReferenceEdges { get; } = new();
+    // Tile and traversal axis from engines which store a physical door in one tile.
+    internal Dictionary<int, (DungeonEdge State, bool Locked)> CenteredTileDoors { get; } = new();
     internal Dictionary<int, DungeonWallFeature> SavedWalls { get; } = new();
     internal Dictionary<int, DungeonTileFeature> SavedFloors { get; } = new();
     internal DungeonEdge Edge(int block, int side)
     {
         int key = block * 4 + side;
         var edge = Geometry?.EdgeAt(Tile(block), (DungeonFacing)side) ?? SavedEdges.GetValueOrDefault(key);
-        if (Reference?.SavedEdges.GetValueOrDefault(key) == DungeonEdge.Door)
-            return edge == DungeonEdge.Open ? DungeonEdge.DoorOpen : DungeonEdge.Door;
+        // MM2 can clear only the approached face when bashing a door, while
+        // the reverse face remains locked. Draw one icon for the shared edge
+        // once both faces are explored. Native path checks stay directional.
+        if (edge == DungeonEdge.Door && Geometry is { ShowsGatesDoorFaces: true } gates)
+        {
+            int other = side switch
+            {
+                0 when block >= Width => block - Width,
+                1 when block % Width < Width - 1 => block + 1,
+                2 when block < 1024 - Width => block + Width,
+                3 when block % Width != 0 => block - 1,
+                _ => -1
+            };
+            if (other >= 0 && Tiles.Contains(other) &&
+                gates.EdgeAt(Tile(other), (DungeonFacing)(side ^ 2)) == DungeonEdge.DoorOpen)
+                return DungeonEdge.DoorOpen;
+        }
+        if (Reference?.SavedEdges.GetValueOrDefault(key) == DungeonEdge.Door ||
+            (VerifiedXeenDoorLayout && key is (347 * 4 + 1) or (348 * 4 + 3)))
+            return edge is DungeonEdge.Open or DungeonEdge.DoorOpen ? DungeonEdge.DoorOpen : DungeonEdge.Door;
         return edge;
     }
     internal DungeonWallFeature Wall(int block, int side) => Geometry?.FeatureAt(Tile(block), (DungeonFacing)side, Level) ?? SavedWalls.GetValueOrDefault(block * 4 + side);
-    internal DungeonTileFeature Floor(int block) => Geometry?.TileFeatureAt(Tile(block)) ?? SavedFloors.GetValueOrDefault(block);
+    internal DungeonTileFeature Floor(int block) => Geometry?.TileFeatureAt(Tile(block), Level) ?? SavedFloors.GetValueOrDefault(block);
     private static System.Drawing.Point Tile(int block) => new(block % 32, block / 32);
 }

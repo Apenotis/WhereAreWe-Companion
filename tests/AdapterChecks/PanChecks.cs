@@ -5,7 +5,6 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 using WhereAreWe.EyeOfTheBeholder;
 using WhereAreWe.Wpf;
 
@@ -74,24 +73,10 @@ internal static class PanChecks
         var coldMove = Stopwatch.StartNew();
         canvas.PanFrom(camera, new Vector(-15, 0), scale);
         double coldMoveMs = coldMove.Elapsed.TotalMilliseconds;
-        Require(ReferenceEquals(baseScene, Scene()), "Even the first movement before the background cache is ready must only move the art.");
+        Require(ReferenceEquals(baseScene, Scene()), "Even the first movement after layout must only move the art.");
         canvas.PanFrom(camera, new Vector(-17, 0), scale);
-        var wait = Stopwatch.StartNew();
-        var frame = new DispatcherFrame();
-        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(10) };
-        timer.Tick += (_, _) =>
-        {
-            if (!(bool)Field("rasterRunning").GetValue(canvas)! || wait.ElapsedMilliseconds > 7000)
-                frame.Continue = false;
-        };
-        timer.Start();
-        Dispatcher.PushFrame(frame);
-        timer.Stop();
-        Require(floor.Drawing?.Children.SingleOrDefault() is ImageDrawing &&
-                ink.Drawing?.Children.SingleOrDefault() is ImageDrawing,
-            "The dense floor and walls must be pre-rendered at native resolution, without waiting for input.");
+        RequireRetainedDungeonArt(canvas, floor, ink);
         Paint();
-        Console.WriteLine($"Ready full-resolution artwork in {wait.Elapsed.TotalMilliseconds:F1}ms after first paint.");
         var still = Pixels();
         var frames = new List<double>();
         var moves = new List<double>();
@@ -107,7 +92,7 @@ internal static class PanChecks
         double firstMove = moves[1];
         frames.Sort();
         moves.Sort();
-        Console.WriteLine($"Pan probe: {frames.Count} positions; cold layout {coldLayoutMs:F1}ms, cold offscreen render {warmup.Elapsed.TotalMilliseconds:F1}ms, first movement before cache {coldMoveMs:F3}ms / after cache {firstMove:F3}ms, move p95 {moves[(int)(moves.Count * .95)]:F3}ms; offscreen render median {frames[frames.Count / 2]:F1}ms, p95 {frames[(int)(frames.Count * .95)]:F1}ms.");
+        Console.WriteLine($"Pan probe: {frames.Count} positions; cold layout {coldLayoutMs:F1}ms, cold offscreen render {warmup.Elapsed.TotalMilliseconds:F1}ms, first movement {coldMoveMs:F3}ms / repeated movement {firstMove:F3}ms, move p95 {moves[(int)(moves.Count * .95)]:F3}ms; offscreen render median {frames[frames.Count / 2]:F1}ms, p95 {frames[(int)(frames.Count * .95)]:F1}ms.");
         var pastEdge = (Point)Field("focus").GetValue(canvas)!;
         Require(Math.Abs(pastEdge.X - (camera.X - 45 / scale)) < 1e-8, "Dragging across the viewport edge must retain the full movement.");
 
@@ -249,24 +234,7 @@ internal static class PanChecks
         var layer = (DrawingVisual)Field("worldFloor").GetValue(canvas)!;
         var ink = (DrawingVisual)Field("worldInk").GetValue(canvas)!;
         Console.WriteLine($"4K scene: DPI {VisualTreeHelper.GetDpi(canvas).DpiScaleX:F2}, build {build.Elapsed.TotalMilliseconds:F0}ms, floor {layer.ContentBounds.Width * dpi.DpiScaleX:F0}x{layer.ContentBounds.Height * dpi.DpiScaleY:F0}, wall {ink.ContentBounds.Width * dpi.DpiScaleX:F0}x{ink.ContentBounds.Height * dpi.DpiScaleY:F0}, WPF floor-cache {layer.CacheMode != null} / wall-cache {ink.CacheMode != null}.");
-        var frame = new DispatcherFrame();
-        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(20) };
-        var wait = Stopwatch.StartNew();
-        timer.Tick += (_, _) =>
-        {
-            if (!(bool)Field("rasterRunning").GetValue(canvas)! || wait.ElapsedMilliseconds > 20000)
-                frame.Continue = false;
-        };
-        timer.Start();
-        Dispatcher.PushFrame(frame);
-        timer.Stop();
-        var images = MapVisualDrawings.Read(layer).SelectMany(Leaves).OfType<ImageDrawing>().ToArray();
-        Require(images.Length > 1 && images.All(d => d.ImageSource is BitmapSource bmp &&
-            bmp.PixelWidth <= 1536 && bmp.PixelHeight <= 1536 &&
-            Math.Abs(bmp.DpiX - 144) < .001 && Math.Abs(bmp.DpiY - 144) < .001),
-            "Oversize 4K artwork must use multiple bounded textures at native screen DPI.");
-        Require(ink.ContentBounds.IsEmpty, "A gridless map must combine all floor and wall art in the prepared tiles.");
-        Console.WriteLine($"4K artwork: {images.Length} native-DPI images after {wait.Elapsed.TotalMilliseconds:F0}ms.");
+        RequireRetainedDungeonArt(canvas, layer, ink);
         var bitmap = new RenderTargetBitmap(physicalWidth, physicalHeight, 144, 144, PixelFormats.Pbgra32);
         Field("dragStart").SetValue(canvas, (Point?)new Point(viewport.Width - 30, viewport.Height / 2));
         Field("moved").SetValue(canvas, true);
@@ -289,7 +257,7 @@ internal static class PanChecks
 
         Require(scenes.Count == 1, "The same 4K artwork must survive a long drag across both viewport edges.");
 
-        // One integer device-pixel translation across multiple bitmap joins.
+        // One integer device-pixel translation across the retained layers.
         // Match the native image (including textures), not merely the map bounding box.
         const int sampleWidth = 2560, sampleHeight = 1152, xShift = 144, yShift = 18;
         byte[] Capture(int x, int y)
@@ -315,7 +283,7 @@ internal static class PanChecks
             colors.Add(before[i] | before[i + 1] << 8 | before[i + 2] << 16);
         }
         Require(colors.Count > 150 && matched > sampleWidth * sampleHeight * .995,
-            $"4K textures must be visibly present and move across joins ({matched}/{sampleWidth * sampleHeight}, {colors.Count} colors).");
+            $"4K textures must be visibly present and move across the viewport ({matched}/{sampleWidth * sampleHeight}, {colors.Count} colors).");
         Console.WriteLine($"PASS 4K texture continuity: {matched}/{sampleWidth * sampleHeight} matching samples, {colors.Count} colors.");
 
         // Move the existing canvas to the second screen's DPI/size and check that
@@ -337,8 +305,22 @@ internal static class PanChecks
         canvas.InvalidateVisual();
         canvas.UpdateLayout();
 
-        static IEnumerable<Drawing> Leaves(Drawing drawing) => drawing is DrawingGroup group
-            ? group.Children.SelectMany(Leaves) : [drawing];
+    }
+
+    private static void RequireRetainedDungeonArt(MapCanvas canvas, DrawingVisual floor, DrawingVisual ink)
+    {
+        // Dungeon graphics deliberately retain their WPF drawings: baking the entire
+        // scene changes thin outlines and symbol sampling even at a fixed zoom.
+        Require(!(bool)Field("rasterRunning").GetValue(canvas)! &&
+            Field("pendingRaster").GetValue(canvas) is null,
+            "Dungeon art must not be queued for a software bitmap.");
+        Require(!floor.ContentBounds.IsEmpty && !ink.ContentBounds.IsEmpty &&
+            !IsSingleBitmap(floor) &&
+            !IsSingleBitmap(ink),
+            "Both dungeon layers must retain their artwork rather than be replaced by a single bitmap.");
+
+        static bool IsSingleBitmap(DrawingVisual layer) =>
+            layer.Drawing?.Children is { Count: 1 } children && children[0] is ImageDrawing;
     }
 
     private static void RasterGridCoverage()

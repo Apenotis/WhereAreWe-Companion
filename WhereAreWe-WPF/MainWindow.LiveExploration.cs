@@ -11,7 +11,48 @@ public partial class MainWindow
     private readonly Dictionary<(int Level, int Sector), int> classicSampledScopes = new();
     private readonly HashSet<int> classicUnverifiedLevels = new();
     private readonly Dictionary<int, int> eobEntryTiles = new();
+    private readonly Dictionary<string, TransitionTarget> eobLiveTransitions = new();
     private bool separateEobRunOnNextSample = true;
+    private const string BookOneDraftProfile = "BookOneActiveDraft";
+    private string? bookOneProcessKey;
+    private Exploration BookOneDraft
+    {
+        get
+        {
+            if (!settings.OtherGames.TryGetValue(BookOneDraftProfile, out var draft))
+                settings.OtherGames[BookOneDraftProfile] = draft = new Exploration();
+            return draft;
+        }
+    }
+
+    // The inn saves characters, not a map checkpoint. Reconnect only to the
+    // Mapper's own observations for the same running DOSBox process.
+    private void BeginBookOneRun(string? processKey)
+    {
+        if (game != Game.BookOne || (processKey != null && processKey == bookOneProcessKey)) return;
+        var draft = BookOneDraft;
+        bool resume = processKey != null && processKey == settings.BookOneDraftProcessKey;
+        if (!resume)
+        {
+            SaveExploration();
+            foreach (var (key, value) in draft.Notes) CurrentExploration.Notes[key] = value;
+            foreach (var (key, value) in draft.Categories) CurrentExploration.Categories[key] = value;
+            settings.OtherGames[BookOneDraftProfile] = new Exploration();
+        }
+        bookOneProcessKey = processKey;
+        settings.BookOneDraftProcessKey = processKey;
+        maps.Clear();
+        classicSampledScopes.Clear();
+        classicUnverifiedLevels.Clear();
+        position = null;
+        if (resume)
+            foreach (var (level, saved) in draft.Maps)
+                if (level is >= 1 and <= BookOneDosMap.MapLimit && saved.Width == 32)
+                    maps[level] = RestoreMap(draft, level, saved);
+        CloseFieldPanel();
+        UpdateLevels();
+        Persist();
+    }
 
     private static int ClassicSector(LevelMap map, DungeonPosition party) =>
         party.Block / map.Width / 16 * 16 * map.Width + party.Block % map.Width / 16 * 16;
@@ -29,6 +70,7 @@ public partial class MainWindow
         {
             separateEobRunOnNextSample = false;
             eobEntryTiles.Clear();
+            if (!fromRestore) eobLiveTransitions.Clear();
             if (!fromRestore)
             {
                 SaveExploration();
@@ -42,7 +84,7 @@ public partial class MainWindow
         if (!maps.TryGetValue(next.Level, out var map))
         {
             maps[next.Level] = map = new LevelMap { Level = next.Level };
-            RestoreNotes(eob ? eobNotes : CurrentExploration, next.Level, map);
+            RestoreNotes(eob ? eobNotes : ClassicActiveNotes, next.Level, map);
         }
         if (LevelMap.IsOverworld(next.Level))
             ApplySurfaceColors(map);
@@ -67,7 +109,8 @@ public partial class MainWindow
             retainEntry = false;
         }
         bool entryWasVisible = retainEntry && entry != next.Block && map.Tiles.Remove(entry);
-        changed |= ApplyClassicVisitSnapshot(map, next, geometry, game is not (Game.MythDrannor or Game.BookOne) && geometry.NativeVisitsAreCurrent, out bool rewound,
+        changed |= ApplyClassicVisitSnapshot(map, next, geometry,
+            (game is not (Game.MythDrannor or Game.BookOne) || session is BookOneScummVmSession) && geometry.NativeVisitsAreCurrent, out bool rewound,
             seen ? previousFallback : -1);
         bool validatedRewind = seen && rewound;
         if (validatedRewind)
@@ -78,7 +121,16 @@ public partial class MainWindow
             classicSampledScopes.Clear();
             eobEntryTiles.Clear();
             if (eob)
+            {
+                // The native visit mask proves this is a restored snapshot, not an
+                // interaction with a door in the current run.
+                Overview.ResetFixtures();
+                eobLiveTransitions.Clear();
                 ReplaceEobNoteSet(null, keepDraft: true);
+            }
+            if (game == Game.Gates) DetachGatesDraftAfterRewind(next.Level);
+            if (game == Game.Mm3) DetachMm3DraftAfterRewind(next.Level);
+            if (UsesXeenDraft) DetachXeenDraftAfterRewind(map);
             if (sector >= 0)
                 map.Tiles.RemoveWhere(tile => !IsClassicSectorTile(tile, sector, map.Width));
         }
@@ -97,17 +149,90 @@ public partial class MainWindow
             CurrentExploration.DiscoveredSymbols |= MapCanvas.ObservedSymbols(map) | MapCanvas.PartyLegend;
         if (!fromRestore && !rewound && !visibleAgain && game is not (Game.Xeen or Game.Mm3))
             changed |= RememberTransition(next, wasLive);
+        bool passedVerifiedXeenDoor = !fromRestore && !validatedRewind && wasLive &&
+            position is { } approachDoor && approachDoor.Level == next.Level && approachDoor.Facing == next.Facing &&
+            ((IsXeenDosRun || standaloneXeenEdition == XeenSession.Edition.Darkside) && next.Level == 285 &&
+             IsKnownEastWestDoorPassage(approachDoor,next,347) ||
+             standaloneXeenEdition == XeenSession.Edition.Clouds && next.Level == 28 &&
+             IsKnownEastWestDoorPassage(approachDoor,next,882));
+        var previousPosition = position;
         position = next;
         if (fromRestore || changed || moved || !wasLive || visibleAgain)
             Refresh();
+        if (passedVerifiedXeenDoor && previousPosition is { } approach)
+            Overview.AnimateVerifiedDoorPassage(map,approach.Block,(int)approach.Facing);
+    }
+
+    private static bool IsKnownEastWestDoorPassage(DungeonPosition from, DungeonPosition to, int west) =>
+        from.Block == west && to.Block == west + 1 && to.Facing == DungeonFacing.East ||
+        from.Block == west + 1 && to.Block == west && to.Facing == DungeonFacing.West;
+
+    internal void ApplyScummEobConfirmedReload(DungeonPosition next)
+    {
+        // ScummVM supplies current-level flags, not complete other levels.
+        // Leave those unverified levels in the archive and keep notes as a draft.
+        ReplaceEobNoteSet(null, keepDraft: true);
+        ApplyEobCheckpointExploration(next, new());
+    }
+
+    private Dictionary<int, int[]>? bookOneLastScummVisits;
+    private void ApplyBookOneScummSample(BookOneScummVmSession source, DungeonPosition next, DungeonGeometry geometry)
+    {
+        var visits = source.VisitedAreas;
+        string? loaded = source.TakeLoadedKey();
+        bool restored = source.Rewound || loaded != null;
+        bool changed = restored || !ReferenceEquals(visits, bookOneLastScummVisits);
+        if (changed)
+        {
+            bookOneLastScummVisits = visits;
+            if (restored)
+            {
+                // A shrinking native mask proves rewind, but not which save file
+                // was loaded. Preserve local notes in history rather than guess.
+                SaveExploration();
+                var previous = BookOneDraft;
+                foreach (var (key, value) in previous.Notes) CurrentExploration.Notes[key] = value;
+                foreach (var (key, value) in previous.Categories) CurrentExploration.Categories[key] = value;
+                settings.OtherGames[BookOneDraftProfile] = CopyNoteSet(loaded == null ? null : settings.EobSaveNotes.GetValueOrDefault(loaded));
+                maps.Clear();
+                classicSampledScopes.Clear();
+                classicUnverifiedLevels.Clear();
+                CloseFieldPanel();
+            }
+            foreach (var (level, tiles) in visits)
+            {
+                if (level == next.Level) continue;
+                if (!maps.TryGetValue(level, out var area))
+                {
+                    maps[level] = area = new LevelMap { Level = level, Geometry = source.GameData?.Preview(level) };
+                    RestoreNotes(BookOneDraft, level, area);
+                }
+                area.Tiles.Clear();
+                area.Tiles.UnionWith(tiles);
+            }
+            foreach (int level in maps.Keys.Where(l => l != next.Level && !visits.ContainsKey(l)).ToArray())
+                maps.Remove(level);
+            UpdateLevels();
+        }
+        ApplyClassicLiveSample(next, geometry, restored);
+        if (changed) Refresh();
+        if (source.TakeSavedKey() is { } saved && !restored)
+        {
+            settings.EobSaveNotes[saved] = CopyNoteSet(BookOneDraft);
+            Persist();
+        }
     }
 
     private void ApplyAesopGogExploration(DungeonPosition position, Dictionary<int, int[]> visits) =>
         ApplyEobCheckpointExploration(position, visits);
 
-    private void ApplyEobCheckpointExploration(DungeonPosition position, Dictionary<int, int[]> visits)
+    private void ApplyEobCheckpointExploration(DungeonPosition position, Dictionary<int, int[]> visits,
+        Dictionary<int, SavedLevel>? fixtures = null, Dictionary<string, TransitionTarget>? transitions = null)
     {
         SaveExploration();
+        eobLiveTransitions.Clear();
+        foreach (var (key, target) in CaptureKnownEobTransitions(visits, transitions))
+            eobLiveTransitions[key] = target;
         eobEntryTiles.Clear();
         classicSampledScopes.Clear();
         classicUnverifiedLevels.Clear();
@@ -118,6 +243,7 @@ public partial class MainWindow
                 map.Tiles.UnionWith(tiles);
             else if (level != position.Level)
                 classicUnverifiedLevels.Add(level);
+            RestoreEobCheckpointFixtures(map, position.Level, fixtures?.GetValueOrDefault(level));
         }
         foreach (var (level, tiles) in visits)
         {
@@ -127,9 +253,28 @@ public partial class MainWindow
                 maps[level] = map;
                 RestoreNotes(eobNotes, level, map);
                 map.Tiles.UnionWith(tiles);
+                RestoreEobCheckpointFixtures(map, position.Level, fixtures?.GetValueOrDefault(level));
             }
         }
         UpdateLevels(classicUnverifiedLevels.Contains(SelectedMap()) ? 0 : SelectedMap());
+    }
+
+    private static void RestoreEobCheckpointFixtures(LevelMap map, int liveLevel, SavedLevel? saved)
+    {
+        // The current area can read the emulator. Other areas must not reuse
+        // live geometry left over from a later branch of the game.
+        if (map.Level != liveLevel) map.Geometry = null;
+        map.SavedEdges.Clear();
+        map.SavedWalls.Clear();
+        map.SavedFloors.Clear();
+        map.CheckpointFixturesUnavailable = map.Level != liveLevel && (saved == null || saved.Width != map.Width);
+        if (saved == null || saved.Width != map.Width) return;
+        foreach (var (key, edge) in saved.Edges ?? new())
+            if (key >= 0 && map.Tiles.Contains(key / 4)) map.SavedEdges[key] = edge;
+        foreach (var (key, wall) in saved.Walls ?? new())
+            if (key >= 0 && map.Tiles.Contains(key / 4)) map.SavedWalls[key] = wall;
+        foreach (var (block, floor) in saved.Floors ?? new())
+            if (map.Tiles.Contains(block)) map.SavedFloors[block] = floor;
     }
 
     internal static bool ApplyClassicVisitSnapshot(LevelMap map, DungeonPosition position, DungeonGeometry geometry,
@@ -166,6 +311,7 @@ public partial class MainWindow
         }
 
         bool geometryChanged = !geometry.SameMap(map.Geometry);
+        map.CheckpointFixturesUnavailable = false;
         // Re-run this when the player moves even if the native flags are unchanged: the party
         // tile is a display fallback and must not silently become durable exploration.
         bool changedTiles = false;

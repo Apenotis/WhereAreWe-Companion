@@ -61,6 +61,8 @@ internal static class Grimrock2Save
         }
         if (!maps.TryGetValue(active, out var current) || current.PreviewParty < 0)
             throw Invalid();
+        // Other regions can serialize an old copy of the party. Only DESC identifies the active one.
+        foreach (var historic in maps.Values.Where(map=>map.Level!=active)) historic.PreviewParty=-1;
         if (CreateWorldMap(maps.Values) is { } world)
             maps.Add(WorldMapLevel, world);
         return new(maps, active);
@@ -250,6 +252,7 @@ internal static class Grimrock2Save
 
     internal static (DungeonTileFeature Floor, DungeonWallFeature Wall) FeatureFor(string type)
     {
+        if (type == "door_pullchain") return (DungeonTileFeature.None, DungeonWallFeature.PullChain);
         if (type.EndsWith("stairs_up", StringComparison.Ordinal))
             return (DungeonTileFeature.StairsUp, DungeonWallFeature.None);
         if (type.EndsWith("stairs_down", StringComparison.Ordinal))

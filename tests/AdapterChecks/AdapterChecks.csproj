@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(CompanionTargetFramework)' == ''">net8.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(CompanionTargetFramework)' != ''">$(CompanionTargetFramework)</TargetFramework>
     <PlatformTarget>x64</PlatformTarget>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>../../WhereAreWe-WPF/app.manifest</ApplicationManifest>
@@ -10,4 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="../../WhereAreWe-WPF/WhereAreWe.Wpf.csproj" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(ThorwalQa)' == 'true'">
+    <DefineConstants>$(DefineConstants);THORWAL_QA</DefineConstants>
+  </PropertyGroup>
 </Project>

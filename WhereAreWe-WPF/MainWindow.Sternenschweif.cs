@@ -16,7 +16,8 @@ public partial class MainWindow
         if(star==null || demo || (imported!=null && !StarLiveMode))return false;
         if(star.TryRead(out var frame) && frame!=null)
         {
-            ApplySternenschweifFrame(frame);
+            bool noteChange=star.ObserveCheckpoint(frame) is {} receipt && ApplyStarNoteReceipt(receipt);
+            ApplySternenschweifFrame(frame,noteChange);
             return true;
         }
         if(star.IsOpen && (!StarLiveMode || DateTime.UtcNow-starSeen<=TimeSpan.FromSeconds(2)))
@@ -27,6 +28,7 @@ public partial class MainWindow
         else starLast=null;
         if(hadMap)
         {
+            CloseImportedLibrary();
             imported=null;
             selected=-1;
             StopFollowing();
@@ -39,32 +41,38 @@ public partial class MainWindow
         return false;
     }
 
-    internal void ApplySternenschweifFrame(Snapshot frame)
+    internal void ApplySternenschweifFrame(Snapshot frame,bool notesChanged=false)
     {
         starSeen=DateTime.UtcNow;
         bool fresh=starLast?.Area!=frame.Area;
         var area=frame.Area;
         if(fresh)
         {
+            starHelp?.UpdateNativeAliases(star?.SpellMenuNames);
             session?.Dispose();session=null;
             live=false;position=null;
             StopFollowing();
             selected=-1;
             CloseFieldPanel();
-            imported=new();
+            if(starLast is {} previous && imported?.GetValueOrDefault(previous.Area.Id) is {} priorMap)
+                priorMap.PreviewParty=-1;
+            imported??=new();
             Levels.IsEnabled=true;
-            var start=new LevelMap{Level=area.Id,CustomWidth=area.Width,
-                CustomHeight=area.Height,Title=area.English,GermanTitle=area.German}
-                .WithPersonalNotes(Profile,SternenschweifDosLive.Title);
-            RestoreNotes(NoteStore(start),area.Id,start);
-            imported[area.Id]=start;
+            if(!imported.ContainsKey(area.Id))
+            {
+                var start=new LevelMap{Level=area.Id,CustomWidth=area.Width,
+                    CustomHeight=area.Height,Title=area.English,GermanTitle=area.German}
+                    .WithPersonalNotes(Profile,SternenschweifDosLive.Title);
+                RestoreNotes(NoteStore(start),area.Id,start);
+                imported[area.Id]=start;
+            }
         }
         var map=imported![area.Id];
         var prior=starLast;
         starLast=frame;
         map.PreviewParty=frame.Block;
         map.PreviewFacing=frame.Facing??DungeonFacing.North;
-        if(!fresh && prior!=null && frame.SameMap(prior))
+        if(!fresh && !notesChanged && prior!=null && frame.SameMap(prior))
         {
             if(frame.Block==prior.Block && frame.Facing==prior.Facing)return;
             if(shownLevel==area.Id && Overview.TryRefreshPartyMarker(frame.Block,map.PreviewFacing,frame.Facing==null))
@@ -74,7 +82,7 @@ public partial class MainWindow
         }
 
         BuildSternenschweifMap(map,frame);
-        if(fresh)UpdateLevels();
+        if(fresh)UpdateLevels(SelectedMap());
         Refresh();
     }
 
@@ -112,6 +120,7 @@ public partial class MainWindow
             if(!Passable(x-1,y))map.SavedEdges[tile*4+3]=DungeonEdge.Wall;
         }
         if(forge)SternenschweifForgeSymbols.Apply(map,frame);
+        SternenschweifForgeSymbols.ApplyVerifiedStair(map,frame);
     }
 
     private string StarStatus()=>starLast is { } frame
@@ -119,6 +128,8 @@ public partial class MainWindow
 
     private void StopSternenschweif()
     {
+        ResetStarNotes();
+        if(!closed)starHelp?.UpdateNativeAliases(null);
         star?.Dispose();star=null;starLast=null;starSeen=default;
     }
 }

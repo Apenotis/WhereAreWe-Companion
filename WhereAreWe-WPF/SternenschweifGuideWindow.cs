@@ -8,7 +8,7 @@ using System.Windows.Media;
 
 namespace WhereAreWe.Wpf;
 
-internal sealed class SternenschweifGuideWindow : Window
+internal sealed class SternenschweifGuideWindow : CompanionHelpWindow
 {
     internal sealed record Chapter(string De,string En,int Page,string[] German,string[] English)
     {
@@ -93,10 +93,10 @@ internal sealed class SternenschweifGuideWindow : Window
         new("11 · Finale: Amulett und Arkandor","11 · Finale: the amulet and Arkandor",21,
             ["Suche auf Ebene 2 bei O28 mehrfach am Regal nach dem Bronzeschlüssel. Sammle in den vier Kämpfen alle Amulettteile und geh zügig durch die Geheimtür bei M5 im Ostteil.",
              "Auf Ebene 3 führt das Kultdokument aus dem Westteil zum Zahlenschloss. Gib eine gültige Kombination ein, etwa 1325, und geh durch die östliche Wand.",
-             "Nenne beim Namensrätsel Arkandor. Nimm die Drachenklaue bei A1, besiege den Drachen und geh die Treppe hinauf."],
+             "Nenne beim Namensrätsel Arkandor. Nimm die Drachenklaue bei A1. Füge Arkandor Schaden zu, bis er den Kampf abbricht; du musst ihn nicht töten. Blitz kann ihn kurz blenden. Greift ein verzauberter Verbündeter die eigene Gruppe an, versuch „Beherrschung brechen“ vom Nachbarfeld. Halte einen starken Zaubertrank bereit, damit deine Zaubernden Astralenergie nachfüllen können. Hol den Salamanderstein zurück und folge dem nördlichen Durchgang zur Treppe."],
             ["On level 2, search the O28 shelves more than once for the bronze key. Win the four amulet pieces and reach the hidden door at M5 in the east before they expire.",
              "On level 3, get the cult document in the west. Try 1325 at the combination lock, then pass through the eastern wall.",
-             "Name Arkandor at the last riddle. Pick up the dragon claw at A1, confront the dragon, and take the stairs up to finish."])
+             "Name Arkandor at the last riddle. Pick up the dragon claw at A1. Deal damage until Arkandor calls off the fight; you don't need to kill him. Lightning Find Thee can briefly blind him. If a charmed ally attacks the party, try the domination-breaking spell from an adjacent square. Bring a strong magic potion so your spellcasters can restore astral energy. Recover the Salamander Stone and take the northern passage to the stairs."])
     ];
 
     internal static int ChapterFor(int area)=>area switch
@@ -124,8 +124,7 @@ internal sealed class SternenschweifGuideWindow : Window
         Width=Math.Min(760,SystemParameters.WorkArea.Width);
         Height=Math.Min(675,SystemParameters.WorkArea.Height*.88);
         MinWidth=330;MinHeight=300;
-        Background=new SolidColorBrush(Color.FromRgb(16,25,31));
-        Foreground=Brushes.WhiteSmoke;FontFamily=new FontFamily("Segoe UI");FontSize=15;
+        FontFamily=new FontFamily("Segoe UI");FontSize=15;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;ShowInTaskbar=false;
         var root=new DockPanel{Margin=new Thickness(16)};
         var top=new StackPanel();

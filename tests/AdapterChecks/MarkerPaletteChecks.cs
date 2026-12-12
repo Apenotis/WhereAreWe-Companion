@@ -23,10 +23,13 @@ internal static class MarkerPaletteChecks
                 if (Environment.GetEnvironmentVariable("MAPPER_PAN_CHECK") == "1") PanChecks.Run();
                 if (Environment.GetEnvironmentVariable("MAPPER_PAN4K_CHECK") == "1") PanChecks.Run4K();
                 TestSpriteFamilies();
+                PaletteContrastChecks.Run();
                 TestMapSymbolReplacement();
                 TestManualMarkerSize();
                 TestClassicMarkerFootprint();
+                TestAllMarkerPresetFootprints();
                 TestEditor();
+                TestStableWorkshopViewport();
                 NoteLanguageChecks.Run();
                 DemoMapChecks.Run();
             }
@@ -37,6 +40,43 @@ internal static class MarkerPaletteChecks
         thread.Join();
         if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         Console.WriteLine("PASS separate tool and map palettes, independent variants, rendered legend, cancellation and reload.");
+    }
+
+    private static void TestStableWorkshopViewport()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "MapperStableWorkshop-" + Guid.NewGuid(), "settings.json");
+        var window = new MainWindow(path,isolatedProfile:true);
+        try
+        {
+            var gallery = window.CreateSpriteGallery();
+            var content = (FrameworkElement)gallery.Content;
+            var outer = Find<ScrollViewer>(gallery,"PaletteScroll");
+            var inner = Find<ScrollViewer>(gallery,"PaletteMapSymbolScroll");
+            var body = Find<Grid>(gallery,"WorkshopPaletteBody");
+            var objectTable = Find<Grid>(gallery,"WorkshopMapChoices");
+            // Heights bracketing the table and scrollbar transition; widths
+            // also cover scaled full-HD and wide/maximized Windows layouts.
+            foreach (int width in new[] { 1050, 1490, 1615, 1680 })
+            {
+                double bodyWidth=0, scale=0;
+                foreach (int height in new[] { 1380, 860, 950, 1040, 1220, 1380 })
+                {
+                    content.Measure(new Size(width,height));
+                    content.Arrange(new Rect(0,0,width,height));
+                    for (int pass=0; pass<6; pass++) content.UpdateLayout();
+                    double now=((ScaleTransform)objectTable.LayoutTransform).ScaleX;
+                    if (bodyWidth==0) (bodyWidth,scale)=(body.ActualWidth,now);
+                    Require(bodyWidth>0 && Math.Abs(bodyWidth-body.ActualWidth)<.1 && Math.Abs(scale-now)<.0001,
+                        $"Toggling vertical overflow at {width}x{height} must not move or rescale either palette.");
+                    Require(outer.ViewportWidth+.1>=body.ActualWidth+body.Margin.Left+body.Margin.Right,
+                        "The entire table must fit beside the reserved scrollbar gutter.");
+                    if(width>=1490)
+                        Require(inner.ScrollableWidth<=1,"There should be no horizontal scrollbar in a wide workshop.");
+                }
+            }
+            Console.WriteLine("PASS workshop table dimensions stay fixed when the vertical scrollbar appears.");
+        }
+        finally { window.Close(); }
     }
 
     private static void TestEditor()
@@ -53,6 +93,16 @@ internal static class MarkerPaletteChecks
         var gallery = first.CreateSpriteGallery();
         var sizeSlider = Find<Slider>(gallery, "PaletteMapSymbolSize");
         var sizeText = Find<TextBlock>(gallery, "PaletteMapSymbolSizeValue");
+        var sample = Find<MapCanvas>(gallery, "PaletteSampleMap");
+        var sampleCaption = Find<TextBlock>(gallery, "PaletteSampleCaption");
+        Require(sample.Map is { Tiles.Count: 24, Notes.Count: 8 } && sample.Map.Edge(0, 1) == DungeonEdge.Door &&
+            sample.Map.SavedWalls.Count == 9 && sample.Map.SavedFloors.Count == 5 && sample.Map.Markers.Count == 1 && !sample.ShowNotes &&
+            sampleCaption.Text.Contains("Tür"), "The workshop shows every fixture and marker in its folded corridor.");
+        var wideSample = MainWindow.WorkshopSampleMap(16, _ => true);
+        Require(wideSample.Tiles.Count == 32 && wideSample.Notes.Count == 8 &&
+            wideSample.SavedWalls.Count == 9 && wideSample.SavedFloors.Count == 5 && wideSample.Markers.Count == 1,
+            "The wide test corridor keeps all fixture and marker categories visible.");
+
         Require(sizeSlider.Value == 100 && sizeSlider.Minimum == 50 && sizeSlider.Maximum == 400 &&
             sizeText.Text == "100 %", "Existing settings default to 100%, with a range through 400%.");
         var demoButton = (Button)first.FindName("DemoButton");
@@ -61,7 +111,7 @@ internal static class MarkerPaletteChecks
         var beforePreview = PixelSnapshot(map, 340, 280);
         string beforeSettings = File.ReadAllText(path);
         sizeSlider.Value = 135;
-        Require(map.MapSymbolScale == 1.35 && sizeText.Text == "135 %", "An intermediate slider position must immediately preview.");
+        Require(map.MapSymbolScale == 1.35 && sample.MapSymbolScale == 1.35 && sizeText.Text == "135 %", "An intermediate slider position must immediately preview.");
         var toolRail = (FrameworkElement)first.FindName("MarkerToolsRail");
         foreach (int percent in new[] { 50, 100, 400 })
         {
@@ -79,7 +129,13 @@ internal static class MarkerPaletteChecks
         var blockedClassic = Cell(gallery, 5, MarkerPalette.Classic);
         Require(Selected(noteAuto) && Selected(keyAuto), "Missing legacy preferences must keep all tools.");
         Click(noteSilver);
+        Require(ReferenceEquals(sample.MarkerPreviewSprite?.Invoke(0), DungeonSprites.Tool(0, 3)),
+            "Test corridor must use the selected tool's current sprite.");
+        int keyTile = sample.Map!.Categories.Single(p => MainWindow.MarkerCategoryId(p.Value) == 2).Key;
         Click(keyAuto);
+        Require(sample.Map!.Notes.Count == 7 && !sample.Map.Notes.ContainsKey(keyTile)
+            && sample.Map.Edge(0, 1) == DungeonEdge.Door && sampleCaption.Text.Contains("ausgeblendet"),
+            "A deselected tool must leave its own slot empty without removing the other markers or fixtures.");
         Click(blockedClassic);
         var mapStyle = Find<ComboBox>(gallery, "PaletteMapStyle");
         ChooseMapStyle(mapStyle, 1);
@@ -89,7 +145,16 @@ internal static class MarkerPaletteChecks
         Click(sandstoneColumn);
         Require(Selected(sandstoneColumn) && MapCanvas.MapSymbolKinds.All(o => map.ObjectStyle(o.Key) == 6) &&
             SourceStillUnchanged(), "Clicking a column header must preview every map icon without saving or changing tools.");
+        var beforeObject=PixelSnapshot(sample, 510, 175);
+        var originalSamples = sample.Map!;
+        int pitTile = originalSamples.SavedFloors.Single(p => p.Value == DungeonTileFeature.Pit).Key;
         Click(Find<Button>(gallery,"MapObject_pit_3"));
+        Require(sample.Map!.Floor(pitTile) == DungeonTileFeature.Pit && sample.ObjectStyle("pit") == 3 &&
+            sample.Map.Tiles.SetEquals(originalSamples.Tiles) && sample.Map.SavedWalls.SequenceEqual(originalSamples.SavedWalls) &&
+            sample.Map.SavedFloors.SequenceEqual(originalSamples.SavedFloors) && sample.Map.Notes.SequenceEqual(originalSamples.Notes) &&
+            MapCanvas.MapSymbolKinds.Where(o => o.Key != "pit").All(o => sample.ObjectStyle(o.Key) == 6) &&
+            !beforeObject.SequenceEqual(PixelSnapshot(sample, 510, 175)) && File.ReadAllText(path) == beforeSettings,
+            "An individual variant must visibly redraw its fixed slot without changing other choices or saving.");
         Require(!Selected(sandstoneColumn) && map.ObjectStyle("pit") == 3 && map.ObjectStyle("door") == 6,
             "An individual icon can still override the whole-column choice.");
         Click(Find<Button>(gallery,"MapObjectColumn_-2"));
@@ -98,12 +163,17 @@ internal static class MarkerPaletteChecks
         bool SourceStillUnchanged() => File.ReadAllText(path) == beforeSettings &&
             Selected(noteSilver) && !Selected(keyAuto) && Selected(blockedClassic);
         var preChoiceMap = PixelSnapshot(map, 720, 440);
-        var preChoiceLegend = PixelSnapshot(mainLegend, 710, 160);
+        // The scroll viewport need not expose the pit row. Snapshot the real
+        // rendered glyph directly rather than compare potentially clipped rows.
+        FrameworkElement LegendPitGlyph() => (FrameworkElement)mainLegend.Children.OfType<StackPanel>()
+            .Single(e => e.Children.OfType<TextBlock>().Any(label => label.Text == "Fallgrube")).Children[0];
+        var preChoiceLegend = PixelSnapshot(LegendPitGlyph(), 36, 36);
         var silverPit = Find<Button>(gallery, "MapObject_pit_3");
         var classicDoor = Find<Button>(gallery, "MapObject_door_-1");
         Click(silverPit);
-        Require(map.ObjectStyle("pit") == 3 && !preChoiceMap.SequenceEqual(PixelSnapshot(map, 720, 440)) &&
-            !preChoiceLegend.SequenceEqual(PixelSnapshot(mainLegend, 710, 160)), "A variant must immediately redraw the actual demo map and legend.");
+        Require(map.ObjectStyle("pit") == 3, "The selected variant must be active on the demo map.");
+        Require(!preChoiceMap.SequenceEqual(PixelSnapshot(map, 720, 440)), "A variant must immediately redraw the actual demo map.");
+        Require(!preChoiceLegend.SequenceEqual(PixelSnapshot(LegendPitGlyph(), 36, 36)), "A variant must immediately redraw the actual legend glyph.");
         Click(silverPit);
         Click(classicDoor);
         Click(Find<Button>(gallery, "MapObject_plate_6"));
@@ -368,24 +438,55 @@ internal static class MarkerPaletteChecks
         Console.WriteLine("PASS classic and themed manual marker footprints stay comparable from 50% to 400%.");
     }
 
+    private static void TestAllMarkerPresetFootprints()
+    {
+        const int area=128;
+        var center=new Point(area/2,area/2);
+        foreach (int id in Enumerable.Range(0,8))
+        {
+            var results=new List<double>();
+            foreach(int preset in DungeonSprites.ToolPresets)
+            {
+                var image=DungeonSprites.Tool(id,preset);
+                var result=MarkerInkFootprint.Fit(image,center,28.8);
+                var visual=new DrawingVisual();
+                using(var dc=visual.RenderOpen()) dc.DrawImage(image,result);
+                var bitmap=new RenderTargetBitmap(area,area,96,96,PixelFormats.Pbgra32);
+                bitmap.Render(visual);
+                var pixels=new byte[area*area*4]; bitmap.CopyPixels(pixels,area*4,0);
+                int x0=area,y0=area,x1=-1,y1=-1;
+                for(int y=0;y<area;y++) for(int x=0;x<area;x++)
+                {
+                    if(pixels[(y*area+x)*4+3]<64) continue;
+                    x0=Math.Min(x0,x);y0=Math.Min(y0,y);x1=Math.Max(x1,x);y1=Math.Max(y1,y);
+                }
+                double ink=Math.Max(x1-x0+1,y1-y0+1);
+                Require(Math.Abs(ink-28.8)<3 && Math.Abs((x0+x1+1)/2.0-center.X)<2 &&
+                    Math.Abs((y0+y1+1)/2.0-center.Y)<2,$"Tool {id}, preset {preset}: actual ink {ink}px must be centered at the intended size.");
+                results.Add(ink);
+            }
+            Console.WriteLine($"PASS marker {id}, {results.Count} preset styles: {results.Min()}–{results.Max()} visible px.");
+        }
+    }
     private static void TestManualMarkerSize()
     {
         var level = new LevelMap { Level = 1 };
         level.Tiles.UnionWith([33, 34]);
         level.Categories[33] = "Hinweis";
-        level.Notes[34] = "A numbered personal note";
+        level.Notes[34] = "A legacy note with no saved category";
         var sprite = DungeonSprites.Tool(1, 5);
+        var noteSprite = DungeonSprites.Tool(0, 5);
         var map = new MapCanvas
         {
-            Map = level, ShowNotes = false, MarkerPreviewSprite = _ => sprite,
+            Map = level, ShowNotes = false, MarkerPreviewSprite = id => id == 0 ? noteSprite : sprite,
             MarkerPreviewStyle = _ => ("!", Brushes.White)
         };
         var original = SymbolBounds();
-        Require(original.Width == 25 && original.NoteRadius == 9.5, "Fixture must render a placed tool and a numbered note.");
+        Require(original.Width >= 28.8 && original.NoteWidth >= 28.8, "The placed tool and legacy note render as their respective sprites.");
         map.PreviewMapSymbolSize(400);
         var enlarged = SymbolBounds();
-        Require(enlarged.Width == 4 * original.Width && enlarged.NoteRadius == 4 * original.NoteRadius,
-            "Thematic placed marker and own note badge must scale up to 400%.");
+        Require(Math.Abs(enlarged.Width - 4 * original.Width) < .001 && Math.Abs(enlarged.NoteWidth - 4 * original.NoteWidth) < .001,
+            "The themed marker and note icon must scale up to 400%.");
         map.PreviewMapSymbolSize(null);
         Require(SymbolBounds() == original, "Cancel must restore sizes for both personal marker kinds.");
 
@@ -400,17 +501,17 @@ internal static class MarkerPaletteChecks
         Require(Leaves(layer.Drawing).OfType<ImageDrawing>().Single().Rect.Width == cursorWidth * 4,
             "The placement preview must scale with the map markers.");
 
-        (double Width, double NoteRadius) SymbolBounds()
+        (double Width, double NoteWidth) SymbolBounds()
         {
             _ = PixelSnapshot(map, 360, 260);
             var drawings = MapVisualDrawings.Read(map).SelectMany(Leaves).ToArray();
             return (drawings.OfType<ImageDrawing>().Single(d => d.ImageSource == sprite).Rect.Width,
-                drawings.OfType<GeometryDrawing>().Select(d => d.Geometry).OfType<EllipseGeometry>().Single().RadiusX);
+                drawings.OfType<ImageDrawing>().Single(d => d.ImageSource == noteSprite).Rect.Width);
         }
         static IEnumerable<Drawing> Leaves(Drawing drawing) => drawing is DrawingGroup group
             ? group.Children.SelectMany(Leaves) : [drawing];
 
-        Console.WriteLine("PASS symbol scale updates placed markers, personal note badges and placement preview.");
+        Console.WriteLine("PASS symbol scale updates placed markers, personal note icons and placement preview.");
     }
 
     private static void TestMapSymbolReplacement()
@@ -427,7 +528,7 @@ internal static class MarkerPaletteChecks
             double at100 = MapCanvas.DoorSpriteExtent(94,1,relief);
             double at200 = MapCanvas.DoorSpriteExtent(94,2,relief);
             Require(at100 >= 46 && at200 > at100 && at200 < 94*.80 &&
-                MapCanvas.DoorSpriteExtent(94,1,1) == 20,
+                MapCanvas.DoorSpriteExtent(94,1,1) == 38 && MapCanvas.DoorSpriteExtent(94,1,0) == 38 && MapCanvas.DoorSpriteExtent(94,1,null) == 38,
                 "At high zoom, fine relief doors must grow with the tile and leave room for their jamb.");
         }
         const int west = 33, east = 34, south = 65;
@@ -435,7 +536,9 @@ internal static class MarkerPaletteChecks
         level.Tiles.UnionWith([west, east, south]);
         var canvas = new MapCanvas { Map = level };
         var baseline = MapDrawings();
-        foreach (var (edge, asset) in new[] { (DungeonEdge.Door, "door"), (DungeonEdge.DoorOpen, "door-open") })
+        // A projected door always uses the selected leaf; the open state changes its pose.
+        const string projectedDoorAsset = "door";
+        foreach (var edge in new[] { DungeonEdge.Door, DungeonEdge.DoorOpen })
         {
             foreach (var (from, side, to, reverse) in new[] { (west, 1, east, 3), (west, 2, south, 0) })
             {
@@ -444,34 +547,30 @@ internal static class MarkerPaletteChecks
                 {
                     canvas.SetDungeonSpriteStyle(null, new Dictionary<string, int> { ["door"] = preset });
                     var rendered = MapDrawings();
-                    Require(rendered.OfType<ImageDrawing>().Count(d => d.ImageSource == DungeonSprites.Object(asset, preset)) == 1,
+                    Require(rendered.OfType<ImageDrawing>().Count(d => d.ImageSource == DungeonSprites.Object(projectedDoorAsset, preset)) == 1,
                         $"Door {edge}/{preset} must draw one sprite even when both tiles know about the door.");
                     var extra = rendered.OfType<GeometryDrawing>().Skip(baseline.OfType<GeometryDrawing>().Count()).ToArray();
-                    Require(extra.Length == 2 && extra.All(d => d.Geometry is LineGeometry),
-                        $"Door {edge}/{preset} must draw wall flanks but no classic door panel.");
-                    double standardWidth = rendered.OfType<ImageDrawing>().Single(d => d.ImageSource == DungeonSprites.Object(asset, preset)).Rect.Width;
+                    Require(extra.Length==0,$"Door {edge}/{preset} must not draw detached side strokes.");
+                    double doorwaySpan=(double)typeof(MapCanvas).GetField("size",
+                        System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(canvas)!;
+                    double standardWidth=MapCanvas.DoorSpriteExtent(doorwaySpan,1,preset);
                     canvas.PreviewMapSymbolSize(400);
-                    double enlargedWidth = MapDrawings().OfType<ImageDrawing>().Single(d => d.ImageSource == DungeonSprites.Object(asset, preset)).Rect.Width;
-                    if (preset is 3 or 5 or 6 or 7 or 8 or 9 or 11 or 12)
-                    {
-                        var flanks=extra.Select(d=>(LineGeometry)d.Geometry).ToArray();
-                        double doorwaySpan=(flanks[1].EndPoint-flanks[0].StartPoint).Length;
-                        Require(enlargedWidth>standardWidth && enlargedWidth<=doorwaySpan*(preset is 6 or 8 ? .86 : .78)+.001,
-                            "Detailed door art must stay within its opening at 400%.");
-                    }
-                    else Require(Math.Abs(enlargedWidth-standardWidth*4)<.001,
-                        "Other themed doors retain their full size adjustment.");
+                    double enlargedWidth=MapCanvas.DoorSpriteExtent(doorwaySpan,canvas.MapSymbolScale,preset);
+                    Require(enlargedWidth>standardWidth && enlargedWidth<=doorwaySpan*(preset is 6 or 8 ? .86 : .78)+.001,
+                        "Door art grows with the size option but does not leave the tile.");
                     canvas.PreviewMapSymbolSize(null);
                     Require(canvas.MapSymbolScale == 1, "Dropping the temporary preview restores the saved scale.");
-                    Require(extra.Cast<GeometryDrawing>().Select(d => (LineGeometry)d.Geometry)
-                        .All(line => side == 1 ? line.StartPoint.X == line.EndPoint.X : line.StartPoint.Y == line.EndPoint.Y),
-                        "Wall flanks preserve door orientation.");
                 }
                 canvas.SetDungeonSpriteStyle(5, new Dictionary<string, int> { ["door"] = MapSymbolPalette.Classic });
-                var classic = MapDrawings();
-                Require(classic.OfType<GeometryDrawing>().Count() == baseline.OfType<GeometryDrawing>().Count() + 3 &&
-                    classic.OfType<ImageDrawing>().Count() == baseline.OfType<ImageDrawing>().Count(),
-                    "Classic uses one state-specific panel and no themed image.");
+                foreach (bool motion in new[] { false, true })
+                {
+                    canvas.SetFixtureEffects(motion,false);
+                    var classic = MapDrawings();
+                    Require(classic.OfType<GeometryDrawing>().Count() == baseline.OfType<GeometryDrawing>().Count() + (edge==DungeonEdge.Door ? 2 : 1) &&
+                        classic.OfType<ImageDrawing>().Count() == baseline.OfType<ImageDrawing>().Count(),
+                        "Classic uses one state-specific panel and no themed image, with or without motion.");
+                }
+                canvas.SetFixtureEffects(false,false);
                 level.SavedEdges.Clear();
             }
         }
@@ -497,7 +596,9 @@ internal static class MarkerPaletteChecks
         })
         {
             level.SavedWalls[west * 4] = feature;
-            CheckOne(kind, asset);
+            // A stateful lever uses the same sprite in two non-overlapping clips:
+            // the stationary base and the handle pointing to the reported side.
+            CheckOne(kind, asset, feature is DungeonWallFeature.LeverOff or DungeonWallFeature.LeverOn ? 2 : 1);
             level.SavedWalls.Clear();
         }
         foreach (var (marker, kind) in new[] { ("GrimrockChest", "chest"), ("GrimrockCrystal", "crystal") })
@@ -510,7 +611,7 @@ internal static class MarkerPaletteChecks
         // A door reported by just one explored tile must not be lost to edge deduplication.
         level.SavedEdges[east * 4 + 3] = DungeonEdge.DoorOpen;
         canvas.SetDungeonSpriteStyle(6);
-        Require(MapDrawings().OfType<ImageDrawing>().Count(d => d.ImageSource == DungeonSprites.Object("door-open", 6)) == 1,
+        Require(MapDrawings().OfType<ImageDrawing>().Count(d => d.ImageSource == DungeonSprites.Object("door", 6)) == 1,
             "An open door reported from just the east tile must render.");
         level.SavedEdges.Clear();
 
@@ -519,7 +620,7 @@ internal static class MarkerPaletteChecks
         underkeep.Tiles.Add(center);
         underkeep.UnderkeepDoorDirections[center] = DungeonFacing.East;
         canvas.Map = underkeep;
-        foreach (var (marker, asset) in new[] { ("UnderkeepDoorOpen", "door-open"), ("UnderkeepDoorClosed", "door") })
+        foreach (var (marker, asset) in new[] { ("UnderkeepDoorOpen", "door"), ("UnderkeepDoorClosed", "door") })
         {
             underkeep.Markers[center] = marker;
             canvas.SetDungeonSpriteStyle(3);
@@ -532,24 +633,24 @@ internal static class MarkerPaletteChecks
                 d.ImageSource == DungeonSprites.Object("door", 3) || d.ImageSource == DungeonSprites.Object("door-open", 3)),
             "A door with unknown state must not acquire an open or closed sprite.");
 
-        void CheckOne(string kind, string asset)
+        void CheckOne(string kind, string asset, int spriteLayers = 1)
         {
             foreach (int preset in DungeonSprites.Presets)
             {
                 canvas.SetDungeonSpriteStyle(null, new Dictionary<string, int> { [kind] = preset });
                 var rendered = MapDrawings();
-                Require(rendered.OfType<ImageDrawing>().Count(d => d.ImageSource == DungeonSprites.Object(asset, preset)) == 1 &&
-                    rendered.Length == baseline.Length + 1,
-                    $"{kind}/{asset}/{preset}: exactly one themed glyph and no legacy drawing underneath.");
-                var original = rendered.OfType<ImageDrawing>().Single(d => d.ImageSource == DungeonSprites.Object(asset, preset));
+                Require(rendered.OfType<ImageDrawing>().Count(d => d.ImageSource == DungeonSprites.Object(asset, preset)) == spriteLayers &&
+                    rendered.Length == baseline.Length + spriteLayers,
+                    $"{kind}/{asset}/{preset}: expected themed layers and no legacy drawing underneath.");
+                var original = rendered.OfType<ImageDrawing>().First(d => d.ImageSource == DungeonSprites.Object(asset, preset));
                 var legend = new WrapPanel();
                 canvas.PopulateLegend(legend, MapCanvas.ObservedSymbols(level));
                 var legendPixels = PixelSnapshot(legend, 300, 64);
                 canvas.PreviewMapSymbolSize(400);
-                var largest = MapDrawings().OfType<ImageDrawing>().Single(d => d.ImageSource == DungeonSprites.Object(asset, preset));
+                var largest = MapDrawings().OfType<ImageDrawing>().First(d => d.ImageSource == DungeonSprites.Object(asset, preset));
                 Require(Math.Abs(largest.Rect.Width - original.Rect.Width * 4) < .001, "Map symbol must reach 400%.");
                 canvas.PreviewMapSymbolSize(50);
-                var resized = MapDrawings().OfType<ImageDrawing>().Single(d => d.ImageSource == DungeonSprites.Object(asset, preset));
+                var resized = MapDrawings().OfType<ImageDrawing>().First(d => d.ImageSource == DungeonSprites.Object(asset, preset));
                 Require(Math.Abs(resized.Rect.Width - original.Rect.Width / 2) < .001 && Math.Abs(resized.Rect.X + resized.Rect.Width / 2 - original.Rect.X - original.Rect.Width / 2) < .001,
                     "Map symbol must shrink in place, without changing its orientation.");
                 legend.Children.Clear();

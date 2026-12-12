@@ -30,19 +30,28 @@ internal static class RivaDirectoryChecks
             int k=y*Stride+x/4,shift=(x&3)*2;
             data[k]=(byte)((data[k]&~(3<<shift))|(value<<shift));
         }
+        var allDoorCenters=new HashSet<Point>();
         foreach(var door in symbols.Doors)
         {
             foreach(var c in door.Cells)Set(frame.Terrain,c.X,c.Y,c.Closed);
             Check(symbols.Visible(frame,false).Length==0,"Undiscovered door was shown");
             var first=door.Cells[0];
             Set(frame.Fog,first.X,first.Y,1);
-            Check(symbols.Visible(frame,false).Single().Kind=="door-shut","Closed door");
+            var shut=symbols.Visible(frame,false).Single();
+            var center=new Point((door.Cells.Min(c=>c.X)+door.Cells.Max(c=>c.X)+1)*.5,
+                (door.Cells.Min(c=>c.Y)+door.Cells.Max(c=>c.Y)+1)*.5);
+            Check(shut.Kind=="door-shut" && shut.Id==door.Id && shut.Center==center && allDoorCenters.Add(center),
+                "Closed door must show exactly one glyph at its unique doorway center");
             foreach(var c in door.Cells)Set(frame.Terrain,c.X,c.Y,c.Open);
-            Check(symbols.Visible(frame,false).Single().Kind=="door-open","Open door");
+            foreach(var c in door.Cells)Set(frame.Fog,c.X,c.Y,1);
+            var openDoor=symbols.Visible(frame,true).Single();
+            Check(openDoor.Kind=="door-open" && openDoor.Id==door.Id && openDoor.Center==shut.Center,
+                "Revealing the whole door or opening it must not duplicate or move the glyph");
             Set(frame.Terrain,first.X,first.Y,2);
             Check(symbols.Visible(frame,false).Length==0,"Unknown door state was shown");
-            Set(frame.Fog,first.X,first.Y,0);
+            foreach(var c in door.Cells)Set(frame.Fog,c.X,c.Y,0);
         }
+        Console.WriteLine("PASS seven distinct Riva crypt doors stay centered across visibility, language and state.");
         var exit=symbols.Exit!.Value;
         Set(frame.Fog,(int)exit.X,(int)exit.Y,1);
         Check(symbols.Visible(frame,false).Single().Kind=="stairs","Exit symbol");
@@ -51,12 +60,20 @@ internal static class RivaDirectoryChecks
         {
             using(game)
                 if(game.TryRead(out var live)&&live!=null)
-                    Console.WriteLine($"LIVE area {live.AreaId}: "+string.Join(", ",symbols.Visible(live,false).Select(p=>$"{p.Id}:{p.Name}")));
+                    Console.WriteLine($"LIVE area {live.AreaId}: "+string.Join(", ",symbols.Visible(live,false).Select(p=>$"{p.Id}:{p.Name}@{p.Center.X:F2},{p.Center.Y:F2}")));
         }
         Exception? error=null;
         var thread=new Thread(()=>{
             try
             {
+                Rect FineCell(int i)=>new(i%5*10,i/5*10,10,10);
+                var corridor=MapCanvas.RivaCorridorShape(5,[1,2,6,7,9],FineCell);
+                Check(corridor.FillContains(new Point(20,5)) && corridor.FillContains(new Point(15,10)) &&
+                    !corridor.FillContains(new Point(35,15)) && corridor.FillContains(new Point(45,15)),
+                    "Schematic must join explored cells without connecting separate corridors or exposing fog.");
+                Check(!SupportsCompanionDungeonMap(0) && !SupportsCompanionDungeonMap(13) &&
+                    SupportsCompanionDungeonMap(3) && SupportsCompanionDungeonMap(14),
+                    "Schematic preference must be limited to dungeons.");
                 RivaCityLandmarks.Place? clicked=null;
                 var other=points.Single(p=>p.Id==10);
                 var map=new LevelMap{Level=City,CustomWidth=GridSize,CustomHeight=GridSize}.WithPersonalNotes(Profile,Title);
@@ -65,6 +82,47 @@ internal static class RivaDirectoryChecks
                         for(int x=(int)place.Center.X-16;x<place.Center.X+16;x++)
                             map.Tiles.Add(y*GridSize+x);
                 var canvas=new MapCanvas{Map=map,RivaPlaces=[selected,other]};
+                Check(canvas.RivaObstacleLegend().Length==0,"City locations were all added to the symbol list.");
+                var closed=new RivaCityLandmarks.Place(8011,"Closed portcullis","gate-shut",default,default);
+                var open=new RivaCityLandmarks.Place(8011,"Open portcullis","gate-open",default,default);
+                var underground=new LevelMap{Level=4,CustomWidth=256,CustomHeight=256}.WithPersonalNotes(Profile,Title);
+                canvas.Map=underground;
+                canvas.RivaPlaces=[closed,closed];
+                Check(canvas.RivaObstacleLegend() is [("gate-shut","Closed portcullis")],"Gate legend is missing or duplicated.");
+                var legend=new WrapPanel();
+                canvas.PopulateLegend(legend,0);
+                Check(legend.Children.OfType<StackPanel>().SelectMany(row=>row.Children.OfType<TextBlock>())
+                    .Any(t=>t.Text=="Closed portcullis"),"The closed gate was not rendered in the actual legend.");
+                canvas.RivaPlaces=[open];
+                Check(canvas.RivaObstacleLegend() is [("gate-open","Open portcullis")],"Open gate kept the old legend label.");
+                canvas.Map=new LevelMap{Level=1};
+                Check(canvas.RivaObstacleLegend().Length==0,"Riva glyph leaked into an unrelated map.");
+                double overview=MapCanvas.RivaObstacleBadgeWidth(1.4,1),zoom=MapCanvas.RivaObstacleBadgeWidth(48,1);
+                Check(overview is >=10 and <=12 && zoom is >=17 and <=20 &&
+                    MapCanvas.RivaObstacleBadgeWidth(24,.5)<MapCanvas.RivaObstacleBadgeWidth(24,1) &&
+                    MapCanvas.RivaObstacleBadgeWidth(24,2)>MapCanvas.RivaObstacleBadgeWidth(24,1) &&
+                    MapCanvas.RivaObstacleBadgeWidth(48,4)==24,"Riva glyph needs readable, bounded zoom and scale behavior.");
+                (int Width,byte[] Pixels) RenderGate(string kind,double badgeWidth,int dpi)
+                {
+                    var v=new DrawingVisual();
+                    using(var dc=v.RenderOpen())canvas.DrawRivaObstacleGlyph(dc,new Point(32,32),kind,badgeWidth);
+                    int n=64*dpi/96;
+                    var bitmap=new RenderTargetBitmap(n,n,dpi,dpi,PixelFormats.Pbgra32);
+                    bitmap.Render(v);
+                    byte[] pixels=new byte[n*n*4];bitmap.CopyPixels(pixels,n*4,0);
+                    var lit=Enumerable.Range(0,n).Where(px=>Enumerable.Range(0,n)
+                        .Any(py=>pixels[(py*n+px)*4+3]>100)).ToArray();
+                    return (lit[^1]-lit[0]+1,pixels);
+                }
+                var overviewGlyph=RenderGate("gate-shut",overview,96);
+                var zoomGlyph=RenderGate("gate-shut",zoom,96);
+                var scaledGlyph=RenderGate("gate-shut",overview,192);
+                var openGlyph=RenderGate("gate-open",overview,96);
+                Check(overviewGlyph.Width is >=10 and <=14 && zoomGlyph.Width is >=18 and <=22 &&
+                    Math.Abs(scaledGlyph.Width-2*overviewGlyph.Width)<=3 &&
+                    !openGlyph.Pixels.SequenceEqual(overviewGlyph.Pixels),"Rendered glyphs have incorrect size, DPI or state.");
+                Console.WriteLine($"PASS Riva glyph width: {overviewGlyph.Width}px overview, {zoomGlyph.Width}px detail, {scaledGlyph.Width}px at 200%; open/closed differ.");
+                canvas.Map=map;canvas.RivaPlaces=[selected,other];
                 const int width=650,height=460;
                 int TargetInk()
                 {

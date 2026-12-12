@@ -53,7 +53,12 @@ internal static class GrimrockSave
     internal static Snapshot Load(string path)
     {
         using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var reader = new BinaryReader(input);
+        return Load(input);
+    }
+
+    internal static Snapshot Load(Stream input)
+    {
+        using var reader = new BinaryReader(input,Encoding.UTF8,leaveOpen:true);
         if (reader.ReadUInt32() != 0x4D495247)
             throw new InvalidDataException("Unbekanntes Legend-of-Grimrock-Spielstandformat.");
         int version = reader.ReadInt32();
@@ -185,7 +190,25 @@ internal static class GrimrockSave
                     map.SavedEdges[edge] = DungeonEdge.Wall;
             }
         }
+        // Grimrock can keep an open flag on the far face of a closed door.
+        // When both observed faces explicitly identify the doorway, let the
+        // blocking face win so drawing order cannot change its state.
+        foreach (int block in map.Tiles)
+        {
+            if (block % Side < Side - 1) ReconcileDoor(block * 4 + 1, (block + 1) * 4 + 3);
+            if (block / Side < Side - 1) ReconcileDoor(block * 4 + 2, (block + Side) * 4);
+        }
         return map;
+
+        void ReconcileDoor(int first, int second)
+        {
+            var a = map.SavedEdges.GetValueOrDefault(first);
+            var b = map.SavedEdges.GetValueOrDefault(second);
+            if (a == DungeonEdge.Door && b == DungeonEdge.DoorOpen)
+                map.SavedEdges[second] = DungeonEdge.Door;
+            else if (a == DungeonEdge.DoorOpen && b == DungeonEdge.Door)
+                map.SavedEdges[first] = DungeonEdge.Door;
+        }
     }
 
     internal static (DungeonTileFeature Floor, DungeonWallFeature Wall) FeatureFor(string type) => type switch

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../WhereAreWe-WPF/MmReferenceEdge.cs" Link="MmReferenceEdge.cs" />
+    <EmbeddedResource Include="../../Legacy/Resources/Might_and_Magic_3/Might_and_Magic_3.waw" LogicalName="Mm3Maps.xml" />
+    <EmbeddedResource Include="../../WhereAreWe-WPF/XeenMaps.xml" LogicalName="XeenMaps.xml" />
+  </ItemGroup>
+</Project>

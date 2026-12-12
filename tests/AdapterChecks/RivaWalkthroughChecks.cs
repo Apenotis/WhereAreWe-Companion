@@ -6,7 +6,7 @@ using WhereAreWe.Wpf;
 
 internal static class RivaWalkthroughChecks
 {
-    internal static void Run(string archive)
+    internal static void Run(string archive,string? editionStub=null)
     {
         static void Check(bool f,string why){if(!f)throw new InvalidOperationException(why);}
         int sections=0, paragraphs=0, maps=0;
@@ -31,6 +31,10 @@ internal static class RivaWalkthroughChecks
         var end=RivaWalkthrough.ReadChapter(archive,RivaWalkthrough.Chapters.Single(c=>c.Id=="FINAL02"));
         Check(end.Any(s=>s.Title.Contains("Ende des Bösen") && s.Paragraphs.Length>1),"Missing finale");
         Check(RivaWalkthrough.Parse([12,99,66],true).Length==0 && RivaWalkthrough.DecodeMap(new byte[901])==null,"Invalid files");
+        var coverage=Enumerable.Range(0,28).Where(id=>id is not (12 or 26)).Select(RivaWalkthrough.ChapterForArea).ToArray();
+        Check(coverage.Length==26 && coverage.Distinct().Count()==26 &&
+            RivaWalkthrough.ChapterForArea(27).Id=="FINAL03" && RivaWalkthrough.ChapterForArea(26).Id=="RIVA01H",
+            "Live-area routing must find each chapter, with the market handled under the city.");
         var cache=RivaGuideTranslation.Load(archive);
         if(cache.Count>0)
         {
@@ -79,15 +83,60 @@ internal static class RivaWalkthroughChecks
                     Check(notice.Text=="German original.","Original-language toggle did not update");
                     en.Close();
                 }
-                var missing=new RivaWalkthroughWindow(null,true,0);
-                Check(missing.Title.Contains("Walkthrough"),"English UI");
-                var fallback=(StackPanel)((ScrollViewer)((DockPanel)missing.Content).Children[1]).Content;
-                Check(((StackPanel)fallback.Children[2]).Children.Count==11,"Short guide should be available from the same entry");
-                missing.Close();
+                FallbackWindow(null,true,11);
+                FallbackWindow(null,false,3);
+                string stub=System.IO.Path.Combine(System.IO.Path.GetTempPath(),Guid.NewGuid()+".alf");
+                try
+                {
+                    System.IO.File.WriteAllBytes(stub,new byte[16]);
+                    FallbackWindow(stub,true,14);
+                }
+                finally{System.IO.File.Delete(stub);}
+                if(editionStub!=null)
+                {
+                    Check(System.IO.File.Exists(editionStub) && !RivaWalkthrough.HasCompleteGuide(editionStub),
+                        "Expected the incomplete English DOS hint archive");
+                    FallbackWindow(editionStub,true,14);
+                    Console.WriteLine("PASS all fallback chapters with the actual English DOS hint stub.");
+                }
+
+                void FallbackWindow(string? path,bool english,int area)
+                {
+                    var missing=new RivaWalkthroughWindow(path,english,area);
+                    try
+                    {
+                        var root=(DockPanel)missing.Content;
+                        var pick=((StackPanel)root.Children[0]).Children.OfType<ComboBox>().ToArray();
+                        var fallback=(StackPanel)((ScrollViewer)root.Children[1]).Content;
+                        var fallbackMap=(Expander)fallback.Children[0];
+                        var shortText=(StackPanel)fallback.Children[2];
+                        string Text()=>string.Join(" ",shortText.Children.OfType<TextBlock>().Select(t=>t.Text));
+                        Check(pick[0].IsEnabled && pick[0].Items.Count==9,"Fallback chapters are not navigable");
+                        Check(((ComboBoxItem)pick[1].SelectedItem).Content.ToString()==RivaWalkthrough.ChapterForArea(area).Name(english),
+                            "Fallback did not select the live area");
+                        var reached=new HashSet<string>();
+                        for(int group=0;group<pick[0].Items.Count;group++)
+                        {
+                            pick[0].SelectedIndex=group;
+                            for(int page=0;page<pick[1].Items.Count;page++)
+                            {
+                                pick[1].SelectedIndex=page;
+                                var chapter=(RivaWalkthrough.Chapter)((ComboBoxItem)pick[1].SelectedItem).Tag;
+                                Check(reached.Add(chapter.Id) && Text().Length>80 && fallbackMap.Visibility==Visibility.Collapsed,
+                                    "Missing fallback steps or wrong map for "+chapter.Id);
+                                if(chapter.Id=="FINAL02")
+                                    Check(Text().Contains(english?"true queen":"echte Königin"),"Missing endgame instruction");
+                            }
+                        }
+                        Check(reached.Count==26,"All 26 areas must have built-in guidance in both languages");
+                    }
+                    finally{missing.Close();}
+                }
             }catch(Exception e){error=e;}
         });
         thread.SetApartmentState(ApartmentState.STA);thread.Start();thread.Join();
         if(error!=null)throw new InvalidOperationException("Walkthrough UI",error);
+        Console.WriteLine("PASS built-in DE/EN area guide through the finale, including absent and incomplete archives.");
         Console.WriteLine($"PASS {maps} original maps, {sections} sections, {paragraphs} paragraphs, WPF navigation and spoiler controls.");
     }
 }

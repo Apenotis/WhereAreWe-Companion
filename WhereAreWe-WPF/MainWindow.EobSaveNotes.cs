@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
 using Microsoft.Win32;
+using WhereAreWe.EyeOfTheBeholder;
 
 namespace WhereAreWe.Wpf;
 
@@ -13,10 +14,45 @@ public partial class MainWindow
     private Exploration eobNotes = new();
     private bool IsEobGame => game is Game.Beholder or Game.DarkMoon or Game.MythDrannor;
     private bool HasLiveEobNotes => live && !demo && imported == null && IsEobGame;
+    private bool UsesScummDarkMoonCheckpoint => game == Game.DarkMoon &&
+        session is WhereAreWe.EyeOfTheBeholder.ScummVmLivePosition;
     private bool UsesManualEobMapCheckpoint =>
-        game is (Game.Beholder or Game.DarkMoon) && session is WhereAreWe.EyeOfTheBeholder.DosBoxEobSession;
-    internal sealed record EobMapCheckpoint(int Level, int Block, Dictionary<int, int[]> Visits);
-    internal enum EobCheckpointResult { Loaded, NoMap, WrongPosition }
+        UsesScummDarkMoonCheckpoint ||
+        (game is (Game.Beholder or Game.DarkMoon) && session is WhereAreWe.EyeOfTheBeholder.DosBoxEobSession);
+    internal sealed record EobMapCheckpoint(int Level, int Block, Dictionary<int, int[]> Visits)
+    {
+        public Dictionary<int, SavedLevel>? Fixtures { get; init; }
+        public Dictionary<string, TransitionTarget>? Transitions { get; init; }
+    }
+
+    private EobMapCheckpoint CaptureEobCheckpoint(int level, int block)
+    {
+        int[] areas = AvailableLevelIds();
+        var visits = areas.ToDictionary(area => area, area => maps[area].Tiles.Order().ToArray());
+        var fixtures = areas.Where(area => !maps[area].CheckpointFixturesUnavailable)
+            .ToDictionary(area => area, area => CaptureExploredLevel(maps[area]));
+        return new(level, block, visits) { Fixtures = fixtures, Transitions = CaptureKnownEobTransitions(visits, eobLiveTransitions) };
+    }
+    private static Dictionary<string, TransitionTarget> CaptureKnownEobTransitions(Dictionary<int, int[]> visits,
+        Dictionary<string, TransitionTarget>? transitions)
+    {
+        if (transitions == null || transitions.Count == 0) return new();
+        var known = visits.ToDictionary(pair => pair.Key, pair => pair.Value.ToHashSet());
+        var result = new Dictionary<string, TransitionTarget>();
+        foreach (var (key, target) in transitions)
+        {
+            int colon = key.IndexOf(':');
+            if (target == null || colon <= 0 ||
+                !int.TryParse(key.AsSpan(0, colon), out int level) || !int.TryParse(key.AsSpan(colon + 1), out int block) ||
+                known.GetValueOrDefault(level)?.Contains(block) != true ||
+                known.GetValueOrDefault(target.Level)?.Contains(target.Block) != true)
+                continue;
+            result[$"{level}:{block}"] = target;
+        }
+        return result;
+    }
+
+    internal enum EobCheckpointResult { Loaded, NoMap, WrongPosition, Unreadable }
 
     private static Exploration CopyNoteSet(Exploration? source) => new()
     {
@@ -32,6 +68,7 @@ public partial class MainWindow
             settings.EobNoteDrafts[key] = CopyNoteSet(eobNotes);
         else if (replaceEmpty)
             settings.EobNoteDrafts.Remove(key);
+        EobNotesAdvanced.Header = Ui("Kartennotizen verwalten", "Manage map notes");
         RecoverEobNotesButton.IsEnabled = settings.EobNoteDrafts.ContainsKey(key);
     }
 
@@ -64,9 +101,7 @@ public partial class MainWindow
     {
         if (includeMap && position is { } current)
         {
-            var visits = AvailableLevelIds()
-                .ToDictionary(level => level, level => maps[level].Tiles.Order().ToArray());
-            settings.EobSaveMaps[key] = new(current.Level, current.Block, visits);
+            settings.EobSaveMaps[key] = CaptureEobCheckpoint(current.Level, current.Block);
         }
         ArchiveEobNotes(key);
     }
@@ -105,21 +140,38 @@ public partial class MainWindow
         }
     }
 
-    private EobAutomaticCheckpoint? ReadAutomaticEobFileCheckpoint(string key)
+    private static bool HasReadableEobVisits(EobMapCheckpoint? checkpoint) =>
+        checkpoint?.Visits != null && checkpoint.Visits.Values.All(tiles => tiles != null);
+
+    private EobCheckpointResult FindEobFileCheckpoint(string key, out EobAutomaticCheckpoint? result)
     {
+        result = null;
+        if (settings.EobSaveMaps.TryGetValue(key, out var manual))
+        {
+            var notes = settings.EobSaveNotes.GetValueOrDefault(key);
+            if (!HasReadableEobVisits(manual) || (notes != null && (notes.Notes == null || notes.Categories == null)))
+                return EobCheckpointResult.Unreadable;
+            result = new(manual!, notes ?? new());
+            return EobCheckpointResult.Loaded;
+        }
         if (AutomaticEobFileCheckpointPath(key) is not { } target)
-            return null;
+            return EobCheckpointResult.NoMap;
         try
         {
             using var stream = File.OpenRead(target);
             if (stream.Length is <= 0 or > 2 * 1024 * 1024)
-                return null;
-            var result = System.Text.Json.JsonSerializer.Deserialize<EobAutomaticCheckpoint>(stream);
-            return result is { Map.Visits: not null, Notes.Notes: not null, Notes.Categories: not null } ? result : null;
+                return EobCheckpointResult.Unreadable;
+            var stored = System.Text.Json.JsonSerializer.Deserialize<EobAutomaticCheckpoint>(stream);
+            if (stored is not { Notes.Notes: not null, Notes.Categories: not null } || !HasReadableEobVisits(stored.Map))
+                return EobCheckpointResult.Unreadable;
+            result = stored;
+            return EobCheckpointResult.Loaded;
         }
-        catch (IOException) { return null; }
-        catch (UnauthorizedAccessException) { return null; }
-        catch (System.Text.Json.JsonException) { return null; }
+        catch (FileNotFoundException) { return EobCheckpointResult.NoMap; }
+        catch (DirectoryNotFoundException) { return EobCheckpointResult.NoMap; }
+        catch (IOException) { return EobCheckpointResult.Unreadable; }
+        catch (UnauthorizedAccessException) { return EobCheckpointResult.Unreadable; }
+        catch (System.Text.Json.JsonException) { return EobCheckpointResult.Unreadable; }
     }
 
     internal bool TryArchiveAutomaticEobFileCheckpoint(WhereAreWe.EyeOfTheBeholder.EobDosSaveObserver.Save save)
@@ -132,30 +184,47 @@ public partial class MainWindow
             return false;
         if (AutomaticEobFileCheckpointPath(key) is not { } target)
             return false;
-        var visits = AvailableLevelIds()
-            .ToDictionary(level => level, level => maps[level].Tiles.Order().ToArray());
         return StoreAutomaticEobFileCheckpoint(target,
-            new(new(save.Position.Level, save.Position.Block, visits), CopyNoteSet(eobNotes)));
+            new(CaptureEobCheckpoint(save.Position.Level, save.Position.Block), CopyNoteSet(eobNotes)));
     }
 
-    internal bool TryRestoreAutomaticEobFileCheckpoint(WhereAreWe.EyeOfTheBeholder.EobDosReloadObserver.Reload loaded)
+    internal bool ApplyConfirmedEobDosReload(EobDosReloadObserver.Reload loaded, DungeonGeometry geometry)
     {
-        if (!HasLiveEobNotes || game != Game.DarkMoon ||
-            !WhereAreWe.EyeOfTheBeholder.EobDosSaveObserver.SamePosition(position, loaded.Position))
+        if (!HasLiveEobNotes || game is not (Game.Beholder or Game.DarkMoon) ||
+            !EobDosSaveObserver.SamePosition(position, loaded.Position) ||
+            loaded.Identity.Length != 64 || !loaded.Identity.All(Uri.IsHexDigit))
             return false;
+
         string key = $"{game}:file:{loaded.Identity}";
-        if (!settings.EobSaveMaps.ContainsKey(key) && ReadAutomaticEobFileCheckpoint(key) == null)
-            return false; // No recorded card: leave the current exploration untouched.
-        return RestoreEobFileCheckpoint(key) == EobCheckpointResult.Loaded;
+        var result = FindEobFileCheckpoint(key, out var saved);
+        if (result == EobCheckpointResult.Unreadable)
+            return false;
+        if (saved != null)
+            return ApplyEobFileCheckpoint(key, saved) == EobCheckpointResult.Loaded;
+        // A unique native reload is confirmed but no Mapper snapshot exists.
+        // The DOS games may not supply authoritative visits; start from the confirmed
+        // party position and track new steps instead of inheriting old paths.
+        // Unverified levels and notes stay recoverable, not active in this run.
+        ReplaceEobNoteSet(settings.EobSaveNotes.GetValueOrDefault(key), keepDraft: true);
+        StopFollowing();
+        CloseFieldPanel();
+        ApplyEobCheckpointExploration(loaded.Position, new());
+        ApplyClassicLiveSample(loaded.Position, geometry, fromRestore: true);
+        Overview.Fit();
+        Persist();
+        return true;
     }
 
-    internal EobCheckpointResult RestoreEobFileCheckpoint(string key)
+    internal EobCheckpointResult RestoreEobFileCheckpoint(string key) =>
+        FindEobFileCheckpoint(key, out var saved) == EobCheckpointResult.Unreadable
+            ? EobCheckpointResult.Unreadable
+            : ApplyEobFileCheckpoint(key, saved);
+
+    private EobCheckpointResult ApplyEobFileCheckpoint(string key, EobAutomaticCheckpoint? saved)
     {
         if (position is not { } current)
             return EobCheckpointResult.WrongPosition;
-        var manual = settings.EobSaveMaps.GetValueOrDefault(key);
-        var automatic = manual == null ? ReadAutomaticEobFileCheckpoint(key) : null;
-        var checkpoint = manual ?? automatic?.Map;
+        var checkpoint = saved?.Map;
         if (checkpoint != null && (checkpoint.Level != current.Level || checkpoint.Block != current.Block))
             return EobCheckpointResult.WrongPosition;
         var visits = checkpoint?.Visits
@@ -163,13 +232,11 @@ public partial class MainWindow
             .ToDictionary(item => item.Key, item => item.Value.Where(tile => tile is >= 0 and < 1024).ToArray())
             ?? new Dictionary<int, int[]>();
         visits[current.Level] = (visits.GetValueOrDefault(current.Level) ?? []).Append(current.Block).Distinct().ToArray();
-        ReplaceEobNoteSet(manual != null || automatic == null
-            ? settings.EobSaveNotes.GetValueOrDefault(key)
-            : automatic.Notes, keepDraft: true);
+        ReplaceEobNoteSet(saved?.Notes ?? settings.EobSaveNotes.GetValueOrDefault(key), keepDraft: true);
         StopFollowing();
         CloseFieldPanel();
         Overview.ResetFixtures();
-        ApplyEobCheckpointExploration(current, visits);
+        ApplyEobCheckpointExploration(current, visits, checkpoint?.Fixtures, checkpoint?.Transitions);
         UpdateLevels();
         Overview.Fit();
         Refresh();
@@ -188,6 +255,7 @@ public partial class MainWindow
             SaveEobNotesButton.Content = Ui("Karte und Notizen zum Spielstand speichern…", "Save map and notes for this savegame…");
             LoadEobNotesButton.Content = Ui("Karte und Notizen zum Spielstand laden…", "Load map and notes for this savegame…");
         }
+        EobNotesAdvanced.Header = Ui("Kartennotizen verwalten", "Manage map notes");
         RecoverEobNotesButton.IsEnabled = settings.EobNoteDrafts.ContainsKey(game.ToString());
         bool automatic = session is WhereAreWe.EyeOfTheBeholder.DosBoxEobSession dos && dos.HasGogCheckpoints;
         SaveEobNotesButton.Visibility = LoadEobNotesButton.Visibility = automatic ? Visibility.Collapsed : Visibility.Visible;
@@ -197,6 +265,9 @@ public partial class MainWindow
             : HasClassicSaveHint
                 ? Ui("Beim Speichern im Spiel legt der Mapper eine separate Kopie von Karte und Notizen an. Nach dem Laden wähle den Spielstand hier aus.",
                     "When you save in-game, the Mapper keeps a separate copy of the map and notes. After loading, select that save here.")
+            : UsesScummDarkMoonCheckpoint
+                ? Ui("Wähle nach dem Speichern oder Laden in ScummVM dieselbe Datei hier aus. Ohne Mapper-Kartenstand bleibt die Live-Karte erhalten.",
+                    "After saving or loading in ScummVM, select the same file here. If no map was recorded, the live map is kept.")
             : UsesManualEobMapCheckpoint
                 ? Ui("Wähle direkt nach dem Speichern oder Laden dieselbe Datei hier aus. Ohne gespeicherten Kartenstand beginnt die Karte am aktuellen Feld. Die Spieldatei bleibt unverändert.",
                     "Select the same file directly after saving or loading. Without a recorded map, exploration starts at the current tile. The game file is not changed.")
@@ -219,12 +290,40 @@ public partial class MainWindow
         };
         if (dialog.ShowDialog(this) != true)
             return null;
+        if (UsesScummDarkMoonCheckpoint && !IsScummDarkMoonSave(dialog.FileName))
+        {
+            MessageBox.Show(this, Ui("Wähle einen Darkmoon-Spielstand aus ScummVM.", "Select a Darkmoon save from ScummVM."),
+                Ui("Kartennotizen", "Map notes"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return null;
+        }
         string? identity = EobSaveFileIdentity(dialog.FileName);
         if (identity != null)
             return $"{game}:file:{identity}";
         MessageBox.Show(this, Ui("Die Spieldatei konnte nicht gelesen werden.", "The save file could not be read."),
             Ui("Kartennotizen", "Map notes"), MessageBoxButton.OK, MessageBoxImage.Warning);
         return null;
+    }
+
+    internal static bool IsScummDarkMoonSave(string file)
+    {
+        try
+        {
+            using var input = File.OpenRead(file);
+            if (input.Length is < 9 or > 16 * 1024 * 1024) return false;
+            bool compressed = input.ReadByte() == 0x1f && input.ReadByte() == 0x8b;
+            input.Position = 0;
+            using var inflate = compressed ? new System.IO.Compression.GZipStream(input,
+                System.IO.Compression.CompressionMode.Decompress, leaveOpen: true) : null;
+            Stream reader = inflate != null ? inflate : input;
+            Span<byte> header = stackalloc byte[9];
+            reader.ReadExactly(header);
+            // ScummVM Kyra save header: WWSV plus the engine game identifier.
+            return header[..4].SequenceEqual("WWSV"u8) && header[4] == 6 &&
+                System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(header[5..]) > 0;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+        catch (InvalidDataException) { return false; }
     }
 
     internal static string? EobSaveFileIdentity(string file)
@@ -251,7 +350,7 @@ public partial class MainWindow
     {
         if (PickEobNoteSave(save: true) is not { } key)
             return;
-        if ((settings.EobSaveNotes.ContainsKey(key) || ReadAutomaticEobFileCheckpoint(key) != null) && MessageBox.Show(this,
+        if ((settings.EobSaveNotes.ContainsKey(key) || FindEobFileCheckpoint(key, out _) != EobCheckpointResult.NoMap) && MessageBox.Show(this,
                 Ui("Die Mapper-Daten zu diesem Spielstand ersetzen?", "Replace the Mapper data for this savegame?"),
                 Ui("Kartennotizen", "Map notes"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
@@ -261,17 +360,35 @@ public partial class MainWindow
             : Ui("Notizen für diesen Spielstand gespeichert.", "Notes saved for this savegame.");
     }
 
+    internal EobCheckpointResult RestoreScummDarkMoonCheckpoint(string key)
+    {
+        if (settings.EobSaveMaps.ContainsKey(key))
+            return RestoreEobFileCheckpoint(key);
+
+        // A pre-existing notes-only slot or an unrecorded file is not proof of
+        // a native map reset. Preserve live exploration and the existing draft.
+        RestoreEobNotes(key);
+        Refresh();
+        return EobCheckpointResult.NoMap;
+    }
+
     private void LoadEobNotesForFile(object sender, RoutedEventArgs e)
     {
         if (PickEobNoteSave(save: false) is not { } key)
             return;
         if (UsesManualEobMapCheckpoint)
         {
-            Status.Text = RestoreEobFileCheckpoint(key) switch
+            var result = UsesScummDarkMoonCheckpoint ? RestoreScummDarkMoonCheckpoint(key) : RestoreEobFileCheckpoint(key);
+            Status.Text = result switch
             {
                 EobCheckpointResult.Loaded => Ui("Karte und Notizen für diesen Spielstand geladen.", "Map and notes loaded for this savegame."),
+                EobCheckpointResult.NoMap when UsesScummDarkMoonCheckpoint =>
+                    Ui("Kein Mapper-Kartenstand für diese Datei. Die Live-Karte bleibt erhalten.",
+                        "No map was recorded for this file. The live map was kept."),
                 EobCheckpointResult.NoMap => Ui("Kein Kartenstand gespeichert. Die Karte beginnt am aktuellen Feld.",
                     "No map was recorded. Exploration starts at the current tile."),
+                EobCheckpointResult.Unreadable => Ui("Die Mapper-Sicherung konnte nicht gelesen werden. Karte und Notizen bleiben unverändert.",
+                    "The Mapper checkpoint could not be read. The map and notes were left unchanged."),
                 _ => Ui("Die Gruppe steht nicht an der gespeicherten Position. Lade denselben Spielstand im Spiel und wähle ihn erneut aus.",
                     "The party is not at the recorded position. Load the same savegame in-game and select it again.")
             };

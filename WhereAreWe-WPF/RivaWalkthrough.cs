@@ -48,6 +48,15 @@ internal static class RivaWalkthrough
         new("FINAL03","FI3","Finale","Finale","Das Labyrinth der Königin","The queen's maze")
     ];
 
+    internal static Chapter ChapterForArea(int area)=>Chapters.First(c=>c.Id==(area switch
+    {
+        1=>"SEWER01",2=>"SEWER02",3=>"SEWER03",4=>"ENVI01",5=>"ENVI02",6=>"FESTE01",
+        7=>"STAR01",8=>"STAR02",9=>"STAR03",10=>"FINAL01",11=>"FINAL02",13=>"BORON01",
+        14=>"BORON02",15=>"MINE01",16=>"MINE02",17=>"MINE03",18=>"MAGT01",19=>"MAGT02",
+        20=>"MAGT03",21=>"MAGT04",22=>"MAGT05",23=>"SHIP01",24=>"SHIP02",25=>"SHIP03",
+        27=>"FINAL03",_=>"RIVA01H"
+    }));
+
     // The English CD has a same-named stub with no walkthrough chapters.
     // Prefer a complete book beside the active artwork, then the existing German Steam sibling.
     internal static string? FindCompleteArchive(string? artwork)
@@ -61,7 +70,26 @@ internal static class RivaWalkthrough
             if (root.Name.Equals("DSA3",StringComparison.OrdinalIgnoreCase) && root.Parent is {} parent)
                 candidates.Add(Path.Combine(parent.FullName,"DATA","RIVAHINT.ALF"));
         }
-        return candidates.FirstOrDefault(HasCompleteGuide);
+        var local=candidates.FirstOrDefault(HasCompleteGuide);
+        if(local!=null)return local;
+        // A separate English DOS install can use the owner's installed German
+        // Steam book. Do not select the same-named English stub.
+        try
+        {
+            string steam=UnderkeepSave.SteamRoot();
+            var libraries=new List<string>{steam};
+            string manifest=Path.Combine(steam,"steamapps","libraryfolders.vdf");
+            if(File.Exists(manifest) && new FileInfo(manifest).Length<1_000_000)
+                foreach(Match m in Regex.Matches(File.ReadAllText(manifest),@"""path""\s+""([^""]+)"""))
+                    libraries.Add(m.Groups[1].Value.Replace(@"\\",@"\"));
+            foreach(string library in libraries.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                string guide=Path.Combine(library,"steamapps","common","Realms of Arkania 3 SoR Classic","DSA3","DATA","RIVAHINT.ALF");
+                if(HasCompleteGuide(guide))return guide;
+            }
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException) {}
+        return null;
     }
 
     internal static bool HasCompleteGuide(string path)

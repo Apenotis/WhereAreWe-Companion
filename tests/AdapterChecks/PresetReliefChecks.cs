@@ -1,6 +1,7 @@
 #nullable enable
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Media;
@@ -19,6 +20,7 @@ internal static class PresetReliefChecks
             try
             {
                 Directory.CreateDirectory(directory);
+                VerifyEmbossJunctions();
                 var window = new MainWindow(Path.Combine(Path.GetTempPath(),"SandstonePreset-"+Guid.NewGuid(),"preferences.json"));
                 try
                 {
@@ -175,6 +177,8 @@ internal static class PresetReliefChecks
                 Capture(ReferenceGalleryMap(),7,true,Path.Combine(directory,"Silbergravur-Relief-Korridore.png"),new Size(1440,900),false,fog:false);
                 Capture(ReferenceGalleryMap(),8,true,Path.Combine(directory,"Federstein.png"),new Size(1440,900),false,fog:false);
                 Capture(ReferenceGalleryMap(),9,true,Path.Combine(directory,"Pergament-Praegung.png"),new Size(1440,900),false,fog:false);
+                Capture(EmbossCheckerboard(),9,true,Path.Combine(directory,"Pergament-Eckkontakte.png"),new Size(1120,760),false,fog:false);
+                Capture(EmbossTwinTees(),9,true,Path.Combine(directory,"Pergament-Wandnische.png"),new Size(880,620),false,fog:false);
                 var sameMap=ReferenceGalleryMap().WithPersonalNotes(LandsOfLoreSave.Profile);
                 sameMap.SavedWalls[(8*32+16)*4+2]=DungeonWallFeature.DoorButton;
                 Capture(sameMap,5,true,Path.Combine(directory,"Kalkstein-Klassisch.png"),new Size(1440,900),false,fog:true);
@@ -225,6 +229,15 @@ internal static class PresetReliefChecks
                         Console.WriteLine($"Theme {theme}: {map.Tiles.Count} tiles at 4K. Median wheel redraw {old4k.Median:F1} → {new4k.Median:F1} ms.");
                     }
                 }
+                foreach(int h in new[]{-1,1})
+                    foreach(int v in new[]{-1,1})
+                    {
+                        var jointCenter=new Point(20,30);
+                        var cut=MapCanvas.SandstoneOverlap(jointCenter,h,v,8);
+                        if(cut.Length!=3 || cut[0]!=jointCenter || cut[1]!=jointCenter+new Vector(h*8,0) ||
+                           cut[2]!=jointCenter+new Vector(h*8,v*8))
+                            throw new InvalidOperationException("Sandstone join must only trim the actual overlapping quadrant.");
+                    }
                 Capture(ReferenceGalleryMap(),6,true,Path.Combine(directory,"Sandsteingewoelbe.png"),new Size(1280,900),false,fog:false);
                 CaptureSymbolAtlas(Path.Combine(directory,"Symbolwerkstatt.png"));
                 Console.WriteLine("PASS sandstone source artwork, unchanged limestone surfaces, Lore jamb and standalone controls.");
@@ -349,6 +362,154 @@ internal static class PresetReliefChecks
         map.SavedFloors[18*32+26]=DungeonTileFeature.StairsUp;
         return map;
     }
+    // The reported map has uncharted corners touching diagonally, with
+    // adjacent strips switching which side faces the playable corridor.
+    private static LevelMap EmbossCheckerboard()
+    {
+        string[] layout =
+        [
+            "..........",
+            ".##..####.",
+            "...#.#.#..",
+            "......#...",
+            ".#...##.#.",
+            "#.#...#..#",
+            ".........."
+        ];
+        var map=new LevelMap { Level=1 };
+        for(int y=0;y<layout.Length;y++)
+        for(int x=0;x<layout[y].Length;x++)
+            if(layout[y][x]=='.')map.Tiles.Add((y+1)*32+x+1);
+        int[] step=[-32,1,32,-1];
+        foreach(int tile in map.Tiles)
+        for(int side=0;side<4;side++)
+            if(!map.Tiles.Contains(tile+step[side]))map.SavedEdges[tile*4+side]=DungeonEdge.Wall;
+        return map;
+    }
+
+    private static LevelMap EmbossTwinTees()
+    {
+        var map=new LevelMap { Level=1 };
+        string[] layout=[".....","..#..","##.##","....."];
+        for(int y=0;y<layout.Length;y++)
+        for(int x=0;x<layout[y].Length;x++)
+            if(layout[y][x]=='.')map.Tiles.Add((y+1)*32+x+1);
+        int[] step=[-32,1,32,-1];
+        foreach(int tile in map.Tiles)
+        for(int side=0;side<4;side++)
+            if(!map.Tiles.Contains(tile+step[side]))map.SavedEdges[tile*4+side]=DungeonEdge.Wall;
+        // The narrow opening on the report has perpendicular branches on
+        // either side but no edge across the mouth. Keep it open.
+        map.SavedEdges.Remove((3*32+3)*4);
+        return map;
+    }
+
+    private static void VerifyEmbossJunctions()
+    {
+        const int width=460,height=360;
+        const BindingFlags hidden=BindingFlags.Instance|BindingFlags.NonPublic;
+        var level=new LevelMap { Level=3 };
+        for(int y=1;y<5;y++) for(int x=1;x<5;x++) level.Tiles.Add(y*32+x);
+        var canvas=new MapCanvas { Map=level,Theme=9,ShowNotes=false };
+        canvas.Measure(new Size(width,height));
+        canvas.Arrange(new Rect(0,0,width,height));
+        canvas.Fit();
+        var raster=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+        raster.Render(canvas);
+        var method=typeof(MapCanvas).GetMethod("DrawEmbossWallNetwork",hidden)!;
+        var origin=((Rect)typeof(MapCanvas).GetMethod("Bounds",hidden)!.Invoke(canvas,[66])!).TopLeft;
+        double depth=canvas.DisplayTileSize*.39;
+        // Distinct opaque faces isolate geometric joins from any transparent padding in an asset.
+        var faces=new[]{ Face(64,20,false),Face(20,64,false),Face(64,20,true),Face(20,64,true) };
+        byte[] CaptureJunction(int mask,bool reverse=false)
+        {
+            var walls=new Dictionary<(int x,int y,bool vertical),(int block,int side)>();
+            if((mask&1)!=0) walls[(2,2,false)]=(66,reverse?2:0);
+            if((mask&2)!=0) walls[(1,2,false)]=(65,0);
+            if((mask&4)!=0) walls[(2,2,true)]=(66,reverse?1:3);
+            if((mask&8)!=0) walls[(2,1,true)]=(34,3);
+            var nodes=new Dictionary<(int x,int y),int>{{(2,2),mask}};
+            var art=new DrawingVisual();
+            using(var dc=art.RenderOpen()) method.Invoke(canvas,[dc,walls,nodes,depth,faces]);
+            var image=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+            image.Render(art);
+            var pixels=new byte[width*height*4];
+            image.CopyPixels(pixels,width*4,0);
+            return pixels;
+        }
+        int Pixel(Point spot) => ((int)spot.Y*width+(int)spot.X)*4;
+        foreach (var (through,branch,vert,sign) in new[]{(3,4,false,1),(3,8,false,-1),(12,1,true,1),(12,2,true,-1)})
+        {
+            var straight=CaptureJunction(through);
+            var stem=CaptureJunction(branch);
+            var tee=CaptureJunction(through|branch);
+            foreach(double along in new[]{-.33,-.18,.18,.33})
+            foreach(double across in new[]{-.31,-.07,.07,.31})
+            {
+                var sample=origin+new Vector((vert?across:along)*depth,(vert?along:across)*depth);
+                int i=Pixel(sample);
+                var expected=across*sign>Math.Abs(along) ? stem : straight;
+                if (!expected.AsSpan(i,4).SequenceEqual(tee.AsSpan(i,4)))
+                    throw new InvalidOperationException("An embossed tee must miter the branch without changing the through wall on the unbranched side.");
+            }
+        }
+        foreach (var (mask,flat,verticalAxis,exposedSign) in new[]{(7,3,false,-1),(11,3,false,1),(13,12,true,-1),(14,12,true,1)})
+        {
+            var raw=CaptureJunction(flat,true);
+            var joined=CaptureJunction(mask,true);
+            int Sample(double t) => Pixel(origin+(verticalAxis
+                ? new Vector(exposedSign*.34,t)*depth : new Vector(t,exposedSign*.34)*depth));
+            int sumJoined=0,sumRaw=0;
+            for(int n=-4;n<5;n++)
+            {
+                int i=Sample(n*.05), k=Sample((n+1)*.05);
+                sumJoined=Math.Max(sumJoined,Math.Abs(joined[i]-joined[k]));
+                sumRaw=Math.Max(sumRaw,Math.Abs(raw[i]-raw[k]));
+                if(joined[i+3]!=255)
+                    throw new InvalidOperationException("Reversing the wall face at a tee must leave no transparent gap.");
+            }
+            if (sumRaw<12 || sumJoined>=sumRaw*.65)
+                throw new InvalidOperationException($"An exposed tee must blend opposing faces ({mask}: {sumRaw} -> {sumJoined}).");
+        }
+        var horizontal=CaptureJunction(3);
+        var vertical=CaptureJunction(12);
+        var cross=CaptureJunction(15);
+        foreach (int dx in new[]{1,-1})
+        foreach (int dy in new[]{1,-1})
+        {
+            int side=Pixel(origin+new Vector(dx*.34,dy*.12)*depth);
+            int tip=Pixel(origin+new Vector(dx*.12,dy*.34)*depth);
+            if(!horizontal.AsSpan(side,4).SequenceEqual(cross.AsSpan(side,4)) ||
+               !vertical.AsSpan(tip,4).SequenceEqual(cross.AsSpan(tip,4)))
+                throw new InvalidOperationException("A checkerboard corner must have a miter in each quadrant, without a rectangular overpass.");
+        }
+
+        foreach (int x in new[]{1,-1})
+        foreach (int y in new[]{1,-1})
+        {
+            var bend=CaptureJunction((x>0?1:2)|(y>0?4:8));
+            int i=Pixel(origin-new Vector(x*depth*.30,y*depth*.30));
+            if (bend[i+3] != 255)
+                throw new InvalidOperationException("An embossed corner must cover the outer joint without an exposed pixel.");
+        }
+        Console.WriteLine("PASS WPF: embossed miters at four tees, a checkerboard crossing, four bends, and four reversed faces.");
+
+        static BitmapSource Face(int w,int h,bool cool)
+        {
+            var pixels=new byte[w*h*4];
+            for(int y=0;y<h;y++) for(int x=0;x<w;x++)
+            {
+                int i=(y*w+x)*4;
+                byte value=(byte)(47+2*(w>h?x:y));
+                pixels[i]=cool ? value : (byte)31;
+                pixels[i+1]=value;
+                pixels[i+2]=cool ? (byte)31 : value;
+                pixels[i+3]=255;
+            }
+            return BitmapSource.Create(w,h,96,96,PixelFormats.Bgra32,null,pixels,w*4);
+        }
+    }
+
     private static (string Hash,double Median) Capture(LevelMap map,int theme,bool relief,string? file,Size size,bool zoom,bool jamb=true,bool fog=true)
     {
         var times=new List<double>();

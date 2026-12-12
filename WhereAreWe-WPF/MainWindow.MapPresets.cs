@@ -58,15 +58,9 @@ public partial class MainWindow
             return;
         settings.ExperimentalWalkingFigure = WalkingFigureToggle.IsChecked == true;
         settings.ExperimentalWallTorches = TorchToggle.IsChecked == true;
-        bool fixtureStyleChanged = settings.ExperimentalFixtureEffects != (FixtureEffectsToggle.IsChecked == true);
         settings.ExperimentalFixtureEffects = FixtureEffectsToggle.IsChecked == true;
         settings.ExperimentalAtmosphereDim = (int)AtmosphereDimSlider.Value;
         ApplyAtmosphereOptions();
-        if (fixtureStyleChanged)
-        {
-            displayedLegend = null;
-            RefreshLegend();
-        }
         Persist();
     }
 
@@ -214,12 +208,12 @@ public partial class MainWindow
 
     private void ToggleMoreToolbar(object sender, RoutedEventArgs e)
     {
-        bool open = MoreToolbarPanel.Visibility != Visibility.Visible;
-        MoreToolbarPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        if (open) CloseGameOptions();
-        if (open && MapAppearancePanel.Visibility == Visibility.Visible)
+        bool open = !MoreToolbarDrawer.Expanded;
+        MoreToolbarDrawer.SetExpanded(open);
+        if (open) CloseGameOptions(animate: true);
+        if (open && MapAppearanceDrawer.Expanded)
         {
-            MapAppearancePanel.Visibility = Visibility.Collapsed;
+            MapAppearanceDrawer.SetExpanded(false);
             UpdateAppearanceButton();
         }
         UpdateMoreToolbarButton();
@@ -230,7 +224,7 @@ public partial class MainWindow
         if (MoreToolbarButton == null)
             return;
         MoreToolbarButton.Content = Ui("Mehr", "More") +
-            (MoreToolbarPanel.Visibility == Visibility.Visible ? " ▴" : " ▾");
+            (MoreToolbarDrawer.Expanded ? " ▴" : " ▾");
         LandsOfLoreImportButton.Content = Ui("Lands of Lore: Spielstand öffnen…", "Lands of Lore: Open save…");
         MoreToolbarButton.ToolTip = Ui("Weitere Bedienelemente", "More controls");
     }

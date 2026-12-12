@@ -25,6 +25,8 @@ public sealed partial class MapCanvas
         if (UsesLargerMapSymbols(style))
             // Fine engraving needs more room at high zoom; leave space for the frame control.
             return Math.Min(Math.Clamp(tileSize*.56,12,52)*scale,tileSize*.78);
+        if (style is null or 0 or 1)
+            return Math.Min(Math.Clamp(tileSize*.60,10,38)*scale,tileSize*.78);
         return Math.Clamp(tileSize*.56,10,20)*scale;
     }
 
@@ -168,36 +170,64 @@ public sealed partial class MapCanvas
             }
         }
     }
+    // At a bend, the horizontal strip remains the foundation. The adjoining
+    // vertical strip keeps only its half of the overlap, so the existing stone
+    // textures meet diagonally with no new texture or square cap at the join.
+    internal static Point[] SandstoneOverlap(Point joint,int horizontalDirection,int verticalDirection,double half) =>
+        [joint,joint+new Vector(horizontalDirection*half,0),
+         joint+new Vector(horizontalDirection*half,verticalDirection*half)];
+
     private HashSet<int> DrawReferenceAssetMasonry(DrawingContext dc,LevelMap map,int[] tiles)
     {
         var art=ReferenceMapAssets.For(6);
         var covered=new HashSet<int>();
         var physical=new HashSet<(int x,int y,bool vertical)>();
-        double depth=size*.50;
+        double depth=size*.50, half=depth*.5;
         foreach(int block in tiles)
-        {
-            Rect tile=Bounds(block);
             for(int side=0;side<4;side++)
             {
                 if(map.Edge(block,side)!=DungeonEdge.Wall)continue;
                 covered.Add(block*4+side);
-                var key=(x:block%map.Width+(side==1?1:0),y:block/map.Width+(side==2?1:0),vertical:(side&1)!=0);
-                if(!physical.Add(key))continue;
-                Point a=side switch {1=>tile.TopRight,2=>tile.BottomLeft,_=>tile.TopLeft};
-                var seed=TileVariation(key.x+key.y*(map.Width+1)+(key.vertical?931:0));
-                var variants=key.vertical?art.Columns:art.Walls;
-                var sprite=variants[(int)(seed%(uint)variants.Length)];
-                if(key.vertical)
-                {
-                    dc.DrawRectangle(art.Mortar,null,new Rect(a.X-depth*.28,a.Y,depth*.62,size));
-                    dc.DrawImage(sprite,new Rect(a.X-depth*.51,a.Y-.45,depth,size+.9));
-                }
-                else
-                {
-                    dc.DrawRectangle(art.Mortar,null,new Rect(a.X,a.Y-depth*.28,size,depth*.62));
-                    dc.DrawImage(sprite,new Rect(a.X-.45,a.Y-depth*.51,size+.9,depth));
-                }
+                physical.Add((block%map.Width+(side==1?1:0),block/map.Width+(side==2?1:0),(side&1)!=0));
             }
+        var zero=Bounds(0).TopLeft;
+        foreach(var (x,y,vertical) in physical.OrderBy(edge=>edge.vertical))
+        {
+            var a=new Point(zero.X+x*size,zero.Y+y*size);
+            var variants=vertical?art.Columns:art.Walls;
+            var seed=TileVariation(x+y*(map.Width+1)+(vertical?931:0));
+            var sprite=variants[(int)(seed%(uint)variants.Length)];
+            if(!vertical)
+            {
+                dc.DrawRectangle(art.Mortar,null,new Rect(a.X,a.Y-depth*.28,size,depth*.62));
+                dc.DrawImage(sprite,new Rect(a.X-.45,a.Y-half,size+.9,depth));
+                continue;
+            }
+
+            var bounds=new Rect(a.X-half,a.Y,depth,size);
+            bool joined=false;
+            var clip=new StreamGeometry { FillRule=FillRule.EvenOdd };
+            using(var path=clip.Open())
+            {
+                path.BeginFigure(bounds.TopLeft,true,true);
+                path.LineTo(bounds.TopRight,false,false);
+                path.LineTo(bounds.BottomRight,false,false);
+                path.LineTo(bounds.BottomLeft,false,false);
+                for(int end=0;end<=1;end++)
+                    foreach(int h in new[]{-1,1})
+                    {
+                        if(!physical.Contains((x+(h<0?-1:0),y+end,false)))continue;
+                        var cut=SandstoneOverlap(new Point(a.X,a.Y+end*size),h,end==0?1:-1,half);
+                        path.BeginFigure(cut[0],true,true);
+                        path.LineTo(cut[1],false,false);
+                        path.LineTo(cut[2],false,false);
+                        joined=true;
+                    }
+            }
+            if(joined){clip.Freeze();dc.PushClip(clip);}
+            dc.DrawRectangle(art.Mortar,null,new Rect(a.X-depth*.28,a.Y,depth*.62,size));
+            dc.DrawImage(sprite,bounds);
+            if(joined)dc.Pop();
         }
         return covered;
     }

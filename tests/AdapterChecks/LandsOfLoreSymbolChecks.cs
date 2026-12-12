@@ -18,7 +18,7 @@ internal static class LandsOfLoreSymbolChecks
         Wall(0,0,0,63); Wall(1,5,0xaf,13); Wall(2,0,0x98,13);
         Wall(3,1,7,15); Wall(4,2,7,15); Wall(5,3,7,15);
         Wall(6,0,0,11); Wall(7,0,0,10); Wall(8,0,0,25); Wall(9,1,7,31); Wall(10,1,7,18);
-        Wall(11,0,0,23); Wall(12,0,0,22);
+        Wall(11,0,0,23); Wall(12,0,0,214);
         byte[] clue=new byte[12];
         clue[0]=clue[2]=6; clue[6]=clue[8]=5;
         BinaryPrimitives.WriteUInt16LittleEndian(clue.AsSpan(10),0x41ec);
@@ -33,11 +33,26 @@ internal static class LandsOfLoreSymbolChecks
         walls[403*4]=11;
         walls[404*4]=12;
         var closed=rules.Decode(walls,seen);
-        var spin=closed.LorePlaces.Single();
+        var spin=closed.LorePlaces.Single(p=>p.Kind==LandsOfLorePlaceKind.SpinSquare);
         if(spin.Kind!=LandsOfLorePlaceKind.SpinSquare || spin.DiscoveryTile!=403 ||
            spin.VisibleTile(seen)!=null || spin.VisibleTile(new HashSet<int>{403})!=403 ||
            closed.FeatureAt(new Point(20,12),DungeonFacing.North)!=DungeonWallFeature.None)
-            throw new InvalidOperationException("Spin square must be discovery-gated without exposing secret walls.");
+            throw new InvalidOperationException("Spin square must be discovery-gated without treating a secret as a generic wall object.");
+
+        var secret=closed.LorePlaces.Single(p=>p.Kind==LandsOfLorePlaceKind.SecretPassage);
+        if(secret.DiscoveryTile!=372 || secret.ApproachFace!=2 ||
+           secret.VisibleTile(seen)!=null || secret.VisibleTile(new HashSet<int>{404})!=null ||
+           secret.VisibleTile(new HashSet<int>{372})!=372)
+            throw new InvalidOperationException("A secret must show precisely on the explored approach edge, not its far side.");
+        var hiddenSide=new LevelMap { Geometry=closed,CustomWidth=32,CustomHeight=32 };
+        hiddenSide.Tiles.Add(404);
+        ulong hiddenLegend=MapCanvas.ObservedSymbols(hiddenSide);
+        hiddenSide.Tiles.Add(372);
+        if(MapCanvas.ObservedSymbols(hiddenSide)==hiddenLegend)
+            throw new InvalidOperationException("The secret legend must be gated by the approach tile too.");
+        walls[404*4]=0;
+        if(rules.Decode(walls,seen).LorePlaces.Any(p=>p.Kind==LandsOfLorePlaceKind.SecretPassage))
+            throw new InvalidOperationException("A wall with no remaining native secret symbol left a stale marker.");
         if(closed.EdgeAt(party,DungeonFacing.East)!=DungeonEdge.Door ||
             closed.FeatureAt(party,DungeonFacing.East)!=DungeonWallFeature.DoorButton ||
             closed.TileFeatureAt(new Point(16,12))!=DungeonTileFeature.Pit ||
@@ -158,6 +173,7 @@ internal static class LandsOfLoreSymbolChecks
             !titles[16].English!.EndsWith("4", StringComparison.Ordinal))
             throw new InvalidOperationException("Area 16 must match the in-game mine title.");
         CheckTitleInWindow(titles[16]);
+        CheckSecretPassages(root);
         var cells=Enumerable.Range(0,1024).ToHashSet();
         var noChanges=new byte[4096];
         int ordinaryButtons=0;
@@ -184,6 +200,55 @@ internal static class LandsOfLoreSymbolChecks
         }
         if(ordinaryButtons==0) throw new InvalidOperationException("No standalone wall buttons were decoded from the original CD maps.");
         Console.WriteLine($"PASS {ordinaryButtons} separate wall buttons across the original CD maps.");
+    }
+
+    private static void CheckSecretPassages(string root)
+    {
+        // Original CD cave and dungeon cases have raw WLL symbols 214 and 22.
+        var cases=new[] { (Area:7,Approach:107,Face:1,Far:108), (Area:26,Approach:82,Face:1,Far:83) };
+        var worlds=Enumerable.Range(1,29).ToDictionary(a=>a,a=>
+            LandsOfLoreSave.DecodeGeometry(root,a,new byte[LandsOfLoreFeatures.WallBytes],new HashSet<int>())
+                .LorePlaces.Where(p=>p.Kind==LandsOfLorePlaceKind.SecretPassage).ToArray());
+        if(worlds.Values.Sum(x=>x.Length)!=74 || worlds.Count(x=>x.Value.Length!=0)!=12)
+            throw new InvalidOperationException("Native CD secret passage classification changed.");
+        foreach(var (area,approach,face,far) in cases)
+        {
+            var marker=worlds[area].Single(p=>p.DiscoveryTile==approach&&p.ApproachFace==face);
+            if(marker.NativeIcon!=22 || marker.VisibleTile(new HashSet<int>())!=null ||
+               marker.VisibleTile(new HashSet<int>{far})!=null ||
+               marker.VisibleTile(new HashSet<int>{approach})!=approach)
+                throw new InvalidOperationException("Original CD secret passage doesn't have its native discovery and orientation.");
+        }
+        Exception? error=null;
+        var thread=new Thread(() =>
+        {
+            try
+            {
+                var map=LandsOfLoreSave.CreateMap(7,(null,null));
+                map.Tiles.UnionWith([107,109]);
+                map.Geometry=LandsOfLoreSave.DecodeGeometry(root,7,new byte[LandsOfLoreFeatures.WallBytes],map.Tiles);
+                var canvas=new MapCanvas { Map=map };
+                var legend=new System.Windows.Controls.WrapPanel();
+                foreach(bool en in new[]{true,false})
+                {
+                    canvas.EnglishUi=en;
+                    legend.Children.Clear();
+                    canvas.PopulateLegend(legend,MapCanvas.ObservedSymbols(map));
+                    var labels=legend.Children.OfType<System.Windows.Controls.StackPanel>()
+                        .Select(p=>((System.Windows.Controls.TextBlock)p.Children[1]).Text);
+                    if(labels.Count(s=>s==(en?"Secret passage":"Geheimgang"))!=1 ||
+                       canvas.VisibleLorePlaces().Count(p=>p.Kind==LandsOfLorePlaceKind.SecretPassage)!=2 ||
+                       map.Tiles.Contains(108))
+                        throw new InvalidOperationException("The localized secret legend is not unique, or the marker exposed the far tile.");
+                }
+            }
+            catch(Exception e) { error=e; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if(error!=null) throw new InvalidOperationException("Lands of Lore secret passage legend",error);
+        Console.WriteLine("PASS 74 secret-passage approach sides in 12 CD areas, two exact native cases and one bilingual legend entry.");
     }
 
     private static void CheckRouteLegend(string root,LandsOfLorePlace[] routes)

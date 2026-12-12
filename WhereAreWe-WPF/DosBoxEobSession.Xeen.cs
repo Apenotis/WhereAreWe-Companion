@@ -14,11 +14,12 @@ namespace WhereAreWe.EyeOfTheBeholder;
 
 internal sealed partial class DosBoxEobSession
 {
-    internal sealed class XeenDosSession(SafeProcessHandle handle, IntPtr window, long signatureAddress, int shift, bool cd) : IEobLiveSession
+    internal sealed class XeenDosSession(SafeProcessHandle handle, IntPtr window, long signatureAddress, int shift, bool cd, string processKey, XeenSaveObserver? checkpoints) : IEobLiveSession
     {
-        private static readonly Regex Caption = new(@"^DOSBox 0\.74-3,.*\bProgram:\s+XEEN(?:\.EXE)?\s*$",
+        private static readonly Regex Caption = new(@"^DOSBox 0\.74-(?:3|2\.1),.*\bProgram:\s+XEEN(?:\.EXE)?\s*$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private const string StockDosBoxHash = "DCFD46FA521F5CE89DCE3BF026056F3A1D15533F80321EE887403E30D7949F5E";
+        private const string GogDosBoxHash = "8A7A7FEDD222BF985B51191000557F9EE2FFB033BE02C6C59594DBBEC013CD41";
         // DOS layout markers and field offsets adapted from Eric VanHeest's
         // WhereAreWe / the German DOS profile of its MIT-licensed fork.
         internal static ReadOnlySpan<byte> GameMarker => "Spielmodus w&hlen\0maze.nam"u8;
@@ -31,6 +32,30 @@ internal sealed partial class DosBoxEobSession
         private static readonly int[] Rows = [339188 - Start,340972 - Start,340080 - Start,343648 - Start];
         private readonly byte[] sample = new byte[SampleLength], verify = new byte[SampleLength];
 
+        internal string ProcessKey => processKey;
+        internal bool CurrentProgramIsXeen => HasCaption(window);
+        internal bool CanObserveSaves => checkpoints != null;
+        internal XeenSaveObserver.Receipt? PollCheckpoint() =>
+            checkpoints?.Poll(sample.AsSpan(Party, 14), sample[cd ? CdSide : Side], Environment.TickCount64);
+
+        private readonly byte[] contextMode = new byte[2], contextText = new byte[640], contextPose = new byte[14], contextSide = new byte[1];
+        internal bool TryReadContextHelp(out XeenContextHelp.Selection? selection)
+        {
+            selection = null;
+            long modeAddress = signatureAddress + Start + shift + (cd ? CdMode : Mode);
+            if (!HasCaption(window) || (!cd && shift != 329) || !Read(handle,modeAddress,contextMode)) return false;
+            int mode = U16(contextMode);
+            if (mode is not (0x1a32 or 0x196c or 0x1bcc)) return false;
+            long start = signatureAddress + Start + shift;
+            if (mode == 0x1bcc && (!Read(handle,start + Party,contextPose) ||
+                !Read(handle,start + (cd ? CdSide : Side),contextSide))) return false;
+            int textAddress = cd ? (mode == 0x1bcc ? 362040 : 337770) : 334990;
+            if (!Read(handle,signatureAddress + textAddress,contextText) ||
+                !Read(handle,modeAddress,contextMode) || U16(contextMode) != mode) return false;
+            selection = mode == 0x1bcc ? XeenContextHelp.ReadOffer(mode,cd,contextSide[0],contextPose,contextText)
+                : XeenContextHelp.ReadSpell(mode,contextText);
+            return mode != 0x1bcc || selection != null;
+        }
         private static bool HasCaption(IntPtr target)
         {
             var title = new StringBuilder(256);
@@ -46,10 +71,17 @@ internal sealed partial class DosBoxEobSession
                 IntPtr window = candidate.MainWindowHandle;
                 if (!HasCaption(window) || candidate.MainModule?.FileName is not string path) return null;
                 using (var executable = File.OpenRead(path))
-                    if (executable.Length != 3745792 || Convert.ToHexString(SHA256.HashData(executable)) != StockDosBoxHash) return null;
+                {
+                    if (executable.Length is not (3745792 or 3802624)) return null;
+                    string digest = Convert.ToHexString(SHA256.HashData(executable));
+                    if (digest is not (StockDosBoxHash or GogDosBoxHash)) return null;
+                }
                 access = OpenProcess(QueryAndRead,false,candidate.Id);
                 if (access.IsInvalid || Find(access) is not { } found) return null;
-                var session = new XeenDosSession(access,window,found.Address,found.Shift,found.Cd);
+                var started = candidate.StartTime.ToUniversalTime();
+                string? folder = XeenSaveObserver.Locate(path, found.Cd);
+                var session = new XeenDosSession(access,window,found.Address,found.Shift,found.Cd,
+                    $"{candidate.Id}:{started.Ticks}:{path}", folder == null ? null : new(folder, found.Cd, started));
                 access = null;
                 return session;
             }

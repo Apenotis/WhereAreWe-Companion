@@ -132,6 +132,8 @@ public partial class MainWindow
             return false;
         if (id == 0)
         {
+            if (!HasPersonalNoteMarker(map, block) && !SetTileCategory(level, block, 0))
+                return false;
             SelectTile(level, block);
             Note.Focus();
             Note.CaretIndex = Note.Text.Length;
@@ -195,9 +197,7 @@ public partial class MainWindow
             var transform=new TranslateTransform(start,0);
             MarkerToolsPanel.RenderTransform=transform;
             MarkerToolsPanel.Visibility=Visibility.Visible;
-            var motion=DrawerSlide(start,end);
-            motion.Duration=TimeSpan.FromMilliseconds(Math.Clamp(Math.Abs(start-end)/width*360,110,360));
-            motion.FillBehavior=FillBehavior.HoldEnd;
+            var motion=DrawerMotion.Slide(start,end,width);
             motion.Completed+=(_,_)=>Settle();
             transform.BeginAnimation(TranslateTransform.XProperty,motion);
         }

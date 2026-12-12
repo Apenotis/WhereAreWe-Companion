@@ -104,16 +104,20 @@ public sealed partial class MapCanvas
             return false;
         // The lever's base still follows the host wall; on/off only mirrors the tangent.
         var tangent = feature == DungeonWallFeature.LeverOff ? -axis : axis;
-        bool referenceChest=UsesSandstoneIcons && kind=="chest" && ObjectStyle(kind)==6;
+        int? style = ObjectStyle(kind);
+        bool referenceChest=UsesSandstoneIcons && kind=="chest" && style==6;
         var center = wall + inward * (tileSize * (referenceChest ? .46 : .27) + 1);
-        double extent=referenceChest ? Math.Min(tileSize*.88,62) :
-            (UsesLargerMapSymbols(ObjectStyle(kind)) || (kind=="button" && ObjectStyle(kind)==6))
-                ? Math.Min(tileSize*.56,47) : Math.Min(tileSize*.54,25);
+        double extent = referenceChest ? Math.Min(tileSize*.88,62) : WallControlExtent(kind,style,tileSize);
         dc.PushTransform(new MatrixTransform(tangent.X, tangent.Y, -inward.X, -inward.Y, center.X, center.Y));
         dc.DrawImage(image, CenteredSpriteRect(new Point(), extent * symbolScale));
         dc.Pop();
         return true;
     }
+
+    internal static double WallControlExtent(string kind,int? style,double tileSize) =>
+        style==8 && kind is ("lever" or "button") ? Math.Min(tileSize*.59,36) :
+        UsesLargerMapSymbols(style) || (kind=="button" && style==6) ? Math.Min(tileSize*.56,47) :
+        Math.Min(tileSize*.54,25);
 
     private bool DrawThemedFloorSprite(DrawingContext dc, DungeonTileFeature feature, Point center, double tileSize, double symbolScale)
     {

@@ -7,7 +7,7 @@ using static WhereAreWe.Wpf.RivaDosLive;
 
 internal static class RivaHelpChecks
 {
-    internal static void Run()
+    internal static void Run(string? germanArchive=null,string? englishArchive=null)
     {
         static void Require(bool good,string issue){if(!good)throw new InvalidOperationException(issue);}
         var spells=SchicksalsklingeSpellHelp.Search("",riva:true);
@@ -15,6 +15,24 @@ internal static class RivaHelpChecks
         Require(SchicksalsklingeSpellHelp.Search("fiat lux",riva:true).Single().De=="Flim Flam Funkel","English alias");
         Require(SchicksalsklingeSpellHelp.Search("Foramen Foraminor",riva:true).Single().EffectEn.Contains("6 astral"),"Riva Foramen");
         Require(SchicksalsklingeSpellHelp.Search("Schmelze",riva:true).Any(s=>s.De=="Hartes Schmelze"),"Riva abbreviation");
+        if(germanArchive!=null && englishArchive!=null)
+        {
+            var german=RivaNativeSpellNames.Load(germanArchive,false);
+            var english=RivaNativeSpellNames.Load(englishArchive,true);
+            Require(german.Length==85 && english.Length==85,"Native spell labels in both editions");
+            var list=SchicksalsklingeSpellHelp.Search("",riva:true,nativeAliases:english);
+            for(int i=0;i<85;i++)
+            {
+                Require(list[i].Terms.EndsWith(" "+german[i],StringComparison.Ordinal) && list[i].NativeName==english[i],
+                    "Native spell slot does not match the catalog identity");
+                Require(SchicksalsklingeSpellHelp.Search(english[i],riva:true,nativeAliases:english).FirstOrDefault()==list[i],
+                    "English spell menu label not searchable: "+english[i]);
+            }
+            Require(RivaNativeSpellNames.Load(englishArchive,false).Length==0,"Wrong archive language accepted");
+            Require(SchicksalsklingeSpellHelp.Search("Bambaladam",riva:true,nativeAliases:english).Single().De.StartsWith("Bannbaladin"),
+                "English edition alias did not reach the right effect");
+            Console.WriteLine("PASS 85 exact native DE/EN Riva spell names and search by the installed English labels.");
+        }
         Require(RivaDungeonGuide.Steps(false).Length==5&&RivaDungeonGuide.Steps(true).Length==5,"Guide steps");
         byte[] source=new byte[PackedLength],terrain=new byte[PackedLength];
         void Set(byte[] a,int x,int y,int v)=>a[y*Stride+x/4]|=(byte)(v<<((x&3)*2));
@@ -61,9 +79,7 @@ internal static class RivaHelpChecks
                 guide.Close();
                 var toggle=(CheckBox)window.FindName("RivaVisionToggle");
                 var map=(MapCanvas)window.FindName("Overview");
-                Require(toggle.IsChecked==true && map.Map!.Tiles.Contains(10*GridSize+edge),"Larger radius not enabled by default");
-                toggle.IsChecked=false;toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Require(!map.Map!.Tiles.Contains(10*GridSize+edge),"Original radius could not be restored");
+                Require(toggle.IsChecked==false && !map.Map!.Tiles.Contains(10*GridSize+edge),"The map revealed extra tiles before opt-in");
                 toggle.IsChecked=true;toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Require(map.Map!.Tiles.Contains(10*GridSize+edge),"Extended view did not update immediately");
                 toggle.IsChecked=false;toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -73,7 +89,7 @@ internal static class RivaHelpChecks
                 {
                     var transition=now with {AreaId=destination};
                     window.ApplyRivaFrame(transition);
-                    Require(map.Map?.Level==destination+1 && !ReferenceEquals(map.Map,harbour),"Riva map transition retained old scene");
+                    Require(map.Map?.Level==destination+1 && ReferenceEquals(map.Map,harbour)==(destination==0),"Riva map transition retained old scene");
                 }
 
             }

@@ -12,6 +12,15 @@ internal static class XeenDosChecks
 {
     internal static void Decode()
     {
+        if (XeenSession.EditionFromTitle("Might and Magic IV: Clouds of Xeen (DOS/English)") != XeenSession.Edition.Clouds ||
+            XeenSession.EditionFromTitle("Might and Magic V: Darkside of Xeen (DOS/English)") != XeenSession.Edition.Darkside ||
+            XeenSession.EditionFromTitle("Might and Magic: World of Xeen (CD/DOS/English)") != XeenSession.Edition.World ||
+            XeenSession.EditionFromTitle("Might and Magic IV: Clouds of Xeen (DOS/German)") != null ||
+            XeenSession.MatchesSide(XeenSession.Edition.Clouds, 1) ||
+            XeenSession.MatchesSide(XeenSession.Edition.Darkside, 0) ||
+            !XeenSession.MatchesSide(XeenSession.Edition.Darkside, 1) ||
+            !XeenSession.MatchesSide(XeenSession.Edition.World, 0))
+            throw new InvalidOperationException("Standalone Xeen edition and side isolation.");
         const int party=351412-315479, side=329276-315479, mode=329712-315479;
         int[] row=[339188-315479,340972-315479,340080-315479,343648-315479];
         byte[] raw=new byte[DosBoxEobSession.XeenDosSession.SampleLength];
@@ -65,8 +74,39 @@ internal static class XeenDosChecks
             throw new InvalidOperationException("The GOG CD menu must not produce a live map.");
         if(DosBoxEobSession.XeenDosSession.Decode(raw,out _,out _))
             throw new InvalidOperationException("Unrecognized runtime must be rejected.");
+        CheckReferenceMapImport();
         Console.WriteLine("PASS Xeen DOS marker, two world sides, quadrant geometry, visit flags, outdoors and missing automap.");
         void W(int at,ushort value)=>BinaryPrimitives.WriteUInt16LittleEndian(raw.AsSpan(at),value);
+    }
+
+    private static void CheckReferenceMapImport()
+    {
+        static int Block(int x, int y) => (y - 1) * 32 + x - 1;
+        static void Expect(LevelMap map, int block, int side, MmReferenceEdgeKind kind)
+        {
+            if (!map.MmReferenceEdges.TryGetValue(block * 4 + side, out var actual) || actual != kind)
+                throw new InvalidOperationException($"Missing reference {kind} in map {map.Level} at {block}/{side}.");
+        }
+
+        var mm3 = MapBookImport.LoadMm3Maps();
+        Expect(mm3[24], Block(11, 6), 2, MmReferenceEdgeKind.Portcullis);
+        Expect(mm3[24], Block(11, 7), 0, MmReferenceEdgeKind.Portcullis);
+        Expect(mm3[29], Block(16, 3), 2, MmReferenceEdgeKind.BashableWall);
+        Expect(mm3[11], Block(15, 12), 0, MmReferenceEdgeKind.OneWay);
+        Expect(mm3[Mm3DosMap.Overworld], Mm3DosMap.ToWorldBlock(41, Block(12, 1)), 2, MmReferenceEdgeKind.OneWay);
+
+        var xeen = MapBookImport.LoadXeenMaps();
+        Expect(xeen[67], Block(5, 4), 1, MmReferenceEdgeKind.Portcullis);
+        Expect(xeen[378], Block(17, 17), 0, MmReferenceEdgeKind.OneWay);
+        if (xeen[67].Edge(Block(3, 15), 1) != DungeonEdge.Door ||
+            xeen[67].MmReferenceEdges.ContainsKey(Block(3, 15) * 4 + 1))
+            throw new InvalidOperationException("Ordinary Xeen doors must not acquire a reference symbol.");
+
+        var live = new LevelMap { Level = 67, Reference = xeen[67] };
+        live.Tiles.Add(Block(5, 4));
+        if (live.MmReferenceEdges.Count != 0)
+            throw new InvalidOperationException("Static reference icons must not masquerade as live state.");
+        Console.WriteLine("PASS MM III / Xeen reference import, joined surface directions, and separated live map.");
     }
 
     internal static void Watch(string logPath,int seconds,string preferences)

@@ -3,13 +3,45 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
 using WhereAreWe.EyeOfTheBeholder;
 
 namespace WhereAreWe.Wpf;
 
-internal sealed class XeenSession(SafeProcessHandle handle, long imageBase) : IEobLiveSession
+internal sealed class XeenSession(SafeProcessHandle handle, long imageBase, IntPtr window, XeenSession.Edition edition,
+    string processKey, XeenScummSaveObserver? checkpoints) : IEobLiveSession
 {
+    internal enum Edition { Clouds, Darkside, World }
+    internal Edition GameEdition => edition;
+    internal bool IsCombined => edition == Edition.World;
+    internal string ProcessKey => processKey;
+    private XeenScummSaveObserver.Pose nativePose;
+    private uint? nativeClock;
+    internal bool CanObserveSaves => checkpoints != null;
+    internal (XeenScummSaveObserver.Pose Pose,uint Clock)? CheckpointSignal =>
+        nativeClock is uint c ? (nativePose,c) : null;
+    internal XeenSaveObserver.Receipt? PollCheckpoint() => nativeClock is uint time
+        ? checkpoints?.Poll(nativePose,time,Environment.TickCount64) : null;
+    internal static Edition? EditionFromTitle(string title) => title switch
+    {
+        "Might and Magic IV: Clouds of Xeen (DOS/English)" => Edition.Clouds,
+        "Might and Magic V: Darkside of Xeen (DOS/English)" => Edition.Darkside,
+        _ when title.Equals("Might and Magic: World of Xeen", StringComparison.OrdinalIgnoreCase) ||
+            title.StartsWith("Might and Magic: World of Xeen (", StringComparison.OrdinalIgnoreCase) => Edition.World,
+        _ => null
+    };
+    internal static bool MatchesSide(Edition edition, int side) => (edition, side) switch
+    {
+        (Edition.Clouds, 0) or (Edition.Darkside, 1) or (Edition.World, 0 or 1) => true,
+        _ => false
+    };
+    internal static bool IncludesLevel(Edition? standalone, int level) => standalone switch
+    {
+        Edition.Clouds => CloudsGuideWindow.IsCloudside(level),
+        Edition.Darkside => CloudsGuideWindow.IsDarkside(level),
+        _ => CloudsGuideWindow.IsCloudside(level) || CloudsGuideWindow.IsDarkside(level)
+    };
     internal const int CloudsideSurface = 512;
     internal const int DarksideSurface = 513;
     internal const int MapLimit = DarksideSurface;
@@ -34,7 +66,7 @@ internal sealed class XeenSession(SafeProcessHandle handle, long imageBase) : IE
     {
         try
         {
-            if (!process.MainWindowTitle.Contains("World of Xeen", StringComparison.OrdinalIgnoreCase))
+            if (EditionFromTitle(process.MainWindowTitle) is not { } exactEdition || process.MainWindowHandle == IntPtr.Zero)
                 return null;
             using var module = process.MainModule;
             if (module == null)
@@ -55,7 +87,11 @@ internal sealed class XeenSession(SafeProcessHandle handle, long imageBase) : IE
 
             var handle = OpenProcess(0x410, false, process.Id);
             if (!handle.IsInvalid)
-                return new XeenSession(handle, module.BaseAddress.ToInt64());
+            {
+                var started=process.StartTime.ToUniversalTime();
+                return new XeenSession(handle,module.BaseAddress.ToInt64(),process.MainWindowHandle,exactEdition,
+                    $"SCUMM:{process.Id}:{started.Ticks}:{exactEdition}",XeenScummSaveObserver.Locate(handle,exactEdition,started));
+            }
             handle.Dispose();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException
@@ -69,6 +105,10 @@ internal sealed class XeenSession(SafeProcessHandle handle, long imageBase) : IE
     {
         position = null!;
         geometry = null!;
+        nativeClock=null;
+        var title = new StringBuilder(160);
+        if (GetWindowText(window, title, title.Capacity) <= 0 || EditionFromTitle(title.ToString()) != edition)
+            return false;
         // The matching ScummVM x64 profile exposes the Xeen engine via two indirections.
         long reference = Pointer(imageBase + 0x6802c60);
         long engine = Pointer(reference);
@@ -86,7 +126,8 @@ internal sealed class XeenSession(SafeProcessHandle handle, long imageBase) : IE
             || !Read(party + 0x283c, count) || Int(count, 0) is < 1 or > 8 || !Read(map + 8, rows))
             return false;
 
-        if (!DecodeMap(rows, Int(partyState, 8), Int(side, 0), BitConverter.ToInt16(partyState, 4),
+        if (!MatchesSide(edition, Int(side, 0)) ||
+            !DecodeMap(rows, Int(partyState, 8), Int(side, 0), BitConverter.ToInt16(partyState, 4),
             BitConverter.ToInt16(partyState, 6), Int(partyState, 0), out position, out geometry))
             return false;
 
@@ -105,9 +146,70 @@ internal sealed class XeenSession(SafeProcessHandle handle, long imageBase) : IE
                     || Int(rows, offset + RuntimeId) != Int(verifyRows, offset + RuntimeId))
                     return false;
             }
+            if (!IsCombined)
+            {
+                int x=BitConverter.ToInt16(partyState,4),y=BitConverter.ToInt16(partyState,6);
+                var clock=new byte[52];
+                long events=Pointer(engine+0xb8);
+                if(events!=0 && Read(events,clock) && BitConverter.ToInt64(clock)==engine &&
+                   x is >= 0 and < 32 && y is >= 0 and < 32 && Int(count,0) is >= 1 and <= 6)
+                {
+                    nativePose=new((byte)Int(count,0),(byte)Int(partyState,8),(byte)x,(byte)y,(byte)Int(partyState,0));
+                    nativeClock=BitConverter.ToUInt32(clock,48);
+                }
+            }
             return true;
         }
         return false;
+    }
+
+    // These in-process layouts belong to the same fingerprinted stock x64
+    // ScummVM build as the live map. Check structures before using their data.
+    private XeenScummSpellPanel? spellPanel;
+    private long spellFont;
+    private readonly byte[] spellFrame = new byte[XeenScummSpellPanel.SurfaceBytes];
+    private readonly byte[] spellFrameCheck = new byte[XeenScummSpellPanel.SurfaceBytes];
+
+    internal bool TryReadContextHelp(out XeenContextHelp.Selection? selection, bool foregroundOnly = true)
+    {
+        selection = null;
+        if (IsCombined || nativeClock == null || IsIconic(window) ||
+            (foregroundOnly && GetForegroundWindow()!=window)) return false;
+        long reference = Pointer(imageBase+0x6802c60), engine = Pointer(reference);
+        if (engine == 0) return false;
+        long windows = Pointer(engine+0x120);
+        var windowLists = new byte[32];
+        if (!Read(windows,windowLists) || Int(windowLists,4)!=42 ||
+            Int(windowLists,20) is < 1 or > 12) return false;
+        long array = BitConverter.ToInt64(windowLists,8), stack = BitConverter.ToInt64(windowLists,24);
+        int count=Int(windowLists,20);
+        long top = Pointer(stack+(count-1)*8);
+        const int stride=0x148;
+        bool list = top==array+25*stride && count>=2 && Pointer(stack+(count-2)*8)==array+10*stride;
+        bool purchase=top==array+22*stride && count>=3 &&
+            Pointer(stack+(count-2)*8)==array+25*stride && Pointer(stack+(count-3)*8)==array+10*stride;
+        if (!list && !purchase && top!=array+10*stride) return false;
+        long screen=Pointer(engine+0x100);
+        var format = new byte[24];
+        if (!Read(screen+8,format) || Int(format,0)!=0x00c80140 || Int(format,4)!=320 || format[16]!=1)
+            return false;
+        long pixels = BitConverter.ToInt64(format,8), font = Pointer(imageBase+0x7581650);
+        if (font!=spellFont || spellPanel==null)
+        {
+            var glyphs = new byte[XeenScummSpellPanel.FontBytes];
+            if (!Read(font,glyphs)) return false;
+            spellPanel=new(glyphs);
+            spellFont=font;
+        }
+        var verifyLists = new byte[32];
+        if (!Read(pixels,spellFrame) || !Read(pixels,spellFrameCheck) ||
+            !spellFrame.AsSpan().SequenceEqual(spellFrameCheck) ||
+            Pointer(reference)!=engine || Pointer(engine+0x120)!=windows ||
+            Pointer(screen+16)!=pixels || !Read(windows,verifyLists) ||
+            !windowLists.AsSpan().SequenceEqual(verifyLists) || Pointer(stack+(count-1)*8)!=top) return false;
+        selection=spellPanel.Read(spellFrame,purchase ? XeenScummSpellPanel.Dialog.Purchase :
+            list ? XeenScummSpellPanel.Dialog.List : XeenScummSpellPanel.Dialog.Ready);
+        return selection != null;
     }
 
     internal static bool DecodeMap(byte[] rows, int id, int side, int x, int y, int facing,
@@ -230,4 +332,14 @@ internal sealed class XeenSession(SafeProcessHandle handle, long imageBase) : IE
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool ReadProcessMemory(SafeProcessHandle process, IntPtr address, [Out] byte[] data,
         nuint length, out nuint read);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(IntPtr hwnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr window, StringBuilder text, int capacity);
 }

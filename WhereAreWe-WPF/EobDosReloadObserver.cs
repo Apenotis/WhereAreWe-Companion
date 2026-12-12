@@ -12,9 +12,12 @@ internal sealed class EobDosReloadObserver : IDisposable
 {
     private const string ProvenGermanBuild = "9CCB9CF3C2374DA7B76EBF924259CD5BD4888A0020747418CBD28A8BD071C5FB";
     private const string ProvenEnglishBuild = "6214257563D7D74EDCA4088843C8D25850C445995A5C686F80F5379E5640AF61";
+    private const string ProvenBeholderGermanBuild = "CE73707F8E591EB6299A2352595FAE030166465BF8B47ABFCCAA07290045E3E4";
+    private const string ProvenBeholderEnglishBuild = "7E0DE319FA42D8A8D64EE6CE2096D955425BFD8E7C0C3A13B2210C96E8C99F57";
     internal sealed record Reload(string Identity, DungeonPosition Position, long Generation);
     private readonly string overlay;
     private readonly string root;
+    private readonly bool darkMoon;
     private readonly FileSystemWatcher watch;
     private readonly object sync = new();
     private long? deleted, recreated, saved;
@@ -25,30 +28,36 @@ internal sealed class EobDosReloadObserver : IDisposable
     internal static EobDosReloadObserver? TryStart(string overlay, DosEobLayout layout)
     {
         int size;
+        string name = "START.EXE";
         string hash;
         if (ReferenceEquals(layout, DosEobLayout.DarkMoonGerman))
             (size, hash) = (336208, ProvenGermanBuild);
         else if (ReferenceEquals(layout, DosEobLayout.DarkMoonGogEnglish))
             (size, hash) = (333328, ProvenEnglishBuild);
+        else if (ReferenceEquals(layout, DosEobLayout.German))
+            (name, size, hash) = ("EOB.EXE", 260816, ProvenBeholderGermanBuild);
+        else if (ReferenceEquals(layout, DosEobLayout.English))
+            (name, size, hash) = ("EOB.EXE", 264480, ProvenBeholderEnglishBuild);
         else
             return null;
         try
         {
             string root = Directory.GetParent(overlay)!.FullName;
-            using var executable = File.OpenRead(Path.Combine(root, "START.EXE"));
+            using var executable = File.OpenRead(Path.Combine(root, name));
             if (executable.Length != size || Convert.ToHexString(SHA256.HashData(executable)) != hash)
                 return null;
-            return new(overlay, root);
+            return new(overlay, root, darkMoon: layout.DarkMoon);
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
         catch (ArgumentException) { return null; }
     }
 
-    internal EobDosReloadObserver(string overlay, string root, bool watchFiles = true)
+    internal EobDosReloadObserver(string overlay, string root, bool watchFiles = true, bool darkMoon = true)
     {
         this.overlay = overlay;
         this.root = root;
+        this.darkMoon = darkMoon;
         watch = new(overlay) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
         watch.Filters.Add("LEVELS.TMP");
         watch.Filters.Add("EOBDATA*.SAV");
@@ -88,7 +97,8 @@ internal sealed class EobDosReloadObserver : IDisposable
                     generation++;
                 }
             }
-            else if (name != null && Regex.IsMatch(name, @"^EOBDATA[0-5]\.SAV$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            else if (name != null && (darkMoon ? Regex.IsMatch(name, @"^EOBDATA[0-5]\.SAV$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+                         : string.Equals(name, "EOBDATA.SAV", StringComparison.OrdinalIgnoreCase)))
             {
                 saved = now;
                 deleted = recreated = null;
@@ -99,11 +109,11 @@ internal sealed class EobDosReloadObserver : IDisposable
 
     // Consume an event exactly once, only after it has settled without a slot
     // write. Keep ordinary level movements and missed frames out of the decision.
-    internal long? TakeEvent(long now, bool sameLevel)
+    internal long? TakeEvent(long now, bool mayResolve)
     {
         lock (sync)
         {
-            if (!sameLevel)
+            if (!mayResolve)
             {
                 deleted = recreated = null;
                 generation++;
@@ -112,20 +122,29 @@ internal sealed class EobDosReloadObserver : IDisposable
             if (closed || recreated is not long signal || now < signal + 400)
                 return null;
             recreated = null;
-            return sameLevel && now - signal <= 1600 && (saved is not long write || signal - write > 400)
+            return now - signal <= 1600 && (saved is not long write || signal - write > 400)
                 ? generation : null;
         }
     }
 
-    internal Reload? Poll(DungeonPosition next, bool sameLevel)
+    // Keep the last confirmed frame during the brief validation window.
+    internal bool IsCheckingReload(long now)
+    {
+        lock (sync)
+            return !closed && (scan is { IsCompleted: false } ||
+                recreated is long signal && now - signal <= 1600 &&
+                (saved is not long write || signal - write > 400));
+    }
+
+    internal Reload? Poll(DungeonPosition next, bool mayResolve)
     {
         if (scan is { IsCompleted: false }) return null;
         Reload? result = scan is { IsCompletedSuccessfully: true } ? scan.Result : null;
         scan = null;
-        if (TakeEvent(Environment.TickCount64, sameLevel) is long ticket)
+        if (TakeEvent(Environment.TickCount64, mayResolve) is long ticket)
             scan = Task.Run(() => Resolve(next, ticket));
         lock (sync)
-            return result is { } hit && !closed && sameLevel && hit.Generation == generation &&
+            return result is { } hit && !closed && mayResolve && hit.Generation == generation &&
                 EobDosSaveObserver.SamePosition(next, hit.Position) ? hit : null;
     }
 
@@ -147,24 +166,26 @@ internal sealed class EobDosReloadObserver : IDisposable
         try
         {
             string temporary = Path.Combine(overlay, "LEVELS.TMP");
-            var cache = ReadStable(temporary, 36210);
+            int cacheSize = darkMoon ? 36210 : 24480;
+            int saveSize = darkMoon ? 46891 : 33101;
+            var cache = ReadStable(temporary, cacheSize);
             if (cache == null) return null;
             var slots = new List<EobDosLoadMatch.Slot>();
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < (darkMoon ? 6 : 1); i++)
             {
-                string name = FormattableString.Invariant($"EOBDATA{i}.SAV");
+                string name = darkMoon ? FormattableString.Invariant($"EOBDATA{i}.SAV") : "EOBDATA.SAV";
                 string path = Path.Combine(overlay, name);
                 if (!File.Exists(path)) path = Path.Combine(root, name);
                 if (!File.Exists(path)) continue;
-                if (ReadStable(path, 46891) is not { } bytes) return null;
+                if (ReadStable(path, saveSize) is not { } bytes) return null;
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 hash.AppendData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant()));
                 hash.AppendData(SHA256.HashData(bytes));
                 slots.Add(new(Convert.ToHexString(hash.GetHashAndReset()), bytes));
             }
-            var match = EobDosLoadMatch.Compare(cache, slots, position, darkMoon: true);
+            var match = EobDosLoadMatch.Compare(cache, slots, position, darkMoon);
             if (match is not { Status: EobDosLoadMatch.Status.Unique, Identity: { } identity } ||
-                ReadStable(temporary, 36210) is not { } confirmation || !cache.AsSpan().SequenceEqual(confirmation))
+                ReadStable(temporary, cacheSize) is not { } confirmation || !cache.AsSpan().SequenceEqual(confirmation))
                 return null;
             lock (sync)
                 return !closed && ticket == generation ? new(identity, position, ticket) : null;

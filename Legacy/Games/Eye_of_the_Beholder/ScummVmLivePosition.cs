@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Collections.Generic;
 using System.IO;
@@ -18,6 +18,11 @@ namespace WhereAreWe.EyeOfTheBeholder
         private const int DarkMoonVtable = 0x6A11750;
         internal const int DarkMoonLevelCount = 16;
         private const int PositionAddress = 0x420;
+        // Kyra's shared play counter is restored from the save header.
+        private const int PlaySecondsAddress = 0x278;
+        // EoBCoreEngine::_loading in the same fingerprinted build. Set while
+        // applying a save and cleared after the new map and clock are ready.
+        private const int EobLoadingAddress = 0x32FD;
         private const int SpecialWallTypesPointer = 0x2D8;
         private const int WallFlagsPointer = 0x2E0;
         private const int LevelBlocksPointer = 0x2F0;
@@ -39,6 +44,13 @@ namespace WhereAreWe.EyeOfTheBeholder
         private readonly SafeProcessHandle handle;
         private readonly long imageBase;
         private readonly bool darkMoon;
+        private uint? lastMapPlaySeconds;
+        private long lastMapEngine;
+        private long? lastStableMapRead;
+        private readonly EobLoadPulse eobLoad = new EobLoadPulse();
+        internal bool HoldPreviousMap { get; private set; }
+        public bool MapPlayTimeRewound { get; private set; }
+        internal bool MapSaveReloaded { get; private set; }
 
         private ScummVmLivePosition(SafeProcessHandle handle, long imageBase, bool darkMoon)
         {
@@ -108,26 +120,114 @@ namespace WhereAreWe.EyeOfTheBeholder
         public bool TryReadMap(out DungeonPosition position, out DungeonGeometry geometry)
         {
             geometry = null;
-            if (!TryReadPosition(out long engine, out position))
+            position = null;
+            MapPlayTimeRewound = false;
+            MapSaveReloaded = false;
+            HoldPreviousMap = false;
+            if (!TryReadEngine(out long engine))
+            {
+                eobLoad.Reset();
+                return false;
+            }
+            if (!MayReadEobMap(engine))
+                return false;
+            if (!TryReadPosition(engine, out position))
                 return false;
 
+            uint? playSecondsBefore = ReadMapPlaySeconds(engine);
             var pointers = new byte[8];
             var flags = new byte[DungeonGeometry.WallFlagCount];
             var blocks = new byte[DungeonGeometry.BlockDataSize];
 
             if (!ReadPointer(engine + WallFlagsPointer, pointers, out long flagAddress)
                 || !ReadPointer(engine + LevelBlocksPointer, pointers, out long blockAddress)
-                || !TryRead(flagAddress, flags) || !TryRead(blockAddress, blocks)
-                || !TryReadPosition(out long confirmedEngine, out var confirmedPosition)
-                || confirmedEngine != engine || confirmedPosition.Level != position.Level)
+                || !TryRead(flagAddress, flags) || !TryRead(blockAddress, blocks))
                 return false;
 
-            position = confirmedPosition;
             var features = new byte[DungeonGeometry.WallFlagCount];
             bool hasFeatures = ReadPointer(engine + SpecialWallTypesPointer, pointers, out long featureAddress)
                 && TryRead(featureAddress, features);
-            geometry = new DungeonGeometry(blocks, flags, hasFeatures ? features : null, darkMoon: darkMoon);
+            if (!TryReadPosition(out long confirmedEngine, out var confirmedPosition) || confirmedEngine != engine)
+                return false;
+            if (!MayReadEobMap(engine))
+                return false;
+            // Even EoB I can move or turn within one level while the map is read.
+            // Do not publish geometry captured for the old position with the new arrow.
+            if (!SameMapSample(position, confirmedPosition, playSecondsBefore, ReadMapPlaySeconds(engine)))
+            {
+                HoldPreviousMap = CanHoldPreviousMap(lastMapEngine == engine, lastStableMapRead, Environment.TickCount64);
+                return false;
+            }
+
+            position = confirmedPosition;
+            geometry = new DungeonGeometry(blocks, flags, hasFeatures ? features : null, darkMoon: darkMoon,
+                nativeBreakableFlags: darkMoon);
+            // Do not compare clocks from different engine instances in the emulator.
+            if (lastMapEngine != engine)
+                lastMapPlaySeconds = null;
+            MapSaveReloaded = eobLoad.Complete(engine, Environment.TickCount64);
+            lastMapEngine = engine;
+            lastStableMapRead = Environment.TickCount64;
+            if (playSecondsBefore is uint current)
+            {
+                MapPlayTimeRewound = lastMapPlaySeconds is uint old && current < old;
+                lastMapPlaySeconds = current;
+            }
             return true;
+        }
+
+        private bool MayReadEobMap(long engine)
+        {
+            var flag = new byte[1];
+            if (TryRead(engine + EobLoadingAddress, flag))
+            {
+                if (flag[0] == 0) return true;
+                if (flag[0] == 1 && lastMapEngine == engine && lastStableMapRead.HasValue)
+                    HoldPreviousMap = eobLoad.Observe(engine, Environment.TickCount64);
+            }
+            return false; // During an in-progress or unconfirmed load, do not mix frames.
+        }
+
+        internal sealed class EobLoadPulse
+        {
+            private long engine;
+            private long? begin;
+            private const long MaxAge = 5000;
+
+            internal void Reset() { begin = null; engine = 0; }
+
+            internal bool Observe(long current, long now)
+            {
+                if (engine != current || !begin.HasValue)
+                {
+                    engine = current;
+                    begin = now;
+                }
+                return now - begin.Value is >= 0 and <= MaxAge;
+            }
+
+            internal bool Complete(long current, long now)
+            {
+                bool reloaded = engine == current && begin.HasValue && now - begin.Value is >= 0 and <= MaxAge;
+                Reset();
+                return reloaded;
+            }
+        }
+
+        // A torn sample isn't a lost game. Briefly retain the previous known map
+        // without updating it or probing unrelated local games. Never retain it
+        // if the engine identity is unknown or the stable sample is already stale.
+        internal static bool CanHoldPreviousMap(bool sameEngine, long? stableAt, long now) =>
+            sameEngine && stableAt is long previous && now - previous is >= 0 and <= 500;
+
+        internal static bool SameMapSample(DungeonPosition before, DungeonPosition after, uint? beforeSeconds, uint? afterSeconds) =>
+            before.Level == after.Level && before.Block == after.Block && before.Facing == after.Facing &&
+            beforeSeconds == afterSeconds;
+
+        private uint? ReadMapPlaySeconds(long engine)
+        {
+            var seconds = new byte[4];
+            return TryRead(engine + PlaySecondsAddress, seconds) ? (uint?)BitConverter.ToUInt32(seconds, 0) : null;
         }
 
         public EobCharacter[] ReadParty()
@@ -248,19 +348,27 @@ namespace WhereAreWe.EyeOfTheBeholder
         private static bool SamePosition(DungeonPosition first, DungeonPosition second) =>
             first.Level == second.Level && first.Block == second.Block && first.Facing == second.Facing;
 
+        private bool TryReadEngine(out long engine)
+        {
+            var address = new byte[8];
+            return ReadPointer(imageBase + EngineAddress, address, out engine)
+                && ReadPointer(engine, address, out long table)
+                && table == imageBase + (darkMoon ? DarkMoonVtable : EobVtable);
+        }
+
         private bool TryReadPosition(out long engine, out DungeonPosition position)
         {
             position = null;
-            var address = new byte[8];
-            var fields = new byte[6];
-            if (!ReadPointer(imageBase + EngineAddress, address, out engine)
-                || !ReadPointer(engine, address, out long table)
-                || table != imageBase + (darkMoon ? DarkMoonVtable : EobVtable)
-                || !TryRead(engine + PositionAddress, fields))
-                return false;
+            return TryReadEngine(out engine) && TryReadPosition(engine, out position);
+        }
 
-            return DungeonPosition.TryDecode(fields[0], BitConverter.ToUInt16(fields, 2),
-                BitConverter.ToUInt16(fields, 4), out position, darkMoon ? DarkMoonLevelCount : DungeonPosition.LevelCount);
+        private bool TryReadPosition(long engine, out DungeonPosition position)
+        {
+            position = null;
+            var fields = new byte[6];
+            return TryRead(engine + PositionAddress, fields) &&
+                DungeonPosition.TryDecode(fields[0], BitConverter.ToUInt16(fields, 2),
+                    BitConverter.ToUInt16(fields, 4), out position, darkMoon ? DarkMoonLevelCount : DungeonPosition.LevelCount);
         }
 
         private bool ReadPointer(long address, byte[] buffer, out long value)

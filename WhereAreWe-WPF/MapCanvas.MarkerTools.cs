@@ -143,7 +143,7 @@ public sealed partial class MapCanvas
         dc.DrawEllipse(Ink(27,41,49), Stroke(Ink(148,185,196), 1), badge, radius, radius);
         if (MarkerPreviewSprite?.Invoke(id) is ImageSource sprite)
         {
-            dc.DrawImage(sprite, CenteredSpriteRect(badge, 18 * scale));
+            dc.DrawImage(sprite, MarkerInkFootprint.Fit(sprite,badge, 15 * scale));
             return;
         }
         var text = new FormattedText(style.Glyph, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,

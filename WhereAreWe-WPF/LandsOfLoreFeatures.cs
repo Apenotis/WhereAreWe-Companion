@@ -12,6 +12,8 @@ internal sealed class LandsOfLoreFeatures
     internal const int Cells=1024, WallBytes=Cells*4;
     private readonly byte[] flags=new byte[256];
     private readonly bool[] spinTiles=new bool[256];
+    private readonly bool[] secretPassage=new bool[256];
+    private readonly bool[] noAutomapFloor=new bool[256];
     private readonly DungeonWallFeature[] wallKinds=new DungeonWallFeature[256];
     private readonly DungeonTileFeature[] floorKinds=new DungeonTileFeature[256];
     private readonly (int From,int Target)[] warnings;
@@ -32,6 +34,8 @@ internal sealed class LandsOfLoreFeatures
             int shape=Word(wll,p+4), spec=wll[p+6], nativeFlags=wll[p+8], rawMap=wll[p+10], kind=rawMap&31;
             bool door=(nativeFlags&8)!=0;
             spinTiles[id]=kind==23; // Native Spin Square / Drehplatte.
+            secretPassage[id]=kind==22; // Native Secret Wall / Geheimgang (S).
+            noAutomapFloor[id]=(rawMap&0xc0)!=0;
             flags[id]=door ? (byte)(8+((nativeFlags&0x10)!=0?1:0))
                 : (byte)(((nativeFlags&1)==0 && (rawMap&0xc0)==0)?1:0);
             wallKinds[id]=(spec,kind) switch
@@ -95,7 +99,7 @@ internal sealed class LandsOfLoreFeatures
         var blocks=new byte[DungeonGeometry.BlockDataSize];
         var floor=new DungeonTileFeature[Cells];
         var perFace=new DungeonWallFeature[WallBytes];
-        List<LandsOfLorePlace>? spins=null;
+        List<LandsOfLorePlace>? features=null;
         for(int tile=0;tile<Cells;tile++)
         {
             walls.Slice(tile*4,4).CopyTo(blocks.AsSpan(tile*12));
@@ -109,7 +113,28 @@ internal sealed class LandsOfLoreFeatures
                 if(floor[tile]==DungeonTileFeature.None) floor[tile]=floorKinds[id];
             }
             if(spin)
-                (spins??=[]).Add(new(tile,tile,LandsOfLorePlaceKind.SpinSquare,"Drehplatte","Spin Square",23));
+                (features??=[]).Add(new(tile,tile,LandsOfLorePlaceKind.SpinSquare,"Drehplatte","Spin Square",23));
+
+            // Native automap draws the far wall's WLL symbol on the visible
+            // approach square, not on the square behind the wall. High bits
+            // on the source's own faces suppress its floor, just as in-game.
+            int start=tile*4;
+            if(noAutomapFloor[walls[start]] || noAutomapFloor[walls[start+1]] ||
+               noAutomapFloor[walls[start+2]] || noAutomapFloor[walls[start+3]]) continue;
+            for(int side=0;side<4;side++)
+            {
+                int next=side switch
+                {
+                    0 when tile>=32 => tile-32,
+                    1 when tile%32!=31 => tile+1,
+                    2 when tile<992 => tile+32,
+                    3 when tile%32!=0 => tile-1,
+                    _ => -1
+                };
+                if(next>=0 && secretPassage[walls[next*4+(side^2)]])
+                    (features??=[]).Add(new(tile,tile,LandsOfLorePlaceKind.SecretPassage,
+                        "Geheimgang","Secret passage",22,side));
+            }
         }
         // Place hints only when the game would reveal them, and never add tiles.
         foreach(var (from,target) in warnings)
@@ -127,7 +152,7 @@ internal sealed class LandsOfLoreFeatures
             if(raised && floor[on]==DungeonTileFeature.None) floor[on]=DungeonTileFeature.WallOfForce;
         }
         return new DungeonGeometry(blocks,flags,distinguishOpenDoors:true,floorFeatures:floor,explicitWallFaces:perFace)
-        { LorePlaces=spins==null?places:[..places,..spins] };
+        { LorePlaces=features==null?places:[..places,..features] };
     }
 
     // Only the exact CD wall/face is marked. All other scripted controls remain unknown

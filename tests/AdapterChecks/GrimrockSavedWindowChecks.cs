@@ -29,13 +29,34 @@ internal static class GrimrockSavedWindowChecks
                     if(canvas.Map?.Level!=snap.Level || canvas.Party!=current.PreviewParty ||
                        canvas.Facing!=current.PreviewFacing || !canvas.Map.Tiles.SetEquals(current.Tiles))
                         throw new InvalidOperationException("The view does not match the saved active map or party.");
+                    if(current.Grimrock2)
+                    {
+                        var cells=new byte[current.Width*current.Height*sizeof(double)];
+                        foreach(var tile in current.Tiles)
+                            System.Buffers.Binary.BinaryPrimitives.WriteDoubleLittleEndian(cells.AsSpan(tile*sizeof(double)),Grimrock2Save.ExploredFlag);
+                        var sample=new GrimrockLive.Sample(snap.Level,current.PreviewParty,current.PreviewFacing,
+                            current.Title,cells,[],true,current.GrimrockRegion,1,1);
+                        if(!MainWindow.MatchesGrimrockOneFrame(snap,sample) ||
+                           MainWindow.MatchesGrimrockOneFrame(snap,sample with { Block=(sample.Block+1)%(current.Width*current.Height) }) ||
+                           MainWindow.MatchesGrimrockOneFrame(snap,sample with { SecondGame=false }) ||
+                           MainWindow.MatchesGrimrockOneFrame(snap,sample with { Region=(99,99,0) }))
+                            throw new InvalidOperationException("Checkpoint matched the wrong live pose, edition or region.");
+                        if(snap.Level==32 && !current.SavedWalls.Values.Contains(WhereAreWe.EyeOfTheBeholder.DungeonWallFeature.PullChain))
+                            throw new InvalidOperationException("The native cave save has no recognized pull chain.");
+                    }
+                    if(current.Grimrock2 && snap.Maps.GetValueOrDefault(Grimrock2Save.WorldMapLevel) is {} island &&
+                        (island.Tiles.Count==0 || (current.GrimrockRegion is {Depth:>0} && island.PreviewParty>=0)))
+                        throw new InvalidOperationException("Island overview must never show a cave party on land.");
                     if(snap.Maps.Count>1)
                     {
+                        var entries=window.ImportedLibraryEntries();
                         var idx=snap.Maps.Keys.Order().ToList();
+                        if(!entries.Select(e=>e.Level).Order().SequenceEqual(idx) || entries.Any(e=>!e.Explored))
+                            throw new InvalidOperationException("The library must list exactly the explored native maps.");
                         int other=idx.First(k=>k!=snap.Level);
                         levels.SelectedIndex=idx.IndexOf(other)+1;
-                        if(canvas.Map?.Level!=other)
-                            throw new InvalidOperationException("The other saved map did not replace the visible map.");
+                        if(canvas.Map?.Level!=other || (other!=Grimrock2Save.WorldMapLevel && canvas.Party>=0))
+                            throw new InvalidOperationException("The library preview did not open without the live party arrow.");
                         levels.SelectedIndex=0;
                         if(canvas.Map?.Level!=snap.Level || canvas.Party!=current.PreviewParty)
                             throw new InvalidOperationException("Switching back did not restore the active map and party.");

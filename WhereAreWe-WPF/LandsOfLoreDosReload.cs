@@ -27,9 +27,22 @@ internal sealed class LandsOfLoreDosReload : IDisposable
     private bool closed;
     private Ticket? pending;
     private Task<Result?>? running;
+    private (string Digest, MainWindow.Exploration Notes)? savedNotes;
 
-    private sealed record Ticket(FrameKey Pose, Dictionary<int, int[]> Visits);
-    private sealed record Result(long Revision, FrameKey Pose, LandsOfLoreSave.Snapshot? Map);
+    internal string? LastRestoredDigest { get; private set; }
+
+    internal (string Digest, MainWindow.Exploration Notes)? TakeSavedNotes()
+    {
+        lock (gate)
+        {
+            var receipt = savedNotes;
+            savedNotes = null;
+            return receipt;
+        }
+    }
+
+    private sealed record Ticket(FrameKey Pose, Dictionary<int, int[]> Visits, MainWindow.Exploration? Notes);
+    private sealed record Result(long Revision, FrameKey Pose, LandsOfLoreSave.Snapshot Map, string Digest);
     private sealed record Checkpoint(string Digest, Dictionary<int, int[]> Visits);
     internal readonly record struct FrameKey(int Area, int Party, int Facing)
     {
@@ -84,12 +97,13 @@ internal sealed class LandsOfLoreDosReload : IDisposable
         }
     }
 
-    internal LandsOfLoreSave.Snapshot? Poll(LandsOfLoreLiveFrame frame, Dictionary<int, LevelMap> maps, long? testClock = null)
+    internal LandsOfLoreSave.Snapshot? Poll(LandsOfLoreLiveFrame frame, Dictionary<int, LevelMap> maps, long? testClock = null, MainWindow.Exploration? notes = null)
     {
         var pose = new FrameKey(frame);
         long now = testClock ?? Environment.TickCount64;
         lock (gate)
         {
+            LastRestoredDigest = null;
             Result? ready = null;
             if (running?.IsCompleted == true)
             {
@@ -98,7 +112,8 @@ internal sealed class LandsOfLoreDosReload : IDisposable
             }
             if (closed) return null;
             if (slots.Count != 0 && pending is null)
-                pending = new(pose, maps.ToDictionary(x => x.Key, x => x.Value.Tiles.ToArray()));
+                pending = new(pose, maps.ToDictionary(x => x.Key, x => x.Value.Tiles.ToArray()), notes is null ? null :
+                    new MainWindow.Exploration { Notes = new(notes.Notes), Categories = new(notes.Categories) });
             if (running == null && (slots.Count != 0 || levels.Count != 0) && now >= stamp + 450)
             {
                 var files = slots.ToArray();
@@ -116,7 +131,9 @@ internal sealed class LandsOfLoreDosReload : IDisposable
                         : Resolve(pose, touched, ticket));
                 }
             }
-            return ready is { Map: not null } && ready.Revision == revision && ready.Pose == pose ? ready.Map : null;
+            if (ready is null || ready.Revision != revision || ready.Pose != pose) return null;
+            LastRestoredDigest = ready.Digest;
+            return ready.Map;
         }
     }
 
@@ -134,7 +151,11 @@ internal sealed class LandsOfLoreDosReload : IDisposable
             {
                 File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(checkpoint));
                 lock (gate)
-                    if (!closed && revision == ticket) File.Move(temp, destination, overwrite: true);
+                    if (!closed && revision == ticket)
+                    {
+                        File.Move(temp, destination, overwrite: true);
+                        if (save.Notes is { } notes) savedNotes = (checkpoint.Digest, notes);
+                    }
             }
             finally { File.Delete(temp); }
         }
@@ -149,6 +170,7 @@ internal sealed class LandsOfLoreDosReload : IDisposable
             if (!touched.Contains(pose.Area)) return null;
             byte[]? winner = null;
             string? winnerName = null;
+            bool slotAmbiguous = false;
             foreach (string file in Directory.EnumerateFiles(root, "_SAVE*.DAT"))
             {
                 string name = Path.GetFileName(file);
@@ -166,23 +188,31 @@ internal sealed class LandsOfLoreDosReload : IDisposable
                         raw.AsSpan(record + 4, len).SequenceEqual(data);
                 }
                 if (!matches) continue;
-                if (winner != null) return null;
+                if (winner != null)
+                {
+                    if (!winner.AsSpan().SequenceEqual(raw)) return null;
+                    // Identical saves prove the same native map, but the file
+                    // events cannot tell which slot's local visits to use.
+                    slotAmbiguous = true;
+                    continue;
+                }
                 winner = raw;
                 winnerName = name;
             }
             if (winner == null) return null;
+            string digest = Digest(winner);
             Dictionary<int, int[]>? visits = null;
             string path = Path.Combine(checkpointFolder, winnerName!.ToUpperInvariant()+".json");
-            if (ReadStable(path, 1, 200_000) is { } bytes)
+            if (!slotAmbiguous && ReadStable(path, 1, 200_000) is { } bytes)
             {
                 try
                 {
                     var archive = JsonSerializer.Deserialize<Checkpoint>(bytes);
-                    if (archive?.Digest == Digest(winner)) visits = archive.Visits;
+                    if (archive?.Digest == digest) visits = archive.Visits;
                 }
                 catch (JsonException) { }
             }
-            return new(ticket, pose, LandsOfLoreSave.Parse(winner, root, visits));
+            return new(ticket, pose, LandsOfLoreSave.Parse(winner, root, visits), digest);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { return null; }
     }

@@ -86,7 +86,7 @@ internal static class MapBookImport
             .Where(note => note.Attribute("de") != null)
             .GroupBy(note => note.Value, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => (string)group.First().Attribute("de")!, StringComparer.Ordinal);
-        var maps = sheets.Select(sheet => ReadXeenSheet(sheet, translations)).ToDictionary(map => map.Level);
+        var maps = sheets.Select(sheet => ReadXeenSheet(sheet, translations, MmTownPlan.IsXeenTown((int)sheet.Attribute("gameIndex")!))).ToDictionary(map => map.Level);
         JoinSurface(maps, XeenSession.CloudsideSurface, 1);
         JoinSurface(maps, XeenSession.DarksideSurface, 257);
         return maps;
@@ -108,7 +108,7 @@ internal static class MapBookImport
             var notes = sheet.Elements("Notes").Elements("Note").ToArray();
             foreach (var note in localized.Elements("Note"))
                 notes[(int)note.Attribute("index")!].SetAttributeValue("deSurface", note.Value);
-            maps.Add(id, ReadXeenSheet(sheet, new()));
+            maps.Add(id, ReadXeenSheet(sheet, new(), MmTownPlan.IsTerraTown(id)));
         }
         JoinSurface(maps, Mm3DosMap.Overworld, Mm3DosMap.FirstSurfaceSector);
         return maps;
@@ -131,13 +131,16 @@ internal static class MapBookImport
                 if (map.Notes.TryGetValue(block, out var note)) surface.Notes.Add(destination, note);
                 if (map.GermanNotes.TryGetValue(block, out var german)) surface.GermanNotes.Add(destination, german);
                 if (map.Markers.TryGetValue(block, out var marker)) surface.Markers.Add(destination, marker);
+                for (int side = 0; side < 4; side++)
+                    if (map.MmReferenceEdges.TryGetValue(block * 4 + side, out var kind))
+                        surface.MmReferenceEdges.Add(destination * 4 + side, kind);
             }
             maps.Remove(id);
         }
         maps.Add(world, surface);
     }
 
-    private static LevelMap ReadXeenSheet(XElement sheet, Dictionary<string, string> translations)
+    private static LevelMap ReadXeenSheet(XElement sheet, Dictionary<string, string> translations, bool town)
     {
         int width = (int)sheet.Attribute("width")!;
         int height = (int)sheet.Attribute("height")!;
@@ -146,7 +149,7 @@ internal static class MapBookImport
 
         using var compressed = new MemoryStream(Convert.FromBase64String(sheet.Element("Grid")!.Value));
         using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
-        var map = new LevelMap { Level = (int)sheet.Attribute("gameIndex")!, Title = (string)sheet.Attribute("title")!, GermanTitle = (string?)sheet.Attribute("titleDe") };
+        var map = new LevelMap { Level = (int)sheet.Attribute("gameIndex")!, Title = (string)sheet.Attribute("title")!, GermanTitle = (string?)sheet.Attribute("titleDe"), MmTownBook = town };
         var record = new byte[RecordSize];
         var palette = new Dictionary<uint, System.Windows.Media.Brush>();
         int[] directions = [0, 3, 2, 1];
@@ -193,7 +196,11 @@ internal static class MapBookImport
             map.GermanNotes[block] = map.GermanNotes.TryGetValue(block, out var existing)
                     ? existing + "\n\n" + localized : localized;
             if ((string?)note.Attribute("symbol") is { Length: > 0 } symbol)
+            {
                 map.Markers[block] = symbol;
+                if(town && MmTownPlan.Place(map,block,symbol,hint) is { } place)
+                    map.MmTownPlaces[block]=place;
+            }
         }
         foreach (var icon in sheet.Elements("Icons").Elements("Icon"))
         {
@@ -202,11 +209,17 @@ internal static class MapBookImport
             int direction = (int)icon.Attribute("dir")! - 1;
             if (block < 0)
                 continue;
-            if (id is 4 or 6 or 7 && direction is >= 0 and < 4)
-                map.SavedEdges[block * 4 + direction] = DungeonEdge.Door;
+            if (direction is >= 0 and < 4)
+            {
+                int edge = block * 4 + direction;
+                if (id is 4 or 6 or 7)
+                    map.SavedEdges[edge] = DungeonEdge.Door;
+                if (MmReferenceEdge.FromIcon(id) is { } kind)
+                    map.MmReferenceEdges[edge] = kind;
+            }
             if (id is 9 or 10)
                 map.SavedFloors[block] = id == 9 ? DungeonTileFeature.StairsUp : DungeonTileFeature.StairsDown;
-            else if (id is 2 or 11 or 12)
+            else if (id is 11 or 12)
                 map.Markers.TryAdd(block, id == 12 ? "◇" : "↗");
         }
         foreach (var label in sheet.Elements("Labels").Elements("Label"))

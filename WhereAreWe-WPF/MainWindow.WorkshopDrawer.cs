@@ -4,15 +4,16 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
+
 
 namespace WhereAreWe.Wpf;
 
 public partial class MainWindow
 {
     private Action? clearWorkshopPreview;
-    private Border? workshopDrawer, workshopShade;
+    private Border? workshopDrawer;
     private bool workshopClosing;
+    private EventHandler? workshopFrame;
     private IInputElement? priorWorkshopFocus;
 
     private void PresentWorkshopDrawer(FrameworkElement content,Action clearPreview)
@@ -20,8 +21,7 @@ public partial class MainWindow
         priorWorkshopFocus=Keyboard.FocusedElement;
         workshopClosing=false;
         var translate=new TranslateTransform();
-        var shade=new Border { Background=new SolidColorBrush(Color.FromArgb(96,7,13,16)) };
-        shade.MouseLeftButtonDown += (_,e) => { e.Handled=true; DismissWorkshopDrawer(); };
+
         var layout=new DockPanel { LastChildFill=true };
         var heading=new DockPanel { Background=new SolidColorBrush(Color.FromRgb(39,55,64)),
             Margin=new Thickness(0,0,0,1) };
@@ -55,7 +55,11 @@ public partial class MainWindow
             double right=Math.Clamp(WorkshopHost.ActualWidth-origin.X+6,20,84);
             double top=Math.Clamp(origin.Y,36,Math.Max(36,WorkshopHost.ActualHeight*.18));
             track.Margin=new Thickness(12,top,right,20);
-            track.Width=panel.Width=Math.Clamp(WorkshopHost.ActualWidth-right-26,1,1332);
+            // The test corridor provides context; use more of the window for readable choices.
+            // Keep a strip of the map and the right-hand toolbox accessible.
+            double width=WorkshopHost.ActualWidth;
+            double share=width>=1450 ? .84 : .80;
+            track.Width=panel.Width=Math.Max(1,Math.Min(1680,Math.Min(width*share,width-right-12)));
             panel.MaxHeight=Math.Max(1,WorkshopHost.ActualHeight-top-20);
         }
         // The host may not have a layout yet when shown for the first time.
@@ -66,64 +70,86 @@ public partial class MainWindow
             e.Handled=true;
             DismissWorkshopDrawer();
         };
-        WorkshopHost.KeyDown += escape;
+        PreviewKeyDown += escape;
         clearWorkshopPreview=() =>
         {
             WorkshopHost.SizeChanged -= fit;
-            WorkshopHost.KeyDown -= escape;
+            PreviewKeyDown -= escape;
             clearPreview();
         };
         workshopDrawer=panel;
-        workshopShade=shade;
-        WorkshopHost.Children.Add(shade);
+
         WorkshopHost.Children.Add(track);
         bool animate=DrawerAnimationsEnabled;
-        if(animate)
-        {
-            shade.Opacity=0;
-        }
+
         WorkshopHost.Visibility=Visibility.Visible;
         Fit();
-        MapperSurface.IsEnabled=false;
-        close.Focus();
-        if(animate)
+        panel.Unloaded+=(_,_) => { if(workshopDrawer==panel) StopWorkshopMotion(); };
+        if (!animate) { close.Focus(); return; }
+
+        panel.CacheMode=new BitmapCache();
+        panel.IsHitTestVisible=false;
+        translate.X=panel.Width;
+        AnimateWorkshop(panel,1,0,() =>
         {
-            translate.X=panel.Width;
-            // Arrange the panel before the first frame; construction and icon
-            // measurement should not consume time from the transition itself.
-            EventHandler? start=null;
-            start=(_,_) =>
-            {
-                CompositionTarget.Rendering -= start;
-                if(workshopClosing || workshopDrawer!=panel) return;
-                translate.X=panel.Width;
-                var slide=WorkshopSlide(panel.Width,0,660,opening:true);
-                translate.BeginAnimation(TranslateTransform.XProperty,slide);
-                shade.BeginAnimation(OpacityProperty,WorkshopMotion(0,1,385));
-            };
-            CompositionTarget.Rendering += start;
-        }
+            panel.CacheMode=null;
+            panel.IsHitTestVisible=true;
+            close.Focus();
+        });
     }
 
     private void DismissWorkshopDrawer()
     {
-        if (workshopClosing || workshopDrawer is not { } panel || workshopShade is not { } shade) return;
+        if (workshopClosing || workshopDrawer is not { } panel) return;
         workshopClosing=true;
         panel.IsHitTestVisible=false;
-        if (!DrawerAnimationsEnabled) { FinishWorkshopClose(); return; }
         var shift=(TranslateTransform)panel.RenderTransform;
-        var slide=WorkshopSlide(shift.X,panel.Width,480,opening:false);
-        slide.Completed += (_,_) => FinishWorkshopClose();
-        shift.BeginAnimation(TranslateTransform.XProperty,slide);
-        shade.BeginAnimation(OpacityProperty,WorkshopMotion(shade.Opacity,0,480));
+        double position=Math.Clamp(shift.X/Math.Max(panel.Width,1),0,1);
+        if (!DrawerAnimationsEnabled || position>=.999)
+        {
+            FinishWorkshopClose();
+            return;
+        }
+        panel.CacheMode ??= new BitmapCache();
+        AnimateWorkshop(panel,position,1,FinishWorkshopClose);
+    }
+
+    private void AnimateWorkshop(Border panel,double from,double to,Action complete)
+    {
+        StopWorkshopMotion();
+        var shift=(TranslateTransform)panel.RenderTransform;
+        TimeSpan? previousFrame=null;
+        double elapsed=0;
+        double duration=Math.Max(120,DrawerMotion.WorkshopMilliseconds*Math.Abs(to-from));
+        workshopFrame=(_,e) =>
+        {
+            if (workshopDrawer!=panel) { StopWorkshopMotion(); return; }
+            if (e is not RenderingEventArgs frame) return;
+            if (previousFrame is { } previous)
+                elapsed=DrawerMotion.WorkshopFrame(elapsed,(frame.RenderingTime-previous).TotalMilliseconds,duration);
+            previousFrame=frame.RenderingTime;
+            double fraction=DrawerMotion.WorkshopPosition(elapsed/duration);
+            shift.X=panel.Width*(from+(to-from)*fraction);
+            if(elapsed<duration) return;
+            StopWorkshopMotion();
+            complete();
+        };
+        CompositionTarget.Rendering+=workshopFrame;
+    }
+
+    private void StopWorkshopMotion()
+    {
+        if(workshopFrame==null) return;
+        CompositionTarget.Rendering-=workshopFrame;
+        workshopFrame=null;
     }
 
     private void FinishWorkshopClose()
     {
+        StopWorkshopMotion();
         WorkshopHost.Visibility=Visibility.Collapsed;
         WorkshopHost.Children.Clear();
-        workshopDrawer=workshopShade=null;
-        MapperSurface.IsEnabled=true;
+        workshopDrawer=null;
         var cleanup=clearWorkshopPreview;
         clearWorkshopPreview=null;
         cleanup?.Invoke();
@@ -131,21 +157,4 @@ public partial class MainWindow
         priorWorkshopFocus=null;
     }
 
-    private static DoubleAnimation WorkshopMotion(double from,double to,int milliseconds) =>
-        new(from,to,TimeSpan.FromMilliseconds(milliseconds))
-        {
-            EasingFunction=new SineEase { EasingMode=EasingMode.EaseInOut },
-            FillBehavior=FillBehavior.HoldEnd
-        };
-
-    private static DoubleAnimationUsingKeyFrames WorkshopSlide(double from,double to,int milliseconds,bool opening) =>
-        new()
-        {
-            FillBehavior=FillBehavior.HoldEnd,
-            KeyFrames=[
-                new LinearDoubleKeyFrame(from,KeyTime.FromTimeSpan(TimeSpan.Zero)),
-                new SplineDoubleKeyFrame(to,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(milliseconds)),
-                    opening ? new KeySpline(.34,0,.23,1) : new KeySpline(.34,0,.52,1))
-            ]
-        };
 }

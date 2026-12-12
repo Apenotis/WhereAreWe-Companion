@@ -2,6 +2,7 @@
 using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -27,6 +28,11 @@ internal sealed class SchicksalsklingeDosLive : IDisposable
     private readonly long segment;
     private readonly bool english;
     internal string? InstallFolder { get; }
+    private string[]? spellMenuNames;
+    internal string[] SpellMenuNames=>spellMenuNames??=BladeNativeSpellNames.Load(InstallFolder,english);
+    private SchicksalsklingeSaveObserver? checkpoints;
+    internal bool TracksCheckpoints=>checkpoints!=null;
+    internal RivaSaveObserver.Receipt? ObserveCheckpoint(Snapshot frame)=>checkpoints?.Poll(frame,Environment.TickCount64);
     internal bool IsOpen=>!handle.IsClosed && IsGame(window);
     private readonly byte[] body, check=new byte[0x35];
     private readonly byte[] marker;
@@ -68,7 +74,15 @@ internal sealed class SchicksalsklingeDosLive : IDisposable
                     long ds=FindGameSegment(h,english);
                     if(ds<=0) continue;
                     if(result!=null) { result.Dispose(); return null; }
-                    result=new SchicksalsklingeDosLive(h,window,ds,System.IO.Path.GetDirectoryName(p.MainModule?.FileName),english);
+                    result=new SchicksalsklingeDosLive(h,window,ds,Path.GetDirectoryName(p.MainModule?.FileName),english);
+                    if(result.InstallFolder is {} root)
+                    {
+                        string executable=english?"BLADEM.EXE":"SCHICKM.EXE";
+                        var mount=new[]{root,Path.Combine(root,"DSA1")}
+                            .FirstOrDefault(d=>File.Exists(Path.Combine(d,executable)) &&
+                                Directory.Exists(Path.Combine(d,"TEMP")) && File.Exists(Path.Combine(d,"GAMES.NAM")));
+                        if(mount!=null)result.checkpoints=new SchicksalsklingeSaveObserver(mount,p.StartTime);
+                    }
                     h=null;
                 }
                 catch(Exception e) when(e is InvalidOperationException or Win32Exception) { }

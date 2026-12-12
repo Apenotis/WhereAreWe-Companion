@@ -9,7 +9,7 @@ Diese Übersicht gehört zum eigenständigen WPF-Mapper `WhereAreWe-Mapper`. Sta
 | Eye of the Beholder III | DOSBox 0.74-3, EN | `DosBoxEobSession.cs` und `AesopLiveMap.cs`. AESOP-Erkennung, Gruppenpfeil und Kartenmerkmale auf zwei Ebenen prüfen. |
 | Might and Magic III | DOSBox 0.74-3, DE/EN | `DosBoxEobSession.cs` und `Mm3DosMap.cs`. Sprache, Innenkarten und Übergang in die zusammengesetzte Oberwelt prüfen. Das Kartenbuch und die deutschen Hinweise lädt `MapBookImport.cs` separat. |
 | World of Xeen | ScummVM 2026.4.0 Windows x64, DE/EN | `XeenSession.cs`. Einstieg in Vertigo, Wechsel zwischen Innenkarte und Oberwelt sowie Nebel und Blickrichtung prüfen. Die Bibliothek stammt aus `XeenMaps.xml`. |
-| Underkeep | Windows Steam Build 26770834 | `UnderkeepLive.cs` für Position, Richtung, Gebiet und Nebel. `UnderkeepSave.cs` liest Spielstände und Layouts. `UnderkeepMapSprites.cs` liest Symbole aus der lokalen Installation. Turm, Umland und Dorf sowie Wiederverbindung, Beschriftungen und Symbole prüfen. |
+| Underkeep | Windows Steam Builds 26770834 und 27294428 | `UnderkeepLive.cs` für Position, Richtung, Gebiet und Nebel. `UnderkeepSave.cs` liest Spielstände und Layouts. `UnderkeepMapSprites.cs` liest Symbole aus der lokalen Installation. Turm, Umland und Dorf sowie Wiederverbindung, Beschriftungen und Symbole prüfen. |
 | Legend of Grimrock | Erster Teil, Windows Steam Build 687244 | `GrimrockLive.cs` liest die aktuelle Gruppe und Karte aus LuaJIT-Tabellen. `GrimrockSave.cs` liest Spielstände im Format 6 separat. Bewegung und Drehung ohne Speichern, Ebenenwechsel, offene und geschlossene Türen, Treppen, Inschriften und Schlüssellöcher sowie Neustart prüfen. |
 | Legend of Grimrock 2 | Windows Steam Build 588981 | `GrimrockLive.cs` liest zusätzlich regionale Koordinaten und Türzustände aus den Türkomponenten. `Grimrock2Save.cs` liest Spielstände in den Formaten 15 und 17. `Grimrock2Sprites.cs` lädt Symbole aus der lokalen Installation. Bewegung ohne Speichern, Türwechsel, Gebietswechsel, Inselübersicht und Wiederverbindung prüfen. |
 
@@ -17,7 +17,7 @@ Die Versionsprüfung im Code ist maßgeblich. ScummVM verwendet denselben geprü
 
 ## Ablauf nach einem Update
 
-Bei laufendem Underkeep sucht der Mapper etwa alle zwei Sekunden nach dem jüngsten Steam-Spielstand und liest ihn bei einer Änderung automatisch ein. Im Spiel speichern reicht daher aus, um gespeicherte Türzustände zu aktualisieren. Die Live-Verbindung liefert Position, Blickrichtung und Erkundung. Der manuelle Import ist für eine Vorschau ohne laufendes Spiel gedacht. Die Schaltfläche wird im automatischen Betrieb ausgeblendet.
+Bei bekanntem Underkeep-Build gleicht der Mapper Position, Richtung, Gebiet und Nebel mit den lokalen Steam-Spielständen ab. Eine eindeutige Übereinstimmung bindet den Kartenstand und seine Notizen. Bei einem unbekannten Build bleibt nur eine ausdrücklich als nicht live gekennzeichnete Vorschau des jüngsten lesbaren Spielstands. Türzustände stammen aus Spielständen und sind keine Live-Animation.
 
 Der lokale Underkeep-Regressionstest läuft ohne Spielinstallation mit `dotnet run --project tests/AdapterChecks -c Release`.
 
