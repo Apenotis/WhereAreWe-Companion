@@ -35,7 +35,7 @@
 | Schicksalsklinge / Blade of Destiny | 🟢 7/7 | 0 | Original-DOSBox 0.74: Grimring, Endduell und Thorwal-Epilog im deutschen Original bestätigt (separater Prüfstand); DE/EN-Praxistest bestanden / Grimring, final duel and Thorwal epilogue verified in German (separate test save); DE/EN practical checks passed (2026-12-11) |
 | Sternenschweif / Star Trail | 🟢 7/7 | 0 | Original-DOSBox: DE-Finale mit separater Prüfgruppe bestätigt, Arkandor gab auf und der Epilog startete; DE/EN-Companion-Hilfe geprüft / German finale validated with a separate test party, Arkandor yielded and the epilogue played; DE/EN Companion help verified (2026-12-11) |
 | Schatten über Riva / Shadows over Riva | 🟢 7/7 | 0 | Original-DOSBox 0.74: Lösung am Finalstand geprüft und Original-Abspann ausgelöst / finale guide verified and original ending triggered (2026-12-11) |
-| Legend of Grimrock I | 🟡 3/7 | 4 | Steam Windows: Live-Karte auf Ebenen 1–3, Rückladen mit Notizen und erster Rätsel-Ping bestätigt; späte Rätsel und Endprüfung offen / live maps on floors 1–3, save-bound notes and first puzzle ping verified; late puzzles and final checks pending (2026-12-12) |
+| Legend of Grimrock I | 🟢 7/7 | - | Steam Windows nativ: Live-Karte, spielstandgebundene Notizen, DE/EN-Lösungsweg mit gestuften Kartenhinweisen und Originalfinale geprüft / native live map, save-bound notes, DE/EN guide with staged map hints and original finale verified (2026-12-12) |
 | Legend of Grimrock II | 🟡 0/7 | 4 | Steam · Windows nativ / native |
 | Underkeep | 🟡 0/7 | 3 | Steam · Windows nativ / native |
 
