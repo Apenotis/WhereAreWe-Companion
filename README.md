@@ -37,7 +37,7 @@
 | Schatten über Riva / Shadows over Riva | 🟢 7/7 | 0 | Original-DOSBox 0.74: Lösung am Finalstand geprüft und Original-Abspann ausgelöst / finale guide verified and original ending triggered (2026-12-11) |
 | Legend of Grimrock I | 🟢 7/7 | - | Steam Windows nativ: Live-Karte, spielstandgebundene Notizen, DE/EN-Lösungsweg mit gestuften Kartenhinweisen und Originalfinale geprüft / native live map, save-bound notes, DE/EN guide with staged map hints and original finale verified (2026-12-12) |
 | Legend of Grimrock II | 🟢 7/7 | 0 | Steam Windows nativ: Live-Karte, Notizen, Ketten-Ping und gestufte Hilfe; reguläres und geheimes Nexus-Ende bestätigt / native maps, notes, chain hint and staged help; escape and secret Nexus endings verified (2026-12-12) |
-| Underkeep | 🟡 0/7 | 3 | Steam · Windows nativ / native |
+| Underkeep | 🟡 3/7 | 4 | Steam Windows 1.0.7: Live-Karte und Turm-Ende bestätigt; Notizen, Türprobe, Portalzweig und Praxistest teilweise geprüft / live map and tower ending verified; notes, door test, portal route and practical checks remain partial (2026-12-12) |
 
 **Grün erst bei 7/7.** Teilgeprüfte Kategorien zählen nicht als bestätigt. **0/7** heißt, dass noch keine der sieben Kategorien vollständig bestätigt wurde, nicht dass das Spiel unspielbar ist. / **Green only at 7/7.** Partial checks do not count as verified. **0/7** means no full category has passed this checklist yet, not that the game is unsupported.
 
@@ -98,7 +98,7 @@ Die Angaben beziehen sich auf geprüfte Ausgaben. Spiel und Emulator sind nicht 
 | **Lands of Lore: The Throne of Chaos** | DOS CD, GOG DOSBox or ScummVM 2026.4.0 (Windows x64); DE/EN editions |
 | **Nordlandtrilogie / Realms of Arkania (Classic)** | Schicksalsklinge / Blade of Destiny, Sternenschweif / Star Trail, Schatten über Riva / Shadows over Riva; tested Steam Classic DOSBox editions, DE/EN |
 | **Legend of Grimrock 1 & 2** | Native Windows Steam builds 687244 and 588981 |
-| **Underkeep** | Native Windows Steam build 26770834 |
+| **Underkeep** | Native Windows Steam builds 26770834 and 27294428 |
 
 Das Verhalten beim Neuladen hängt davon ab, welche Erkundungsdaten das Spiel speichert und ob der Mapper beim Speichern mitlief. Manche Hilfen greifen auf Dateien deiner lokalen Spielinstallation zu. Eine vollständige englische Riva-Komplettlösung erfordert einen [optionalen lokalen Übersetzungscache](docs/Riva-Walkthrough-Languages.md). / Exploration on reload depends on the game’s save data and whether the mapper was running when you saved. Some extras read assets from your local installation. The full English Riva walkthrough requires an [optional local translation cache](docs/Riva-Walkthrough-Languages.md).
 
