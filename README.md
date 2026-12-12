@@ -36,7 +36,7 @@
 | Sternenschweif / Star Trail | 🟢 7/7 | 0 | Original-DOSBox: DE-Finale mit separater Prüfgruppe bestätigt, Arkandor gab auf und der Epilog startete; DE/EN-Companion-Hilfe geprüft / German finale validated with a separate test party, Arkandor yielded and the epilogue played; DE/EN Companion help verified (2026-12-11) |
 | Schatten über Riva / Shadows over Riva | 🟢 7/7 | 0 | Original-DOSBox 0.74: Lösung am Finalstand geprüft und Original-Abspann ausgelöst / finale guide verified and original ending triggered (2026-12-11) |
 | Legend of Grimrock I | 🟢 7/7 | - | Steam Windows nativ: Live-Karte, spielstandgebundene Notizen, DE/EN-Lösungsweg mit gestuften Kartenhinweisen und Originalfinale geprüft / native live map, save-bound notes, DE/EN guide with staged map hints and original finale verified (2026-12-12) |
-| Legend of Grimrock II | 🟡 0/7 | 4 | Steam · Windows nativ / native |
+| Legend of Grimrock II | 🟡 6/7 | 1 | Steam Windows nativ: Live-Karte, Notizen, Ketten-Ping, überarbeitete Legende und lokaler Pakettest; Finale offen / native maps, notes, chain hint, revised legend and local package tested; finale pending (2026-12-12) |
 | Underkeep | 🟡 0/7 | 3 | Steam · Windows nativ / native |
 
 **Grün erst bei 7/7.** Teilgeprüfte Kategorien zählen nicht als bestätigt. **0/7** heißt, dass noch keine der sieben Kategorien vollständig bestätigt wurde, nicht dass das Spiel unspielbar ist. / **Green only at 7/7.** Partial checks do not count as verified. **0/7** means no full category has passed this checklist yet, not that the game is unsupported.
