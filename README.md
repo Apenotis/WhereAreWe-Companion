@@ -6,11 +6,11 @@
 
 [**Windows-Download · Download for Windows**](https://github.com/Apenotis/WhereAreWe-Companion/releases/latest) · [Deutsch](#deutsch) · [English](#english) · [Spielkompatibilität / Compatibility](#compatibility)
 
-![WhereAreWe Companion 1.0 – Karten und Spielhilfe für klassische Rollenspiele](docs/companion-1.0-showcase.jpg)
+[![WhereAreWe Companion 1.0 – Karten und Spielhilfe für klassische Rollenspiele](docs/companion-1.0-showcase.jpg)](https://youtu.be/xx5lcUubQ3c)
 
 *„Das alte Gewölbe“: Die eingebaute Beispielkarte lässt sich ohne installiertes Spiel ausprobieren. / Try the built-in sample dungeon without installing a game.*
 
-**Aktueller Download / Current download: v1.0.0.** [Änderungen / Release notes](https://github.com/Apenotis/WhereAreWe-Companion/releases/tag/v1.0.0) · [35-Sekunden-Showcase / 35-second showcase](https://github.com/Apenotis/WhereAreWe-Companion/releases/download/v1.0.0/WhereAreWe-Companion-Showcase.mp4)
+**Aktueller Download / Current download: v1.0.0.** [Änderungen / Release notes](https://github.com/Apenotis/WhereAreWe-Companion/releases/tag/v1.0.0) · [35-Sekunden-Showcase / 35-second showcase](https://youtu.be/xx5lcUubQ3c)
 
 <details>
 <summary><strong>Entwicklungsstand nach Spiel · Development status by game</strong></summary>
