@@ -37,7 +37,7 @@
 | Schatten über Riva / Shadows over Riva | 🟢 7/7 | 0 | Original-DOSBox 0.74: Lösung am Finalstand geprüft und Original-Abspann ausgelöst / finale guide verified and original ending triggered (2026-12-11) |
 | Legend of Grimrock I | 🟢 7/7 | - | Steam Windows nativ: Live-Karte, spielstandgebundene Notizen, DE/EN-Lösungsweg mit gestuften Kartenhinweisen und Originalfinale geprüft / native live map, save-bound notes, DE/EN guide with staged map hints and original finale verified (2026-12-12) |
 | Legend of Grimrock II | 🟢 7/7 | 0 | Steam Windows nativ: Live-Karte, Notizen, Ketten-Ping und gestufte Hilfe; reguläres und geheimes Nexus-Ende bestätigt / native maps, notes, chain hint and staged help; escape and secret Nexus endings verified (2026-12-12) |
-| Underkeep | 🟡 3/7 | 4 | Steam Windows 1.0.7: Live-Karte und Turm-Ende bestätigt; Notizen, Türprobe, Portalzweig und Praxistest teilweise geprüft / live map and tower ending verified; notes, door test, portal route and practical checks remain partial (2026-12-12) |
+| Underkeep | 🟡 5/7 | 2 | Steam Windows 1.0.7: Live-Karte DE/EN, getrennte Spielstandnotizen, Steintür und Turm-Ende bestätigt; Portalzweig und Paketprobe teilweise / DE/EN live map, separate save notes, stone door and tower ending verified; portal route and packaging tests partial (2026-12-12) |
 
 **Grün erst bei 7/7.** Teilgeprüfte Kategorien zählen nicht als bestätigt. **0/7** heißt, dass noch keine der sieben Kategorien vollständig bestätigt wurde, nicht dass das Spiel unspielbar ist. / **Green only at 7/7.** Partial checks do not count as verified. **0/7** means no full category has passed this checklist yet, not that the game is unsupported.
 
