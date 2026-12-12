@@ -4,32 +4,39 @@
 
 **Your companion for classic RPGs.** The live map keeps track as you explore. Mark places to revisit or look up items, spells, and hints when you need them. Game-specific help varies by title.
 
-[**Windows-Download · Download for Windows**](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest) · [Deutsch](#deutsch) · [English](#english) · [Spielkompatibilität / Compatibility](#compatibility)
+[**Windows-Download · Download for Windows**](https://github.com/Apenotis/WhereAreWe-Companion/releases/latest) · [Deutsch](#deutsch) · [English](#english) · [Spielkompatibilität / Compatibility](#compatibility)
 
-![Obsidian-Beispielkarte mit Wandfackeln, Spielfigur, Notizleiste und Messingrelief-Markern / Obsidian sample dungeon with wall torches, party, notes and brass relief markers](docs/animations-preview-brass.png)
+![WhereAreWe Companion 1.0 – Karten und Spielhilfe für klassische Rollenspiele](docs/companion-1.0-showcase.jpg)
 
 *„Das alte Gewölbe“: Die eingebaute Beispielkarte lässt sich ohne installiertes Spiel ausprobieren. / Try the built-in sample dungeon without installing a game.*
 
-**Aktueller Download / Current download: v0.3.3.** [Änderungen / Release notes](https://github.com/Apenotis/WhereAreWe-Mapper/releases/tag/v0.3.3)
+**Aktueller Download / Current download: v1.0.0.** [Änderungen / Release notes](https://github.com/Apenotis/WhereAreWe-Companion/releases/tag/v1.0.0) · [35-Sekunden-Showcase / 35-second showcase](https://github.com/Apenotis/WhereAreWe-Companion/releases/download/v1.0.0/WhereAreWe-Companion-Showcase.mp4)
 
 <details>
 <summary><strong>Entwicklungsstand nach Spiel · Development status by game</strong></summary>
 
-**Stand / Snapshot: 8. Dezember 2026.** Das ist die Abnahme für kommende Builds, nicht der Funktionsumfang des aktuellen [Downloads](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest). / These checks are for upcoming builds, not the feature list of the current [download](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest).
+**Stand / Snapshot: 12. Dezember 2026.** Alle 16 Spiele und Varianten sind für die angegebenen Ausgaben mit 7/7 geprüft. / All 16 games and variants passed the seven checks for their stated editions.
 
-| Spiel / Game | Bestätigt / Verified | Stand / Status |
-| --- | ---: | --- |
-| Lands of Lore: The Throne of Chaos | 🟢 7/7 | GOG DOSBox und ScummVM / both tested |
-| Eye of the Beholder I | 🟢 7/7 | GOG DOSBox und ScummVM / both tested |
-| Eye of the Beholder II: Darkmoon | 🟢 7/7 | GOG DOSBox und ScummVM / both tested |
-| Eye of the Beholder III | 🟢 7/7 | Für GOG DOSBox bestätigt / verified for GOG DOSBox |
-| Might & Magic I | 🟡 6/7 | Hauptquest-Hilfe noch nicht vollständig live abgenommen / main-quest help still needs live verification |
-| Might & Magic II und III | 🟡 je / each 0/7 | Mapper-Unterstützung vorhanden; vollständige Abnahme offen / mapper support exists; full verification pending |
-| Clouds of Xeen, Darkside of Xeen und World of Xeen | 🟡 je / each 0/7 | Einzelspiele und Kombiversion getrennt prüfen / standalone and combined versions checked separately |
-| Nordlandtrilogie / Realms of Arkania | 🟡 je / each 0/7 | Alle drei Titel einzeln abzunehmen / all three titles need individual verification |
-| Legend of Grimrock I und II, Underkeep | 🟡 je / each 0/7 | Native Unterstützung vorhanden; vollständige Abnahme offen / native support exists; full verification pending |
+| Spiel / Game | Bestätigt / Verified |
+| --- | ---: |
+| Lands of Lore: The Throne of Chaos | 🟢 7/7 |
+| Eye of the Beholder I | 🟢 7/7 |
+| Eye of the Beholder II: Darkmoon | 🟢 7/7 |
+| Eye of the Beholder III | 🟢 7/7 |
+| Might & Magic I: Book One | 🟢 7/7 |
+| Might & Magic II: Gates to Another World | 🟢 7/7 |
+| Might & Magic III: Isles of Terra | 🟢 7/7 |
+| Clouds of Xeen | 🟢 7/7 |
+| Darkside of Xeen | 🟢 7/7 |
+| World of Xeen | 🟢 7/7 |
+| Schicksalsklinge / Blade of Destiny | 🟢 7/7 |
+| Sternenschweif / Star Trail | 🟢 7/7 |
+| Schatten über Riva / Shadows over Riva | 🟢 7/7 |
+| Legend of Grimrock | 🟢 7/7 |
+| Legend of Grimrock 2 | 🟢 7/7 |
+| Underkeep | 🟢 7/7 |
 
-**7/7** heißt: alle sieben Prüfpunkte für die angegebenen Ausgaben bestätigt. **0/7** heißt nicht „nicht spielbar“; noch keine Kategorie wurde in dieser Abnahme vollständig bestätigt. / **7/7** means all seven checks are verified for the stated editions. **0/7** does not mean unsupported; no category has yet passed this full verification.
+**7/7** steht für bestandene Companion-Prüfpunkte, nicht für eine vollständige Abnahme aller Nebenquests oder jeder Spielausgabe. / **7/7** means the Companion's checklist passed, not that every side quest or edition was tested.
 
 </details>
 
@@ -47,9 +54,11 @@ Die App läuft neben dem Spiel. Sie zeigt die Position und Blickrichtung deiner 
 
 ### In drei Schritten loslegen
 
-1. Lade das [aktuelle Windows-x64-ZIP](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest) herunter und entpacke es vollständig. Voraussetzung ist die **.NET 8 Desktop Runtime (x64)**.
-2. Starte `WhereAreWe.Wpf.exe`. Mit **Beispielkarte** kannst du den Mapper direkt ausprobieren.
+1. Lade das [Companion-ZIP für Windows x64](https://github.com/Apenotis/WhereAreWe-Companion/releases/latest) und entpacke es vollständig. Die .NET-Laufzeit ist enthalten.
+2. Starte `WhereAreWe Companion.exe`. Mit **Beispielkarte** kannst du den Mapper direkt ausprobieren.
 3. Starte dein Spiel separat und beginne eine Partie oder lade im Spiel einen Spielstand. Mit **Gruppe folgen** behältst du die Gruppe im Blick. Die Karte lässt sich mit gedrückter linker Maustaste verschieben und mit dem Mausrad zoomen.
+
+**Windows SmartScreen:** 1.0.0 ist nicht digital signiert; Windows kann deshalb vor einer unbekannten App warnen. Nutze den offiziellen GitHub-Download; die SHA-256-Prüfsummen stehen beim Release.
 
 Die Kartenbibliothek unterscheidet zwischen erkundeten Karten und verfügbaren Referenzkarten. Referenzkarten können Spoiler enthalten. Unter **Mehr → Hilfe** findest du die Bedienung im Detail.
 
@@ -67,9 +76,11 @@ The app runs alongside the game. It tracks position, facing and explored areas w
 
 ### Quick start
 
-1. Download the [latest Windows x64 ZIP](https://github.com/Apenotis/WhereAreWe-Mapper/releases/latest) and fully extract it. The app requires the **.NET 8 Desktop Runtime (x64)**.
-2. Run `WhereAreWe.Wpf.exe` and select **Example map** to try the controls without a game.
+1. Download the [Companion ZIP for Windows x64](https://github.com/Apenotis/WhereAreWe-Companion/releases/latest) and fully extract it. The .NET runtime is included.
+2. Run `WhereAreWe Companion.exe` and select **Example map** to try the controls without a game.
 3. Run your game separately and start or load a session in the game. Use **Follow party** to track the group, drag with the left mouse button to pan, and scroll to zoom.
+
+**Windows SmartScreen:** 1.0.0 is unsigned, so Windows may warn that it is an unrecognized app. Use the official GitHub download; the release includes SHA-256 checksums.
 
 The library distinguishes explored maps from available reference maps. Reference maps may contain spoilers. Choose **More → Help** for the full controls.
 
@@ -94,7 +105,7 @@ Das Verhalten beim Neuladen hängt davon ab, welche Erkundungsdaten das Spiel sp
 
 ## Build & Credits
 
-- Windows source build: `dotnet publish WhereAreWe-WPF/WhereAreWe.Wpf.csproj -c Release` with the .NET 8 SDK.
+- Windows package / Windows-Paket: [Build instructions](docs/Windows-Paket.md) (.NET 10 SDK and Windows Build Tools).
 - [Adapter-Wartung / Adapter maintenance](docs/adapter-wartung.md) · [MIT License](LICENSE)
 - **Danke, Eric VanHeest, für das ursprüngliche WhereAreWe und die Inspiration für diesen Mapper.** / **Thank you, Eric VanHeest, for creating WhereAreWe and inspiring this mapper.**
 - Based on adapters and map-book data from Eric VanHeest’s [WhereAreWe](https://github.com/ericvanheest/WhereAreWe) and [our fork of WhereAreWe](https://github.com/Apenotis/WhereAreWe), which adds ScummVM support for compatible games. Some map symbol shapes are inspired by John Novak’s [Gridmonger](https://gridmonger.johnnovak.net/).
