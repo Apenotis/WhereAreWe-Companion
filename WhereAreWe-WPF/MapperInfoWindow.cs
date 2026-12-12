@@ -1,3 +1,4 @@
+#nullable enable
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -30,7 +31,7 @@ internal sealed class MapperInfoWindow : Window
 
         var root = new DockPanel { Margin = new Thickness(16) };
         var intro = new StackPanel();
-        var name = new TextBlock { Text = "WhereAreWe Mapper", FontSize = 24, FontWeight = FontWeights.SemiBold };
+        var name = new TextBlock { Text = "WhereAreWe Companion", FontSize = 24, FontWeight = FontWeights.SemiBold };
         AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level1);
         intro.Children.Add(name);
         intro.Children.Add(tagline);
@@ -61,9 +62,9 @@ internal sealed class MapperInfoWindow : Window
         string L(string de, string en) => english ? en : de;
         int previous = tabs.SelectedIndex;
         tabs.Items.Clear();
-        Title = L("Informationen zum Mapper", "About the mapper");
+        Title = L("Über WhereAreWe Companion", "About WhereAreWe Companion");
         close.Content = L("Schließen", "Close");
-        tagline.Text = L("Automatische Karten für klassische Rollenspiele auf Windows.", "Automatic maps for classic role-playing games on Windows.");
+        tagline.Text = L("Dein Begleiter für klassische Rollenspiele", "Your companion for classic role-playing games");
 
         var basic = AddTab(L("Funktionen", "Features"));
         Add(basic, L("Live-Karte", "Live map"), L("Zeigt Position, Blickrichtung und erkundete Bereiche. Welche Wände, Türen, Treppen und weiteren Symbole sichtbar sind, hängt vom Spiel ab.", "Shows position, facing and explored areas. Available walls, doors, stairs and other symbols depend on the game."));
@@ -88,9 +89,60 @@ internal sealed class MapperInfoWindow : Window
         Add(start, L("1. Spiel und Mapper öffnen", "1. Open the game and the mapper"), L("Starte das Spiel separat und beginne eine Partie oder lade einen Spielstand im Spiel. Die Live-Karte erscheint, sobald der Mapper eine unterstützte Partie erkannt hat.", "Start the game separately and begin a new game or load a save in the game. The live map appears when the mapper detects a supported session."));
         Add(start, L("2. Ohne Spiel ausprobieren", "2. Try it without a game"), L("„Beispielkarte“ öffnet eine Vorschau zum Ausprobieren der Kartenwerkzeuge. Unter „Mehr → Hilfe“ findest du die Bedienung im Detail.", "“Example map” opens a preview where you can try the mapping tools. Find detailed controls under “More → Help”."));
         string version = typeof(MapperInfoWindow).Assembly.GetName().Version?.ToString(3) ?? "–";
-        Add(start, L("Version und Mitwirkende", "Version and credits"), L($"Mapper-Version {version}. Einige Spielanbindungen und Kartenbücher stammen aus WhereAreWe von Eric VanHeest und dessen ScummVM-Fork. Einige Symbolformen sind von John Novaks Gridmonger inspiriert.", $"Mapper version {version}. Some adapters and map books come from Eric VanHeest's WhereAreWe and its ScummVM fork. Some symbol shapes are inspired by John Novak's Gridmonger."));
+        Add(start, L("Version und Mitwirkende", "Version and credits"), L($"Mapper-Version {version}. Einige Spielanbindungen und Kartenbuchdaten stammen aus Eric VanHeests ursprünglichem WhereAreWe und aus unserem WhereAreWe-Fork. Unser Fork ergänzt das Original um ScummVM-Unterstützung für kompatible Spiele. Einige Symbolformen sind von John Novaks Gridmonger inspiriert.", $"Mapper version {version}. Some adapters and map book data come from Eric VanHeest's original WhereAreWe and from our WhereAreWe fork. Our fork adds ScummVM support for compatible games. Some symbol shapes are inspired by John Novak's Gridmonger."));
 
+        AddHistoryTab(english);
         tabs.SelectedIndex = Math.Clamp(previous, 0, tabs.Items.Count - 1);
+    }
+
+    private IReadOnlyList<MapperUpdates.ReleaseNote>? releaseHistory;
+
+    private void AddHistoryTab(bool english)
+    {
+        string L(string de, string en) => english ? en : de;
+        var sections = AddTab(L("Versionsverlauf", "Release history"));
+
+        var load = new Button { Content = L("Versionsverlauf laden", "Load release history"),
+            HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 4, 10, 4) };
+        sections.Children.Add(load);
+        void Render()
+        {
+            sections.Children.Clear();
+            if (releaseHistory is { Count: > 0 })
+            {
+                foreach (var release in releaseHistory)
+                {
+                    var note = MapperUpdates.LocalizedNotes(release.Notes, english);
+                    Add(sections, release.Tag, note.Length > 0 ? note :
+                        L("Kein Änderungsprotokoll hinterlegt.", "No release notes were provided."));
+                }
+            }
+            else Add(sections, L("Versionsverlauf", "Release history"),
+                L("Keine veröffentlichten Versionen gefunden.", "No published versions found."));
+        }
+
+        if (releaseHistory != null) { Render(); return; }
+        async Task Load()
+        {
+            if (!load.IsEnabled || releaseHistory != null) return;
+            load.IsEnabled = false;
+            load.Content = L("Lädt …", "Loading…");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+            try
+            {
+                releaseHistory = await MapperUpdates.HistoryAsync(timeout.Token);
+                Render();
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or System.IO.InvalidDataException or
+                System.Net.Http.HttpRequestException or System.Text.Json.JsonException or OperationCanceledException or InvalidOperationException)
+            {
+                load.IsEnabled = true;
+                load.Content = L("Nicht verfügbar. Erneut versuchen", "Unavailable. Try again");
+            }
+        }
+
+        load.Click += async (_, _) => await Load();
+        sections.Loaded += async (_, _) => await Load();
     }
 
     private StackPanel AddTab(string title)

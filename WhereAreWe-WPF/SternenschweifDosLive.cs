@@ -2,6 +2,7 @@
 using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -68,6 +69,14 @@ internal sealed class SternenschweifDosLive : IDisposable
     private static ReadOnlySpan<byte> Archive=>"STAR.DAT\0"u8;
     private readonly Edition edition;
     internal string? InstallFolder {get; private set;}
+    private string[]? spellMenuNames;
+    private string? forgeScratch;
+    private DateTime startedUtc,forgeScratchStamp;
+    private byte[]? forgeDoorData;
+    internal string[] SpellMenuNames=>spellMenuNames??=StarTrailNativeSpellNames.Load(InstallFolder,edition.English);
+    private SternenschweifSaveObserver? checkpoints;
+    internal bool TracksCheckpoints=>checkpoints!=null;
+    internal RivaSaveObserver.Receipt? ObserveCheckpoint(Snapshot frame)=>checkpoints?.Poll(frame,Environment.TickCount64);
     private readonly SafeProcessHandle handle;
     private readonly IntPtr window;
     private readonly long ds;
@@ -112,7 +121,23 @@ internal sealed class SternenschweifDosLive : IDisposable
                     if(ds==0)continue;
                     if(result!=null){result.Dispose();return null;}
                     result=new(h,p.MainWindowHandle,ds,edition);h=null;
-                    try { result.InstallFolder=System.IO.Path.GetDirectoryName(p.MainModule?.FileName); }
+                    try
+                    {
+                        result.InstallFolder=Path.GetDirectoryName(p.MainModule?.FileName);
+                        if(result.InstallFolder is {} root)
+                        {
+                            string executable=edition.English?"STAR.EXE":"SCHWEIF.EXE";
+                            var mount=new[]{root,Path.Combine(root,"DSA2")}
+                                .FirstOrDefault(d=>File.Exists(Path.Combine(d,executable)) &&
+                                    Directory.Exists(Path.Combine(d,"GAMES")) && Directory.Exists(Path.Combine(d,"TEMP")));
+                            if(mount!=null)
+                            {
+                                result.checkpoints=new SternenschweifSaveObserver(mount);
+                                result.forgeScratch=Path.Combine(mount,"TEMP","BINGE7.MAD");
+                                result.startedUtc=p.StartTime.ToUniversalTime();
+                            }
+                        }
+                    }
                     catch (Win32Exception) { }
                 }
                 catch(Exception e) when(e is Win32Exception or InvalidOperationException) {}
@@ -163,7 +188,31 @@ internal sealed class SternenschweifDosLive : IDisposable
         long guest=ds-header.GuestDs;
         if(guest<=0 || !Read(handle,guest+header.MapPtr,map) || !Read(handle,guest+header.FogPtr,fog)
            || !Read(handle,ds+Base+edition.StateShift,check) || !TryHeader(check,out var after,edition.StateShift) || header!=after)return false;
+        if(header.Area==Forge && CurrentForgeScratch() is { } forge)
+            SternenschweifForgeSymbols.MergeNativeDoorState(map,forge);
         return Decode(state,map,fog,out snapshot,edition.StateShift);
+    }
+
+    private byte[]? CurrentForgeScratch()
+    {
+        if(forgeScratch==null)return null;
+        try
+        {
+            var file=new FileInfo(forgeScratch);
+            if(!file.Exists || file.Length!=804 || file.LastWriteTimeUtc<startedUtc ||
+                (file.Attributes&FileAttributes.ReparsePoint)!=0)return null;
+            DateTime stamp=file.LastWriteTimeUtc;
+            if(forgeDoorData!=null && forgeScratchStamp==stamp)return forgeDoorData;
+            using var input=new FileStream(file.FullName,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+            if(input.Length!=804)return null;
+            var bytes=new byte[804];
+            input.ReadExactly(bytes);
+            file.Refresh();
+            if(!file.Exists || file.Length!=804 || file.LastWriteTimeUtc!=stamp)return null;
+            forgeScratchStamp=stamp;
+            return forgeDoorData=bytes;
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){return null;}
     }
 
     private static bool TryHeader(byte[] state,out Header header,int stateShift=0)

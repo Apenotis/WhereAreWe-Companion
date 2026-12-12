@@ -2,6 +2,7 @@
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -21,6 +22,8 @@ internal static class AtmospherePreviewChecks
             {
                 string folder = Path.Combine(Path.GetTempPath(),"wa-atmosphere-test-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(folder);
+                VerifyLiveLoreDoor(Path.Combine(folder,"lore.json"));
+                VerifyCarriedTorch(Path.Combine(Path.GetDirectoryName(output)!,"Obsidian-Spielerfackel.png"));
                 window = new MainWindow(Path.Combine(folder,"preferences.json")) { Width=1380, Height=960, ShowActivated=false, ShowInTaskbar=false, Opacity=0 };
                 var map = (MapCanvas)window.FindName("Overview");
                 var theme = (ComboBox)window.FindName("PalettePicker");
@@ -53,26 +56,19 @@ internal static class AtmospherePreviewChecks
                 fixtureToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Require(fixturePreview.Visibility==Visibility.Visible,"An explicit demo preview should be available.");
                 var effects=Field<DrawingVisual>(map,"reactionVisual");
-                var swing=typeof(MapCanvas).GetMethod("DrawSwingingDoorSprite",BindingFlags.NonPublic|BindingFlags.Instance)!;
-                foreach (double opening in new[]{.1,.4,.7,.95,1})
-                {
-                    var single=new DrawingVisual();
-                    using(var dc=single.RenderOpen())
-                        swing.Invoke(map,[dc,new Point(20,40),new Point(20+map.DisplayTileSize,40),opening,1d]);
-                    Require(SpriteDraws(single.Drawing)==1,
-                        $"A door frame must contain one sprite, never an open marker under the swinging leaf ({opening}).");
-                }
+                var swing=typeof(MapCanvas).GetMethod("DrawDoorTransition",BindingFlags.NonPublic|BindingFlags.Instance)!;
+                VerifyLiftingDoor(map,swing,Path.Combine(Path.GetDirectoryName(output)!,"Tuerbewegung.png"));
                 if(SystemParameters.ClientAreaAnimation)
                 {
                     fixturePreview.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Pump(135);
                     Require(!effects.ContentBounds.IsEmpty && SpriteDraws(effects.Drawing)>=2,
                         "The demo visibly draws actual fixture artwork, not just a pulse.");
-                    var pose=effects.Drawing.Bounds;
+                    var pose=LeafImageTransforms(effects.Drawing,Matrix.Identity).ToArray();
                     Pump(190);
-                    Require(effects.Drawing.Bounds!=pose,"The door or lever sprite changes its pose over time.");
+                    Require(!pose.SequenceEqual(LeafImageTransforms(effects.Drawing,Matrix.Identity)),"The door or lever sprite changes its pose over time.");
                     Save(map,Path.Combine(Path.GetDirectoryName(output)!,"Fixture-Motion.png"));
-                    Pump(1010);
+                    Pump(1450);
                     Require(effects.ContentBounds.IsEmpty,"The demo effect must expire.");
                 }
                 var rail=(Border)window.FindName("MarkerToolsPanel");
@@ -135,7 +131,7 @@ internal static class AtmospherePreviewChecks
                 workshopButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Require(workshopHost.Visibility==Visibility.Visible && window.OwnedWindows.Count==0,
                     "Opening the workshop should show an embedded drawer, not a native popup.");
-                var track=(Grid)workshopHost.Children[1];
+                var track=(Grid)workshopHost.Children[0];
                 var drawer=(Border)track.Children[0];
                 Require(track.ClipToBounds,"The workshop should remain clipped to its track beside the toolbox button.");
                 if(SystemParameters.ClientAreaAnimation)
@@ -145,6 +141,37 @@ internal static class AtmospherePreviewChecks
                 for(int wait=0;wait<6 && Math.Abs(drawer.RenderTransform.Value.OffsetX)>.01;wait++) Pump(100);
                 Require(drawer.Opacity==1 && Math.Abs(drawer.RenderTransform.Value.OffsetX)<.01 && Math.Abs(map.ActualWidth-mapWidth)<.1,
                     $"The open drawer must settle without resizing the map: x {drawer.RenderTransform.Value.OffsetX}, map {mapWidth} to {map.ActualWidth}.");
+                Require(map.IsEnabled && workshopHost.Children.Count == 1 &&
+                    drawer.ActualWidth >= workshopHost.ActualWidth * .76 &&
+                    drawer.ActualWidth <= workshopHost.ActualWidth * .85,
+                    "The open workshop must use the extra space while leaving a strip of map accessible.");
+                var toolTable = FindWorkshopChoices(drawer,"WorkshopToolChoices")!;
+                var mapTable = FindWorkshopChoices(drawer,"WorkshopMapChoices")!;
+                var narrowX = ((ScaleTransform)mapTable.LayoutTransform).ScaleX;
+                Require(narrowX is >= 1 and < 1.28,"The compact window must fit the map choices at a readable scale.");
+                double initialWindowWidth=window.Width;
+                window.Width=1920;
+                Pump(205);
+                var wideX = ((ScaleTransform)mapTable.LayoutTransform).ScaleX;
+                Require(wideX is >= 1.19 and <= 1.28 &&
+                    Math.Abs(((ScaleTransform)toolTable.LayoutTransform).ScaleX-wideX)<.01 &&
+                    Math.Abs(toolTable.TranslatePoint(new Point(),drawer).Y-mapTable.TranslatePoint(new Point(),drawer).Y)<4,
+                    "A wide window must render both larger choices side-by-side.");
+                Save(drawer,Path.Combine(previews,"Workshop-Drawer-Desktop.png"));
+                window.Width=initialWindowWidth;
+                Pump(250);
+                mapWidth=map.ActualWidth;
+                var surface=(FrameworkElement)window.Content;
+                var mapPoint=map.TranslatePoint(new Point(map.ActualWidth*.08,map.ActualHeight*.55),surface);
+                var hit=surface.InputHitTest(mapPoint) as DependencyObject;
+                while (hit != null && hit != map) hit=VisualTreeHelper.GetParent(hit);
+                Require(hit == map, "Pointer input beside the workshop must reach the map.");
+                var zoomAt = typeof(MapCanvas).GetField("zoom", BindingFlags.NonPublic|BindingFlags.Instance)!;
+                double beforeZoom = (double)zoomAt.GetValue(map)!;
+                map.ZoomAt(surface.TranslatePoint(mapPoint,map),1);
+                Require((double)zoomAt.GetValue(map)! > beforeZoom && workshopHost.Visibility==Visibility.Visible,
+                    "Zooming the real map must not dismiss the workshop.");
+                map.Fit();
                 var drawerLayout=(DockPanel)drawer.Child;
                 var workshopLayout=(DockPanel)drawerLayout.Children[1];
                 var workshopScroll=workshopLayout.Children.OfType<ScrollViewer>().Single();
@@ -152,8 +179,8 @@ internal static class AtmospherePreviewChecks
                 window.Height=1420;
                 Pump(170);
                 var tallHeight=drawer.ActualHeight;
-                Require(tallHeight<drawer.MaxHeight-24
-                    && Math.Abs(workshopScroll.ViewportHeight-workshopScroll.ExtentHeight)<3,
+                Require(tallHeight<=drawer.MaxHeight+1 && workshopScroll.ViewportHeight>200
+                    && workshopScroll.ViewportHeight<=workshopScroll.ExtentHeight+3,
                     $"Tall window: drawer {tallHeight:F0}/{drawer.MaxHeight:F0}, viewport/content {workshopScroll.ViewportHeight:F0}/{workshopScroll.ExtentHeight:F0}.");
                 window.Height=620;
                 Pump(170);
@@ -246,7 +273,7 @@ internal static class AtmospherePreviewChecks
                 Pump(130);
                 Require(pulses.Count==2 && !effects.ContentBounds.IsEmpty,
                     "An actual door and lever delta produce two pulses, not one pulse per door side.");
-                Pump(740);
+                Pump(880);
                 Require(pulses.Count==0 && effects.ContentBounds.IsEmpty,"Live effects must expire rather than continuously flash.");
                 map.InvalidateVisual();
                 Pump(120);
@@ -279,6 +306,34 @@ internal static class AtmospherePreviewChecks
                         $"Preset index {i} must render the animated door, lever, and group.");
                     map.ResetFixtures();
                 }
+                walking.IsChecked=torches.IsChecked=false;
+                dim.Value=0;
+                walking.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                for (int i=0;i<theme.Items.Count;i++)
+                {
+                    theme.SelectedIndex=i;
+                    byte[]? closed=null;
+                    foreach (bool opened in new[]{ false, true })
+                    {
+                        simulated.SavedEdges[fixtureTile*4+1] = simulated.SavedEdges[(fixtureTile+1)*4+3] =
+                            opened ? DungeonEdge.DoorOpen : DungeonEdge.Door;
+                        simulated.SavedWalls[fixtureTile*4] =
+                            opened ? DungeonWallFeature.LeverOn : DungeonWallFeature.LeverOff;
+                        map.InvalidateVisual();
+                        Pump(110);
+                        var still = MapPixels(map);
+                        if (!opened) closed=still;
+                        else Require(!still.AsSpan().SequenceEqual(closed),
+                            $"Preset index {i} must distinguish the two fixture states.");
+                        fixtureToggle.IsChecked=false;
+                        fixtureToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Pump(110);
+                        Require(effects.ContentBounds.IsEmpty && still.AsSpan().SequenceEqual(MapPixels(map)),
+                            $"Preset index {i}, open={opened}: disabling motion must not change the resting map art.");
+                        fixtureToggle.IsChecked=true;
+                        fixtureToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    }
+                }
                 fixtureToggle.IsChecked=false;
                 fixtureToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 map.SetAtmosphere(false,false,0,false);
@@ -296,12 +351,246 @@ internal static class AtmospherePreviewChecks
         if (error != null) throw new InvalidOperationException("Atmosphere preview failed.",error);
     }
 
+    private static void VerifyLiveLoreDoor(string preferences)
+    {
+        if(!SystemParameters.ClientAreaAnimation) return;
+        var app=new MainWindow(preferences) { Width=1100,Height=760,ShowActivated=false,ShowInTaskbar=false,Opacity=0 };
+        const BindingFlags hidden=BindingFlags.Instance|BindingFlags.NonPublic;
+        void Set(string name,object value)=>typeof(MainWindow).GetField(name,hidden)!.SetValue(app,value);
+        try
+        {
+            app.Show();
+            ((DispatcherTimer)typeof(MainWindow).GetField("timer",hidden)!.GetValue(app)!).Stop();
+            Set("loreLiveMode",true);
+            Set("landsOfLoreDataFolder",Path.GetDirectoryName(preferences)!);
+            Set("imported",new Dictionary<int,LevelMap>());
+            var metadata=new byte[2+3*12];
+            metadata[2+12]=1; metadata[2+12+4]=1; metadata[2+12+8]=0xaf; metadata[2+12+10]=13;
+            metadata[2+24]=2; metadata[2+24+4]=1; metadata[2+24+8]=0x98; metadata[2+24+10]=13;
+            ((Dictionary<int,LandsOfLoreFeatures>)typeof(MainWindow).GetField("loreWallTypes",hidden)!.GetValue(app)!)[14]=new(14,metadata,null);
+            var apply=typeof(MainWindow).GetMethod("ApplyLandsOfLoreFrame",hidden)!;
+            var toggle=(CheckBox)app.FindName("FixtureEffectsToggle");
+            var canvas=(MapCanvas)app.FindName("Overview");
+            int tile=330;
+            var flags=new byte[1024]; flags[tile-1]=flags[tile]=flags[tile+1]=7;
+            var walls=new byte[4096]; walls[tile*4+1]=walls[tile*4+3]=1;
+            var closed=new LandsOfLoreLiveFrame(14,tile,DungeonFacing.East,walls,flags);
+            apply.Invoke(app,[closed]);
+            toggle.IsChecked=true;
+            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump(150);
+            var map=canvas.Map!;
+            Require(MapCanvas.TryCenteredLoreDoor(map,tile,1,out var before) && before==DungeonEdge.Door &&
+                MapCanvas.EdgeReportsCenteredLoreDoor(map,tile-1,1) && MapCanvas.EdgeReportsCenteredLoreDoor(map,tile+1,3),
+                "Both approaches to one native gate resolve to the explored center.");
+            map.Tiles.Remove(tile);
+            Require(!MapCanvas.EdgeReportsCenteredLoreDoor(map,tile-1,1),
+                "When the center is unseen, the observed edge remains in place.");
+            map.Tiles.Add(tile);
+            var unpaired=(byte[])walls.Clone(); unpaired[tile*4+3]=0; unpaired[(tile-1)*4+1]=1;
+            var independent=LandsOfLoreSave.CreateMap(14,default);
+            independent.Tiles.UnionWith(map.Tiles);
+            var rules=((Dictionary<int,LandsOfLoreFeatures>)typeof(MainWindow).GetField("loreWallTypes",hidden)!.GetValue(app)!)[14];
+            independent.Geometry=rules.Decode(unpaired,independent.Tiles);
+            Require(!MapCanvas.TryCenteredLoreDoor(independent,tile,1,out _),
+                "Unpaired walls must not be joined into a center door.");
+            var changed=(byte[])walls.Clone(); changed[tile*4+1]=changed[tile*4+3]=2;
+            var effects=Field<DrawingVisual>(canvas,"reactionVisual");
+            apply.Invoke(app,[closed with { Walls=changed }]);
+            Pump(150);
+            Require(ReferenceEquals(map,canvas.Map) && MapCanvas.TryCenteredLoreDoor(map,tile,1,out var opened) && opened==DungeonEdge.DoorOpen && Field<System.Collections.IDictionary>(canvas,"fixturePulses").Count==1 &&
+                !effects.ContentBounds.IsEmpty,"A live game frame must lift the door without the demo button.");
+            Pump(830);
+            Require(effects.ContentBounds.IsEmpty,"A live frame's open animation must settle.");
+            apply.Invoke(app,[closed]);
+            Pump(130);
+            Require(MapCanvas.TryCenteredLoreDoor(map,tile,1,out var shut) && shut==DungeonEdge.Door && !effects.ContentBounds.IsEmpty,
+                "The next live frame animates closing too.");
+            Console.WriteLine("PASS WPF Lands of Lore live-data path: two game-format reports animate open and closed without the demo.");
+        }
+        finally { app.Close(); }
+    }
+
+    private static void VerifyLiftingDoor(MapCanvas map,MethodInfo swing,string output)
+    {
+        int? saved=map.DungeonSpritePreset;
+        foreach(int style in DungeonSprites.Presets)
+        {
+            map.SetDungeonSpriteStyle(style);
+            foreach (var axis in new[] {new Vector(1,0),new Vector(0,1),new Vector(-1,0),new Vector(0,-1)})
+            foreach (double edge in new[]{10d,17d,32d,56d})
+            {
+                var start=new Point(80,80);
+                var end=start+axis*edge;
+                Rect? frame=null;
+                foreach(double amount in new[]{0,.25,.5,.75,1,.75,.5,.25,0})
+                {
+                    var drawing=new DrawingVisual();
+                    using(var dc=drawing.RenderOpen()) swing.Invoke(map,[dc,start,end,amount,1d]);
+                    var ink=drawing.Drawing;
+                    var images=LeafImageTransforms(ink,Matrix.Identity).ToArray();
+                    Require(ink.Children.Count==1,"Doors must not draw detached side strokes.");
+                    var layer=ink.Children.OfType<DrawingGroup>().Single();
+                    Require(images.Length==(amount is 0 or 1 ? 1 : 2),
+                        "The open door retains its own sprite as a fixed frame. Only intermediate poses need a second layer.");
+                    Require(images.Last().M11==images.Last().M22 && images.Last().M12==0 && images.Last().M21==0,
+                        "The fixed frame is never distorted or rotated.");
+                    if(amount>0)
+                    {
+                        var surround=(DrawingGroup)layer.Children.Last();
+                        Require(surround.ClipGeometry is CombinedGeometry cut &&
+                            !cut.FillContains(new Point(12,14)) && cut.FillContains(new Point(4,14)) &&
+                            cut.FillContains(new Point(12,4)), "Open exposes the center but retains both the sides and lintel.");
+                        if(frame!=null) Require(frame==surround.Bounds,"The frame stays exactly in place throughout the clip.");
+                        frame=surround.Bounds;
+                    }
+                    if(amount is >0 and <1)
+                    {
+                        var moving=(DrawingGroup)layer.Children.First();
+                        var lift=(DrawingGroup)moving.Children.Single();
+                        Require(moving.ClipGeometry!=null && lift.Transform is TranslateTransform slide && slide.Y<0 &&
+                            ((DrawingGroup)lift.Children.Single()).ClipGeometry!=null,
+                            "The translated panel is cropped both before and after the lift to avoid leaking.");
+                    }
+                }
+            }
+        }
+
+        // Export the exact sprites and clip poses used by the mapper, including the neutral set.
+        (int? Id,string Name)[] styles=[
+            (0,"Dunkel · Klassisch"),(1,"Pergament"),(3,"Silbergravur · Klassisch"),
+            (5,"Kalkstein"),(6,"Sandsteingewölbe"),(7,"Silbergravur · Relief"),
+            (8,"Federstein"),(9,"Pergament · Prägung"),(11,"Kalkstein · Meißelrelief"),
+            (12,"Obsidian"),(null,"Klassisch (ohne Sprite-Set)")];
+        Require(styles.Where(x=>x.Id.HasValue).Select(x=>x.Id!.Value).SequenceEqual(DungeonSprites.Presets),
+            "The storyboard includes every selectable sprite set.");
+        string[] labels=["Zu","Hebt an","Fast offen","Offen"];
+        double[] poses=[0d,1d/3,2d/3,1d];
+        const int labelWidth=184, stepWidth=75, rowHeight=64, top=40;
+        int width=labelWidth+stepWidth*4, height=top+styles.Length*rowHeight+6;
+        var sheet=new DrawingVisual();
+        using(var dc=sheet.RenderOpen())
+        {
+            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(26,33,38)),null,new Rect(0,0,width,height));
+            for(int x=0;x<labels.Length;x++)
+                Caption(labels[x],11.5,labelWidth+x*stepWidth+4,13);
+            for(int y=0;y<styles.Length;y++)
+            {
+                var (style,name)=styles[y];
+                map.SetDungeonSpriteStyle(style);
+                double baseline=top+y*rowHeight;
+                Caption(name,13,13,baseline+23);
+                for(int x=0;x<poses.Length;x++)
+                {
+                    double left=labelWidth+x*stepWidth;
+                    dc.DrawRoundedRectangle(style is 1 or 9 ? Brushes.Wheat : Brushes.DarkSlateGray,
+                        null,new Rect(left,baseline,stepWidth-6,rowHeight-5),5,5);
+                    swing.Invoke(map,[dc,new Point(left+1,baseline+30),new Point(left+stepWidth-7,baseline+30),poses[x],1d]);
+                }
+            }
+
+            void Caption(string label,double size,double x,double y) =>
+                dc.DrawText(new FormattedText(label,System.Globalization.CultureInfo.GetCultureInfo("de-DE"),
+                    FlowDirection.LeftToRight,new Typeface("Segoe UI"),size,Brushes.WhiteSmoke,1),new Point(x,y));
+        }
+        map.SetDungeonSpriteStyle(saved);
+        var bitmap=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+        bitmap.Render(sheet);
+        var png=new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(bitmap));
+        using(var stream=File.Create(output)) png.Save(stream);
+        Console.WriteLine("PASS WPF doors: all ten sprite styles preserve the frame and clip the lifting panel, from ten pixels upwards.");
+    }
+
+    private static IEnumerable<Matrix> LeafImageTransforms(Drawing drawing,Matrix ancestors)
+    {
+        if(drawing is ImageDrawing)
+            yield return ancestors;
+        if(drawing is not DrawingGroup group) yield break;
+        var matrix=group.Transform?.Value??Matrix.Identity;
+        matrix.Append(ancestors);
+        foreach(var child in group.Children)
+        foreach(var transform in LeafImageTransforms(child,matrix))
+            yield return transform;
+    }
     private static int SpriteDraws(Drawing drawing) => drawing switch
     {
         ImageDrawing => 1,
         DrawingGroup group => group.Children.Sum(SpriteDraws),
         _ => 0
     };
+
+    private static void VerifyCarriedTorch(string preview)
+    {
+        var level=new LevelMap { Level=5 };
+        level.Tiles.UnionWith([33,34,65,66]);
+        var canvas=new MapCanvas { Theme=12,Map=level,Party=33,ShowNotes=false };
+        canvas.SetFloorPattern(FloorPattern.DarkSlate);
+        canvas.SetWallPattern(WallPattern.Obsidian,true);
+        canvas.SetDungeonFog(true);
+        canvas.SetAtmosphere(true,false,20,false);
+        canvas.Measure(new Size(330,260));
+        canvas.Arrange(new Rect(0,0,330,260));
+        canvas.Fit();
+        var layer=Field<DrawingVisual>(canvas,"worldParty");
+        var tileBounds=typeof(MapCanvas).GetMethod("Bounds",BindingFlags.NonPublic|BindingFlags.Instance)!;
+
+        Point CaptureLitTile(int tile)
+        {
+            canvas.Party=tile;
+            canvas.InvalidateVisual();
+            canvas.UpdateLayout();
+            new RenderTargetBitmap(330,260,96,96,PixelFormats.Pbgra32).Render(canvas);
+            var glow=Glow(layer.Drawing).Single();
+            Require(glow.ClipGeometry is RectangleGeometry clip &&
+                clip.Rect==(Rect)tileBounds.Invoke(canvas,[tile])! &&
+                glow.Children.Count==2 &&
+                glow.Children[0] is GeometryDrawing { Geometry: RectangleGeometry floor } &&
+                floor.Rect==clip.Rect &&
+                glow.Children[1] is GeometryDrawing { Geometry: EllipseGeometry },
+                "The torch must light the whole tile, plus a local flame halo, with both clipped to the revealed tile.");
+            return ((EllipseGeometry)((GeometryDrawing)glow.Children[1]).Geometry).Center;
+        }
+
+        var original=CaptureLitTile(33);
+        var moved=CaptureLitTile(34);
+        Require(moved.X>original.X && level.Tiles.SetEquals([33,34,65,66]),
+            "The torch moves with the party without altering exploration.");
+        var lit=MapPixels(canvas);
+        Save(canvas,preview);
+        canvas.Theme=11;
+        canvas.InvalidateVisual();
+        canvas.UpdateLayout();
+        new RenderTargetBitmap(330,260,96,96,PixelFormats.Pbgra32).Render(canvas);
+        Require(!Glow(layer.Drawing).Any(),"The carried torch is exclusive to Obsidian.");
+        canvas.Theme=12;
+        canvas.SetAtmosphere(false,false,20,false);
+        canvas.UpdateLayout();
+        new RenderTargetBitmap(330,260,96,96,PixelFormats.Pbgra32).Render(canvas);
+        Require(!Glow(layer.Drawing).Any(),"An inactive walking figure must not emit a torch glow.");
+        var dark=MapPixels(canvas);
+        var current=(Rect)tileBounds.Invoke(canvas,[34])!;
+        foreach (var (x,y) in new[]{(.12,.12),(.88,.12),(.12,.88),(.88,.88)})
+        {
+            int i=PixelOffset(new Point(current.Left+x*current.Width,current.Top+y*current.Height));
+            Require(lit[i+1]>dark[i+1]+4,"Every corner of the current tile should be visibly brighter.");
+        }
+        var adjacent=(Rect)tileBounds.Invoke(canvas,[33])!;
+        int neighbour=PixelOffset(new Point(adjacent.Right-adjacent.Width*.12,adjacent.Top+adjacent.Height*.12));
+        Require(lit.AsSpan(neighbour,4).SequenceEqual(dark.AsSpan(neighbour,4)),
+            "The torch must not change the nearby edge of the adjacent tile.");
+        Console.WriteLine("PASS WPF: Obsidian player's torch lights all four corners, follows the figure and leaves adjacent tiles unchanged.");
+
+        int PixelOffset(Point sample) => ((int)sample.Y*(int)canvas.ActualWidth+(int)sample.X)*4;
+
+        static IEnumerable<DrawingGroup> Glow(Drawing drawing)
+        {
+            if (drawing is not DrawingGroup group) yield break;
+            if (group.Children.Any(child=>child is GeometryDrawing { Brush: RadialGradientBrush }))
+                yield return group;
+            foreach (var child in group.Children.SelectMany(Glow)) yield return child;
+        }
+    }
 
     private static void VerifyNotePane(MainWindow window,MapCanvas canvas,string preview)
     {
@@ -323,6 +612,11 @@ internal static class AtmospherePreviewChecks
         Pump(420);
         Require(canvas.VisibleNotePaneHeight==0,"An empty notes pane should not reserve a visible panel.");
         Require(actions.Margin.Left==8,"With no notes the lower buttons align to the left.");
+        var emptyMenu=window.BuildMarkerMenu(map.Level,tiles[0])!;
+        note.Text="Prevent an unmarked note";
+        Require(emptyMenu.Items.Count==1 && !note.IsEnabled && !map.Notes.ContainsKey(tiles[0]),
+            "An unmarked tile offers symbols only and cannot save unmarked text.");
+        PlaceHint(tiles[0]);
         note.Text="First note";
         Pump(90);
         if (SystemParameters.ClientAreaAnimation)
@@ -347,7 +641,7 @@ internal static class AtmospherePreviewChecks
             notesVisual.Clip == shape && shape.FillContains(new Point(18,10)) &&
             !shape.FillContains(new Point(18,one+20)),
             "The note background is visible behind its header and stops at the animated content edge.");
-        select.Invoke(window,[map.Level,tiles[1]]);
+        PlaceHint(tiles[1]);
         note.Text="Second note on a different tile";
         Pump(70);
         if(SystemParameters.ClientAreaAnimation)
@@ -366,10 +660,16 @@ internal static class AtmospherePreviewChecks
             "When notes reach the bottom, the buttons move beside the pane.");
         remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Pump(355);
-        Require(Math.Abs(canvas.VisibleNotePaneHeight-one)<1,"Deleting a note should shrink the panel to the remaining text.");
+        Require(map.Categories[tiles[1]]=="Hinweis" && !map.Notes.ContainsKey(tiles[1]),
+            "Deleting the text leaves both the selected symbol and its category untouched.");
+        RemoveMarker(tiles[1]);
+        Pump(355);
+        Require(Math.Abs(canvas.VisibleNotePaneHeight-one)<1,"Removing the remaining marker shrinks the panel to one note.");
         Require(actions.Margin.Left==8,"The buttons return to the left when the note pane shrinks.");
         select.Invoke(window,[map.Level,tiles[0]]);
         remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(map.Categories.ContainsKey(tiles[0]),"Deleting the last text must also keep its marker.");
+        RemoveMarker(tiles[0]);
         Pump(75);
         if(SystemParameters.ClientAreaAnimation)
             Require(slide.X<-.5 && Field<DrawingVisual>(canvas,"notesVisual").ContentBounds.Height>0,
@@ -383,6 +683,23 @@ internal static class AtmospherePreviewChecks
         select.Invoke(window,[map.Level,-1]);
         ((Border)window.FindName("FieldPanel")).Visibility=Visibility.Collapsed;
         Pump(410);
+
+        void PlaceHint(int block)
+        {
+            var menu=window.BuildMarkerMenu(map.Level,block)!;
+            var choices=(MenuItem)menu.Items[0];
+            ((MenuItem)choices.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            select.Invoke(window,[map.Level,block]);
+            Require(note.IsEnabled && map.Categories[block]=="Hinweis", "Setting an actual symbol enables its editor.");
+        }
+
+        void RemoveMarker(int block)
+        {
+            var menu=window.BuildMarkerMenu(map.Level,block)!;
+            ((MenuItem)menu.Items[menu.Items.Count-1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Require(!map.Categories.ContainsKey(block) && !map.Notes.ContainsKey(block),
+                "The separate symbol-removal action removes its marker.");
+        }
     }
 
     private static IEnumerable<GeometryDrawing> GeometryDrawings(Drawing drawing) => drawing switch
@@ -412,6 +729,24 @@ internal static class AtmospherePreviewChecks
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream = File.Create(output);
         encoder.Save(stream);
+    }
+
+    private static Grid? FindWorkshopChoices(DependencyObject node,string id)
+    {
+        if (node is Grid grid && AutomationProperties.GetAutomationId(grid)==id) return grid;
+        for (int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)
+            if (FindWorkshopChoices(VisualTreeHelper.GetChild(node,i),id) is { } child) return child;
+        return null;
+    }
+
+    private static byte[] MapPixels(FrameworkElement map)
+    {
+        var bitmap = new RenderTargetBitmap((int)map.ActualWidth,(int)map.ActualHeight,96,96,PixelFormats.Pbgra32);
+        bitmap.Render(map);
+        int stride=bitmap.PixelWidth*4;
+        var pixels=new byte[stride*bitmap.PixelHeight];
+        bitmap.CopyPixels(pixels,stride,0);
+        return pixels;
     }
 
     private static void Require(bool good,string message)

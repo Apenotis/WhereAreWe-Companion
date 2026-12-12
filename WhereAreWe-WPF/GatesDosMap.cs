@@ -12,6 +12,12 @@ internal static class GatesDosMap
     internal const int Cartography = Lead + 33484;
     internal const int SnapshotSize = Cartography + AreaCount * 32;
 
+    // Stock GOG DOS: 9763/C188 is the innkeeper's Y/N question, not
+    // the roster. Confirming Y switches to 9763/C86C and mutates ROSTER.DAT.
+    // The map coordinates remain valid-looking on both screens.
+    internal static bool IsInnRosterSelection(ushort main, ushort sub) =>
+        main == 0x9763 && sub == 0xC86C;
+
     internal static bool TryPosition(ReadOnlySpan<byte> sample, out DungeonPosition position)
     {
         position = null!;
@@ -57,8 +63,41 @@ internal static class GatesDosMap
                 };
             }
         }
-        geometry = new DungeonGeometry(blocks, flags, distinguishOpenDoors: true)
+        // Public transitions crossed in the original GOG engine. These record
+        // locations, not gate or quest state; the map masks unexplored tiles.
+        DungeonTileFeature[]? floor = null;
+        if (!outside && position.Level == 1)
         {
+            floor = new DungeonTileFeature[1024];
+            floor[5] = DungeonTileFeature.AreaExit;      // north gate, (5,15)
+            floor[488] = DungeonTileFeature.StairsDown;  // south stairs, (8,0)
+        }
+        else if (outside && position.Level == 12)
+        {
+            floor = new DungeonTileFeature[1024];
+            floor[391] = DungeonTileFeature.AreaExit;    // C-2, (7,3)
+        }
+        else if (!outside && position.Level == 18)
+        {
+            floor = new DungeonTileFeature[1024];
+            floor[239] = DungeonTileFeature.StairsUp;    // cavern, (15,8)
+        }
+
+        else if (outside && position.Level == 8)
+        {
+            floor = new DungeonTileFeature[1024];
+            floor[35] = DungeonTileFeature.AreaExit;    // C-1 / Woodhaven drawbridge, (3,14)
+        }
+        else if (!outside && position.Level == 57)
+        {
+            floor = new DungeonTileFeature[1024];
+            floor[488] = DungeonTileFeature.AreaExit;   // Woodhaven interior, (8,0)
+        }
+
+        geometry = new DungeonGeometry(blocks, flags, distinguishOpenDoors: true, floorFeatures: floor)
+        {
+            ShowsGatesDoorFaces = !outside,
+            LorePlaces = !outside ? GatesLandmarks.At(position.Level) : [],
             // With a functioning native automap the current party tile is marked.
             // If not confirmed, record walks locally without interpreting blanks as a save rewind.
             NativeVisitsAreCurrent = (blocks[position.Block * 12 + 8] & 2) != 0
@@ -66,11 +105,8 @@ internal static class GatesDosMap
         return true;
     }
 
-    internal static string? KnownTitle(int level) => level switch
-    {
-        1 => "Middlegate", 2 => "Atlantium", 3 => "Tundara", 4 => "Vulcania", 5 => "Sandsobar",
-        _ => null
-    };
+    internal static bool IsKnownPassage(DungeonPosition source, DungeonPosition target) =>
+        (source.Level, source.Block, target.Level, target.Block)
+            is (1, 5, 12, 391) or (12, 391, 1, 5) or (1, 488, 18, 239) or (18, 239, 1, 488)
+                or (8, 35, 57, 488) or (57, 488, 8, 35);
 }
-
-

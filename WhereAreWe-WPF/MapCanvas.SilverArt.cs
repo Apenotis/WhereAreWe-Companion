@@ -57,7 +57,6 @@ public sealed partial class MapCanvas
         Enumerable.Range(0,9).Select(i=>ReferenceMapAssets.Original($"emboss-floor{i}")).ToArray());
     private static readonly Lazy<BitmapSource[]> EmbossFaces = new(() =>
         new[]{"north","east","south","west"}.Select(n=>ReferenceMapAssets.Original($"emboss-{n}")).ToArray());
-    private static readonly Lazy<BitmapSource[,]> EmbossJointFaces = new(() => CreateMiterFaces(EmbossFaces.Value,.39));
     private static readonly Lazy<BitmapSource[]> ChalkFaces = new(() =>
         new[]{"north","east","south","west"}.Select(n=>ReferenceMapAssets.Original($"chalk-{n}")).ToArray());
     private static readonly Lazy<BitmapSource[]> ChalkSlabs = new(() =>
@@ -114,6 +113,11 @@ public sealed partial class MapCanvas
 
         double depth=size*(material switch { Illustration.Quill=>.55, Illustration.Emboss=>.39, Illustration.Chalk=>.34, Illustration.Obsidian=>.36, _=>.46 });
         var art=material switch { Illustration.Quill=>QuillFaces.Value, Illustration.Emboss=>EmbossFaces.Value, Illustration.Chalk=>ChalkFaces.Value, Illustration.Obsidian=>ObsidianFaces.Value, _=>SilverFaces.Value };
+        if (material == Illustration.Emboss)
+        {
+            DrawEmbossWallNetwork(dc, physical, joints, depth, art);
+            return covered;
+        }
 
         foreach(var (key,edge) in physical)
         {
@@ -128,15 +132,14 @@ public sealed partial class MapCanvas
                 ? new Rect(point.X-depth/2,point.Y,depth,size)
                 : new Rect(point.X,point.Y-depth/2,size,depth));
         }
-        if(material is Illustration.Emboss or Illustration.Chalk or Illustration.Quill or Illustration.Obsidian)
+        if(material is Illustration.Chalk or Illustration.Quill or Illustration.Obsidian)
         {
             DrawMiteredJoints(dc,physical,joints,depth,
                 material switch
                 {
                     Illustration.Chalk=>ChalkJointFaces.Value,
                     Illustration.Quill=>QuillJointFaces.Value,
-                    Illustration.Obsidian=>ObsidianJointFaces.Value,
-                    _=>EmbossJointFaces.Value
+                    _=>ObsidianJointFaces.Value
                 });
             return covered;
         }
@@ -151,6 +154,131 @@ public sealed partial class MapCanvas
         return covered;
 
         void Joint((int x,int y) point,int axis) => joints[point]=joints.GetValueOrDefault(point)|axis;
+    }
+
+    private void DrawEmbossWallNetwork(DrawingContext dc,
+        Dictionary<(int x,int y,bool vertical),(int block,int side)> walls,
+        Dictionary<(int x,int y),int> joints,double depth,BitmapSource[] art)
+    {
+        var zero = Bounds(0).TopLeft;
+        foreach (var (key, edge) in walls)
+            DrawStrip(key,edge.side);
+
+        foreach (var ((x,y),mask) in joints)
+        {
+            bool east=(mask&1)!=0, west=(mask&2)!=0, south=(mask&4)!=0, north=(mask&8)!=0;
+            if (!(east||west) || !(south||north)) continue;
+            var center = new Point(zero.X+x*size,zero.Y+y*size);
+            var box = new Rect(center.X-depth/2,center.Y-depth/2,depth,depth);
+            dc.PushClip(new RectangleGeometry(box));
+            // Through-walls form the foundation, but a branch must meet them
+            // on a diagonal, not disappear under a rectangular overpass.
+            // At a four-way node the four bevels are drawn as separate miters:
+            // a common case is two unvisited rooms touching at their corners.
+            if (east && west)
+            {
+                DrawOriginal((x-1,y,false));
+                DrawOriginal((x,y,false));
+                if (north != south)
+                    BlendOppositeFaces((x-1,y,false),(x,y,false),
+                        new Rect(box.Left,north?center.Y:box.Top,depth,depth/2));
+                if (north) DrawArmTip((x,y-1,true),box.TopLeft,box.TopRight,center);
+                if (south) DrawArmTip((x,y,true),box.BottomLeft,box.BottomRight,center);
+            }
+            else if (south && north)
+            {
+                DrawOriginal((x,y-1,true));
+                DrawOriginal((x,y,true));
+                if (west != east)
+                    BlendOppositeFaces((x,y-1,true),(x,y,true),
+                        new Rect(west?center.X:box.Left,box.Top,depth/2,depth));
+                if (west) DrawArmTip((x-1,y,false),box.TopLeft,box.BottomLeft,center);
+                if (east) DrawArmTip((x,y,false),box.TopRight,box.BottomRight,center);
+            }
+            else
+            {
+                var horizontal=(east?x:x-1,y,false);
+                var vertical=(x,south?y:y-1,true);
+                // Continue each face with a mirror at the seam. The vertical face
+                // is a foundation, so only one diagonal clip needs antialiasing.
+                DrawExtended(vertical,south);
+                var miter = new StreamGeometry();
+                using (var path = miter.Open())
+                {
+                    path.BeginFigure(east?(south?box.TopLeft:box.BottomLeft):(south?box.TopRight:box.BottomRight),true,true);
+                    path.LineTo(east?(south?box.TopRight:box.BottomRight):(south?box.TopLeft:box.BottomLeft),true,false);
+                    path.LineTo(east?(south?box.BottomRight:box.TopRight):(south?box.BottomLeft:box.TopLeft),true,false);
+                }
+                miter.Freeze();
+                dc.PushClip(miter);
+                DrawExtended(horizontal,east);
+                dc.Pop();
+            }
+            dc.Pop();
+        }
+
+        void DrawOriginal((int x,int y,bool vertical) key) => DrawStrip(key,walls[key].side);
+
+        void BlendOppositeFaces((int x,int y,bool vertical) before,
+            (int x,int y,bool vertical) after,Rect exposed)
+        {
+            // At a tee the side facing the corridor can flip across the node.
+            // Keep the branch-side miters. On the side without a branch, blend
+            // the two faces so the emboss and hatching do not end at a hard line.
+            if (walls[before].side == walls[after].side) return;
+            var fade = new LinearGradientBrush
+            {
+                MappingMode = BrushMappingMode.Absolute,
+                StartPoint = exposed.TopLeft,
+                EndPoint = after.vertical ? exposed.BottomLeft : exposed.TopRight,
+                GradientStops = [new(Colors.Transparent,0), new(Colors.Transparent,.10),
+                    new(Color.FromArgb(128,0,0,0),.5), new(Colors.Black,.90), new(Colors.Black,1)]
+            };
+            fade.Freeze();
+            dc.PushClip(new RectangleGeometry(exposed));
+            DrawExtended(before,false);
+            dc.PushOpacityMask(fade);
+            DrawExtended(after,true);
+            dc.Pop();
+            dc.Pop();
+        }
+
+        void DrawArmTip((int x,int y,bool vertical) key,Point a,Point b,Point tip)
+        {
+            var wedge = new StreamGeometry();
+            using (var path = wedge.Open())
+            {
+                path.BeginFigure(a,true,true);
+                path.LineTo(b,true,false);
+                path.LineTo(tip,true,false);
+            }
+            wedge.Freeze();
+            dc.PushClip(wedge);
+            DrawOriginal(key);
+            dc.Pop();
+        }
+
+        void DrawExtended((int x,int y,bool vertical) key,bool nearEnd)
+        {
+            int face = walls[key].side, step = nearEnd ? -1 : 1;
+            DrawStrip(key,face);
+            DrawStrip((key.x+(key.vertical?0:step),key.y+(key.vertical?step:0),key.vertical),face);
+        }
+
+        void DrawStrip((int x,int y,bool vertical) key,int face)
+        {
+            double x=zero.X+key.x*size, y=zero.Y+key.y*size;
+            var rect=key.vertical ? new Rect(x-depth/2,y,depth,size) : new Rect(x,y-depth/2,size,depth);
+            // Alternating the longitudinal direction matches like strip ends on
+            // straight walls, with the same phase at any zoom or viewport.
+            bool flip=((key.vertical ? key.y : key.x)&1)!=0;
+            if (flip)
+                dc.PushTransform(key.vertical
+                    ? new ScaleTransform(1,-1,x,y+size/2)
+                    : new ScaleTransform(-1,1,x+size/2,y));
+            dc.DrawImage(art[face],rect);
+            if (flip) dc.Pop();
+        }
     }
 
     // Each accent belongs to an edge, not to the render pass or the room.

@@ -108,7 +108,7 @@ public sealed partial class MapCanvas
             double wholePixelBudget = Math.Clamp(visiblePixels * 3, 2500000, RasterAreaBudget);
             double wholeSideBudget = Math.Clamp(Math.Max(viewport.Width * dpi.DpiScaleX,
                 viewport.Height * dpi.DpiScaleY) * 2.5, 2048, RasterSideBudget);
-            Rect coverage = map.Grimrock && !map.Grimrock2
+            Rect coverage = map.Grimrock && map.Level!=Grimrock2Save.WorldMapLevel
                 ? GrimrockViewportCoverage(localViewport, full, size)
                 : PanDrawBuffer.SelectCoverage(localViewport, full, dpi, wholeSideBudget, wholePixelBudget);
             bool whole = coverage == full;
@@ -426,7 +426,7 @@ public sealed partial class MapCanvas
         // Limestone has expensive procedural shadows and weathering on every
         // supported game's map. Reproject a plain map during a wheel
         // gesture; rebuild at full detail once the final scale is known.
-        bool usePreview = (Map is { Grimrock: true, Grimrock2: false }) ||
+        bool usePreview = Map is { Grimrock: true, Level: not Grimrock2Save.WorldMapLevel } ||
             (floorPattern == FloorPattern.Limestone && RivaArtwork == null) ||
             // Silver and Cave already retain textured layers; scale those directly
             // during a large-map gesture, then rebuild only once.
@@ -651,6 +651,7 @@ public sealed partial class MapCanvas
         else
             Erase(worldParty);
         RedrawRivaPlaceFocus(map);
+        RedrawLoreHintFocus(map);
         RedrawNoteLines(map);
         UpdateMarkerOverlay();
     }
@@ -729,9 +730,7 @@ public sealed partial class MapCanvas
             if (!InView(block))
                 continue;
             var field = Bounds(block);
-            double badge = NoteBadgeDiameter(map, block);
-            var anchor = NoteSymbol(map, block) != null ? Center(field) :
-                Center(field) - new Vector(badge / 2, 0);
+            var anchor = Center(field);
             if (!markerArea.Contains(anchor))
                 continue;
             if (block == hoveredNote)
@@ -765,6 +764,7 @@ public sealed partial class MapCanvas
         worldFloor.CacheMode = null;
         worldInk.CacheMode = null;
         Erase(worldParty);
+        Erase(loreHintVisual);
         Erase(rivaPlaceFocusVisual);
         Erase(worldGrid);
         Erase(fogVisual);

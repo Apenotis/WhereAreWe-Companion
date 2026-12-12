@@ -30,6 +30,37 @@ internal sealed class AesopGogWriteJournal
         catch (UnauthorizedAccessException) { return null; }
     }
 
+    // A cold attach happens after the native restore already wrote its TMP files.
+    // Consider only a complete fresh burst from this DOSBox process, not files
+    // left by a previous process or a numbered slot written by a save.
+    internal static bool IsFreshStartupRestore(Dictionary<string, FileStamp>? current, int level,
+        long processStartTicks, long nowTicks)
+    {
+        if (current == null || level is < 1 or > AesopGogSlotSignal.LevelCount)
+            return false;
+        long cutoff = Math.Max(processStartTicks, nowTicks - TimeSpan.FromSeconds(8).Ticks);
+        long first = long.MaxValue, last = 0, lastSavedWrite = 0;
+        int temporary = 0;
+        foreach (var (name, stamp) in current)
+        {
+            if (stamp.WriteTicks < cutoff || stamp.WriteTicks > nowTicks ||
+                !TryClassify(name, out int fileLevel, out int fileSlot))
+                continue;
+            if (fileSlot != 0)
+            {
+                lastSavedWrite = Math.Max(lastSavedWrite, stamp.WriteTicks);
+                continue;
+            }
+            if (stamp.Length <= 0)
+                return false;
+            temporary |= 1 << (fileLevel - 1);
+            first = Math.Min(first, stamp.WriteTicks);
+            last = Math.Max(last, stamp.WriteTicks);
+        }
+        return AesopGogSlotSignal.IsRestore(temporary, 0, level) &&
+            last - first < TimeSpan.FromSeconds(2).Ticks && lastSavedWrite < first;
+    }
+
     internal Burst? Observe(Dictionary<string, FileStamp>? current, long milliseconds)
     {
         if (current == null || last == null)

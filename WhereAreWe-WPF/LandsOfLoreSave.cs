@@ -12,6 +12,8 @@ namespace WhereAreWe.Wpf;
 internal static class LandsOfLoreSave
 {
     internal const string Profile = "LandsOfLore";
+    internal static string NoteDigest(ReadOnlySpan<byte> nativeSave) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(nativeSave));
     private const int Levels = 29;
     private const int MaxSave = 1024 * 1024;
     private const int BlockBytes = 4096;
@@ -19,6 +21,9 @@ internal static class LandsOfLoreSave
     internal sealed record Snapshot(int Area, int Party, DungeonFacing Facing, Dictionary<int, LevelMap> Maps, bool ScummVm)
     {
         internal int[] Inventory { get; init; }=[];
+        internal int[]? KnownSpells { get; init; }
+        internal LoreHelpProgress HelpProgress { get; init; }
+        internal string? NotesCheckpoint { get; init; }
     }
 
     private static int Offset16(ReadOnlySpan<byte> d, int at, bool little) =>
@@ -44,7 +49,7 @@ internal static class LandsOfLoreSave
         int n = input.ReadAtLeast(raw, raw.Length, false);
         if (n < 64 || n > MaxSave)
             throw Invalid();
-        return Parse(raw.AsSpan(0, n), dataFolder);
+        return Parse(raw.AsSpan(0, n), dataFolder) with { NotesCheckpoint = NoteDigest(raw.AsSpan(0,n)) };
     }
 
     internal static bool HasData(string? path) => path != null &&
@@ -97,6 +102,7 @@ internal static class LandsOfLoreSave
         if ((present >> Levels) != 0 || (present & (1u << (area-1))) == 0)
             throw Invalid();
 
+        LoreHelpProgress geometryEvidence = LoreHelpProgress.None;
         var maps = new Dictionary<int, LevelMap>();
         var titles = ReadMapTitles(dataFolder);
         var placeNames = ReadPlaceNames(dataFolder);
@@ -121,6 +127,8 @@ internal static class LandsOfLoreSave
                 }
                 else surface = d.Slice(records,SurfaceBytes);
 
+                if (level == area)
+                    geometryEvidence = LandsOfLoreHelpProgress.Geometry(level,surface[..BlockBytes],surface[BlockBytes..],party);
                 var map = CreateMap(level, titles.GetValueOrDefault(level));
                 map.PreviewParty = level == area ? party : -1;
                 map.PreviewFacing = (DungeonFacing)dir;
@@ -144,8 +152,26 @@ internal static class LandsOfLoreSave
         }
         return new Snapshot(area,party,(DungeonFacing)dir,maps,!native)
         {
-            Inventory=ReadInventory(d,core,maskAt + 4 + (native ? 6 : 0),native)
+            Inventory=ReadInventory(d,core,maskAt + 4 + (native ? 6 : 0),native),
+            KnownSpells=DecodeSpellbook(d.Slice(maskAt-7,7)),
+            HelpProgress=LandsOfLoreHelpProgress.Decode(d.Slice(core+(native?124:125), native ? LandsOfLoreHelpProgress.BytesNeeded : Math.Min(LandsOfLoreHelpProgress.BytesNeeded,maskAt-core-201)),geometryEvidence)
         };
+    }
+
+    // Native and supported ScummVM save formats place the seven book slots
+    // immediately before the level mask. An unknown layout is not a blank book.
+    internal static int[]? DecodeSpellbook(ReadOnlySpan<byte> slots)
+    {
+        if (slots.Length!=7) return null;
+        var ids=new List<int>(7);
+        bool empty=false;
+        foreach(byte slot in slots)
+        {
+            if(slot==0xff) { empty=true; continue; }
+            if(empty || slot>6 || ids.Contains(slot)) return null;
+            ids.Add(slot);
+        }
+        return ids.Count>0 && ids[0]==0 ? ids.ToArray() : null;
     }
 
     internal static LevelMap CreateMap(int level, (string? German, string? English) title) =>

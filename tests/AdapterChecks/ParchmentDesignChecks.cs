@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using WhereAreWe.Wpf;
+using WhereAreWe.EyeOfTheBeholder;
 
 internal static class ParchmentDesignChecks
 {
@@ -96,9 +97,10 @@ internal static class ParchmentDesignChecks
                     throw new InvalidOperationException("The scroll did not display the localized demo map name.");
                 RenderHeadingPanel(panel, banner, title, canvas, 920, Path.ChangeExtension(output, ".kartentitel.png"));
                 var mapButtons = Find<WrapPanel>("MapButtons");
+                var markerRail = Find<StackPanel>("MarkerToolsRail");
                 var regionsButton = Find<Button>("RegionsButton");
                 RenderHeadingPanel(panel, banner, title, canvas, 1600, Path.ChangeExtension(output, ".einzeilig.png"));
-                CheckHeaderRow(banner, mapButtons);
+                CheckFloatingHeader(banner, mapButtons, canvas, markerRail);
                 var actions = Find<Border>("MapQuickActions");
                 var actionButtons = Find<WrapPanel>("MapQuickActionsButtons");
                 CheckQuickActions(panel, actions, actionButtons, canvas, regionsButton, compact: false);
@@ -120,7 +122,12 @@ internal static class ParchmentDesignChecks
                 string demoTitle = title.Text;
                 title.Text = "Die lang vergessenen Hallen der Schatten unter dem alten Gewölbe";
                 RenderHeadingPanel(panel, banner, title, canvas, 275, Path.ChangeExtension(output, ".schmal.png"));
-                CheckHeaderRow(banner, mapButtons);
+                CheckFloatingHeader(banner, mapButtons, canvas, markerRail);
+                double railWidth = markerRail.Width;
+                markerRail.Width = 55;
+                RenderHeadingPanel(panel, banner, title, canvas, 370, null);
+                CheckFloatingHeader(banner, mapButtons, canvas, markerRail);
+                markerRail.Width = railWidth;
                 CheckQuickActions(panel, actions, actionButtons, canvas, regionsButton, compact: true);
                 title.Text = demoTitle;
                 presets.SelectedIndex = 3; // Limestone
@@ -138,6 +145,8 @@ internal static class ParchmentDesignChecks
                     throw new InvalidOperationException("Without a map, fog cannot cover the background.");
                 if (banner.Visibility != Visibility.Collapsed)
                     throw new InvalidOperationException("An empty mapper must not show a blank title scroll.");
+                VerifyLiveTitles(window,title,banner);
+                CheckLiveMapPicker(window,panel,banner,title,canvas,output);
                 Console.WriteLine("PASS WPF: selected parchment is distinct, fog hides both background controls, localization works, and switching fog off restores the exact custom background.");
             }
             catch(Exception e) { error = e; }
@@ -149,6 +158,86 @@ internal static class ParchmentDesignChecks
         if (error != null) throw new InvalidOperationException("Parchment preview failed.", error);
     }
 
+    private static void VerifyLiveTitles(MainWindow window, TextBlock title, Grid banner)
+    {
+        const BindingFlags get = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type=typeof(MainWindow);
+        var maps=(Dictionary<int,LevelMap>)type.GetField("maps",get)!.GetValue(window)!;
+        var live=type.GetField("live",get)!;
+        var position=type.GetField("position",get)!;
+        var refresh=type.GetMethod("Refresh",get)!;
+        var language=(ComboBox)window.FindName("UiLanguagePicker");
+        language.SelectedIndex=0;
+        live.SetValue(window,true);
+        DungeonPosition.TryDecode(2,33,0,out var atTwo);
+        position.SetValue(window,atTwo);
+        maps[2]=new LevelMap { Level=2 };
+        refresh.Invoke(window,null);
+        RequireTitle("");
+        maps[2].Tiles.Add(33);
+        refresh.Invoke(window,null);
+        RequireTitle("Ebene 2");
+        language.SelectedIndex=1;
+        refresh.Invoke(window,null);
+        RequireTitle("Level 2");
+        DungeonPosition.TryDecode(3,34,0,out var atThree);
+        position.SetValue(window,atThree);
+        maps[3]=new LevelMap { Level=3, Title="Native test area" };
+        maps[3].Tiles.Add(34);
+        refresh.Invoke(window,null);
+        RequireTitle("Native test area");
+        live.SetValue(window,false);
+        position.SetValue(window,null);
+        refresh.Invoke(window,null);
+        RequireTitle("");
+        Console.WriteLine("PASS WPF: live maps show a real title or a localized level fallback; empty maps hide the scroll.");
+
+        void RequireTitle(string expected)
+        {
+            if ((title.Text ?? "")!=expected ||
+                banner.Visibility!=(expected.Length==0 ? Visibility.Collapsed : Visibility.Visible))
+                throw new InvalidOperationException($"Live roll: expected '{expected}', got '{title.Text}' ({banner.Visibility}).");
+        }
+    }
+
+    private static void CheckLiveMapPicker(MainWindow window,Border panel,Grid banner,TextBlock title,MapCanvas canvas,string output)
+    {
+        ((ComboBox)window.FindName("UiLanguagePicker")).SelectedIndex=0;
+        var current=LandsOfLoreSave.CreateMap(1,("Erster Bereich","First area"));
+        var next=LandsOfLoreSave.CreateMap(2,("Zweiter Bereich mit längerem Namen","Second area"));
+        current.Tiles.Add(33);next.Tiles.Add(34);
+        window.ShowLandsOfLore(new(1,33,DungeonFacing.North,new(){{1,current},{2,next}},false));
+        var levels=(ComboBox)window.FindName("Levels");
+        var buttons=(WrapPanel)window.FindName("MapButtons");
+        if(levels.Visibility!=Visibility.Visible || levels.Items.Count!=3)
+            throw new InvalidOperationException("The level picker should be available on a map with two areas.");
+        RenderHeadingPanel(panel,banner,title,canvas,920,Path.ChangeExtension(output,".floating-picker.png"));
+        levels.ApplyTemplate();
+        var toggle=(System.Windows.Controls.Primitives.ToggleButton)levels.Template.FindName("PickerToggle",levels);
+        toggle.ApplyTemplate();
+        var outline=(Border)toggle.Template.FindName("PickerOutline",toggle);
+        if(outline.Background is not SolidColorBrush { Color.A:0 } ||
+            levels.Template.FindName("PART_Popup",levels) is not System.Windows.Controls.Primitives.Popup)
+            throw new InvalidOperationException("The closed picker needs a transparent surface and the actual drop-down.");
+        CheckGeometry(shouldShare:true);
+        levels.SelectedIndex=2;
+        if(canvas.Map!=next || !title.Text.StartsWith("Zweiter Bereich",StringComparison.Ordinal))
+            throw new InvalidOperationException($"Selecting an area did not change the map title: {canvas.Map?.Level}, {title.Text}.");
+        RenderHeadingPanel(panel,banner,title,canvas,300,null);
+        CheckGeometry(shouldShare:false);
+
+        void CheckGeometry(bool shouldShare)
+        {
+            var roll=banner.TranslatePoint(new Point(),canvas);
+            var choices=buttons.TranslatePoint(new Point(),canvas);
+            var titleRect=new Rect(roll,new Size(banner.ActualWidth,banner.ActualHeight));
+            var buttonsRect=new Rect(choices,new Size(buttons.ActualWidth,buttons.ActualHeight));
+            if(Math.Abs(roll.Y)>1 || titleRect.IntersectsWith(buttonsRect) ||
+                choices.X<canvas.NotePaneWidth || (shouldShare?choices.Y>=45:choices.Y<45))
+                throw new InvalidOperationException($"Floating map choices ({buttonsRect}) must leave the title ({titleRect}) at the top and stay clear of notes.");
+        }
+        Console.WriteLine("PASS WPF: transparent live level picker changes maps, shares the top row when wide and floats below at narrow widths.");
+    }
     private static void CheckNoteBadges(MapCanvas canvas)
     {
         const BindingFlags get = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -157,24 +246,28 @@ internal static class ParchmentDesignChecks
         var bounds = (Rect)typeof(MapCanvas).GetMethod("Bounds", get)!.Invoke(canvas, [block])!;
         var center = new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
         var category = map.Categories.GetValueOrDefault(block);
+        var oldSprite = canvas.MarkerPreviewSprite;
+        var noteSprite = DungeonSprites.Tool(0, 5);
         try
         {
-            // A plain note uses the same rendering and click target as a manually added numbered note.
+            // Legacy text-only notes render as a centered note icon without modifying the saved note.
             map.Categories.Remove(block);
+            canvas.MarkerPreviewSprite = id => id == 0 ? noteSprite : null;
             var art = new DrawingGroup();
             using (var dc = art.Open())
-                typeof(MapCanvas).GetMethod("DrawMapNote", get)!.Invoke(canvas, [dc, map, block, bounds, 12]);
-            if (art.Children[0] is not GeometryDrawing { Geometry: EllipseGeometry badge } ||
-                badge.Center != center)
-                throw new InvalidOperationException("The numbered badge is not rendered at the tile center.");
+                typeof(MapCanvas).GetMethod("DrawMapNote", get)!.Invoke(canvas, [dc, map, block, bounds]);
+            if (art.Children.Single() is not ImageDrawing icon || icon.ImageSource != noteSprite ||
+                icon.Rect != MarkerInkFootprint.Fit(noteSprite,center,Math.Min(bounds.Width*.72,32)*canvas.MapSymbolScale*.90))
+                throw new InvalidOperationException("The note icon is not rendered at the tile center.");
             var hit = typeof(MapCanvas).GetMethod("HitsNoteMarker", get)!;
             var corner = new Point(bounds.Right - bounds.Width * .1, bounds.Top + bounds.Height * .1);
             if (!(bool)hit.Invoke(canvas, [center, block])! || (bool)hit.Invoke(canvas, [corner, block])!)
-                throw new InvalidOperationException("The numbered badge click area does not match the centered drawing.");
-            Console.WriteLine("PASS WPF: the numbered note draws and responds to clicks at the tile center, not the corner.");
+                throw new InvalidOperationException("The note icon click area does not match the centered drawing.");
+            Console.WriteLine("PASS WPF: a legacy note uses a centered icon with a matching click area, no number.");
         }
         finally
         {
+            canvas.MarkerPreviewSprite = oldSprite;
             if (category != null)
                 map.Categories[block] = category;
         }
@@ -198,13 +291,17 @@ internal static class ParchmentDesignChecks
         Console.WriteLine(compact ? "PASS WPF: lower toolbar fits on compact maps." : "PASS WPF: labeled lower toolbar avoids the visible note pane.");
     }
 
-    private static void CheckHeaderRow(Grid banner, WrapPanel buttons)
+    private static void CheckFloatingHeader(Grid banner, WrapPanel buttons, MapCanvas canvas, StackPanel markerRail)
     {
-        var header = VisualTreeHelper.GetParent(banner) as FrameworkElement;
+        var header = VisualTreeHelper.GetParent(banner) as Panel;
         var visible = buttons.Children.OfType<FrameworkElement>().Where(child => child.Visibility == Visibility.Visible && child.ActualHeight > 1).ToArray();
-        if (visible.Length > 0 || header == null || header.ActualHeight > banner.ActualHeight + 6)
-            throw new InvalidOperationException($"Unexpected header controls: {string.Join(",",visible.Select(child => child.Name))}; header {header?.ActualHeight}, banner {banner.ActualHeight}.");
-        Console.WriteLine("PASS WPF: no spare row or region picker above the demo map.");
+        var title = banner.TranslatePoint(new Point(),canvas);
+        var rail = markerRail.TranslatePoint(new Point(),canvas);
+        if (visible.Length > 0 || header == null || header.Background != null ||
+            Math.Abs(title.Y) > 1 || Math.Abs(rail.Y) > 1 ||
+            title.X < canvas.NotePaneWidth || title.X + banner.ActualWidth > rail.X)
+            throw new InvalidOperationException($"The scroll must float beside the notes and marker rail: title {title} ({banner.ActualWidth}), rail {rail}, notes width {canvas.NotePaneWidth}.");
+        Console.WriteLine("PASS WPF: scroll, notes and marker rail start at the canvas top without a background strip.");
     }
 
     private static void RenderHeadingPanel(Border panel, Grid banner, TextBlock title, MapCanvas canvas, int width, string? output)
@@ -214,8 +311,8 @@ internal static class ParchmentDesignChecks
         panel.Measure(viewport);
         panel.Arrange(new Rect(viewport));
         panel.UpdateLayout();
-        if (banner.ActualWidth > Math.Min(width, 520) || banner.ActualWidth < 90 ||
-            Math.Abs(banner.ActualHeight - 45) > 1 || title.ActualWidth > banner.ActualWidth - 67 ||
+        if (banner.ActualWidth > Math.Min(width, 520) || banner.ActualWidth < 67 ||
+            Math.Abs(banner.ActualHeight - 45) > 1 || title.ActualWidth > banner.ActualWidth - 42 ||
             !Equals(title.ToolTip, title.Text) || title.TextTrimming != TextTrimming.CharacterEllipsis)
             throw new InvalidOperationException($"Banner {banner.ActualWidth} x {banner.ActualHeight}; panel {panel.ActualWidth}; text width {title.ActualWidth}, title {title.Text}, tip {title.ToolTip}, trimming {title.TextTrimming}.");
         double bannerCenter = banner.TranslatePoint(new Point(banner.ActualWidth / 2, 0), panel).X;

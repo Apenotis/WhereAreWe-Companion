@@ -21,6 +21,8 @@ public partial class MainWindow : Window
     private HwndSource? windowSource;
     private bool hotkeyRegistered;
     private readonly Dictionary<int, LevelMap> maps = new();
+    private readonly BookOneDosMap.TransitionGuard bookOneTransitionGuard = new();
+    private readonly DarkMoonDosTransitionGuard darkMoonDosTransitionGuard = new();
     private static readonly TimeSpan DefaultPollInterval = TimeSpan.FromMilliseconds(160);
     private static readonly TimeSpan GrimrockLivePollInterval = TimeSpan.FromMilliseconds(80);
     private readonly DispatcherTimer timer = new() { Interval = DefaultPollInterval };
@@ -31,8 +33,11 @@ public partial class MainWindow : Window
     private IEobLiveSession? session;
     private Game game;
     private enum Game { Beholder, DarkMoon, MythDrannor, Xeen, Mm3, BookOne, Gates }
+    private XeenSession.Edition? standaloneXeenEdition;
+    private string ClassicExplorationKey => game == Game.Xeen && standaloneXeenEdition is { } edition
+        ? $"XeenStandalone{edition}" : game.ToString();
     private Exploration CurrentExploration => game == Game.Beholder ? settings
-        : settings.OtherGames[game.ToString()];
+        : settings.OtherGames[ClassicExplorationKey];
 
     private int LevelCount => game switch
     {
@@ -45,10 +50,12 @@ public partial class MainWindow : Window
         _ => DungeonPosition.LevelCount
     };
 
-    private static string GameTitleFor(Game title) => title switch
+    private string GameTitleFor(Game title) => title switch
     {
         Game.DarkMoon => "Eye of the Beholder II",
         Game.MythDrannor => "Eye of the Beholder III",
+        Game.Xeen when standaloneXeenEdition == XeenSession.Edition.Clouds => "Might and Magic IV: Clouds of Xeen",
+        Game.Xeen when standaloneXeenEdition == XeenSession.Edition.Darkside => "Might and Magic V: Darkside of Xeen",
         Game.Xeen => "Might and Magic: World of Xeen",
         Game.Mm3 => "Might and Magic III: Isles of Terra",
         Game.BookOne => "Might and Magic: Book One",
@@ -72,12 +79,14 @@ public partial class MainWindow : Window
     private DateTime nextGrimrockConnect;
     private DateTime lastGrimrockSample;
     private DateTime nextGrimrockScan;
-    private (string Path, DateTime Modified, long Length) grimrockStamp;
     private bool underkeepAutomatic;
     private DateTime nextUnderkeepScan;
     private DateTime nextUnderkeepConnect;
     private (string Path, DateTime Modified, long Length) underkeepStamp;
     private string? underkeepConnectionReason;
+    private readonly Dictionary<(string Path, DateTime Modified, long Length),UnderkeepSave.Identity> underkeepSaveCandidates = new();
+    private Exploration underkeepDraftNotes = new();
+    private string? underkeepBoundProfile;
     private bool closed;
     private DateTime nextScan;
     private bool live;
@@ -87,6 +96,10 @@ public partial class MainWindow : Window
     private bool updatingNote;
     private bool updatingSearch;
     private ulong? displayedLegend;
+    private int displayedMmReferenceEdges;
+    private bool displayedStarDoubleLock;
+    private (string Kind,string Name)[] displayedRivaObstacleLegend=[];
+    private int displayedTerraGate;
     private LandsOfLorePlace[] displayedLorePlaces = [];
     private static readonly string[] NoteCategories =
         { "Ohne Kategorie", "Hinweis", "Schlüssel", "Offen", "Erledigt", "× Gesperrt", "? Unklar", "! Wichtig" };
@@ -114,10 +127,14 @@ public partial class MainWindow : Window
 
     public MainWindow() : this(SettingsPath) { }
 
-    internal MainWindow(string preferencesPath)
+    internal MainWindow(string preferencesPath, bool isolatedProfile = false, bool thorwalDebug = false)
     {
+#if THORWAL_QA
+        thorwalDebugEnabled=isolatedProfile && thorwalDebug;
+#endif
         this.preferencesPath = preferencesPath;
         InitializeComponent();
+        if (isolatedProfile) MapperUpdateButton.Visibility = Visibility.Collapsed;
         Overview.NotePaneGeometryChanged += QueueMapQuickActionsPlacement;
         MapQuickActions.SizeChanged += (_, _) => PlaceMapQuickActions();
         Resources["MapperChromeBrush"] = ReferenceMapAssets.MapperShell;
@@ -189,16 +206,18 @@ public partial class MainWindow : Window
         UiLanguagePicker.SelectedIndex = settings.EnglishUi ? 1 : 0;
         timer.Tick += Poll;
         SourceInitialized += (_, _) => RegisterMapHotkey();
-        Loaded += (_, _) => { Refresh(); timer.Start(); };
+        Loaded += (_, _) => { Refresh(); timer.Start(); StartMapperUpdateCheck(); };
         Closed += (_, _) =>
         {
             closed = true;
+            updateLifetime.Cancel();
             StopLandsOfLoreLive();
             StopSchicksalsklinge();
             StopSternenschweif();
             StopRiva();
             underkeepConnection?.Dispose();
             grimrockConnection?.Dispose();
+            KeepGrimrockOneDraft();
             timer.Stop();
             if (windowSource != null && !windowSource.IsDisposed)
             {
@@ -286,9 +305,18 @@ public partial class MainWindow : Window
     private int SelectedMap() => Levels.SelectedIndex > 0 && Levels.SelectedIndex <= levelIds.Length
         ? levelIds[Levels.SelectedIndex - 1] : 0;
 
-    private string XeenMapLabel(int id, string? title = null) => XeenSession.IsSurface(id)
-        ? $"{(id == XeenSession.CloudsideSurface ? "Cloudside" : "Darkside")} · {(settings.EnglishNotes ? "Overworld" : "Oberwelt")}"
-        : $"{(id > 256 ? "Darkside" : "Cloudside")} · {title ?? $"Karte {id % 256}"}";
+    private string XeenMapLabel(int id, string? title = null) =>
+        XeenLibraryLabel(id, settings.EnglishUi, title);
+
+    internal static string XeenLibraryLabel(int id, bool english, string? title = null)
+    {
+        string side = id > 256 && id != XeenSession.CloudsideSurface ? "Darkside" : "Cloudside";
+        string location = XeenSession.IsSurface(id)
+            ? (english ? "Overworld" : "Oberwelt")
+            : title ?? MapBookImport.LoadXeenMaps().GetValueOrDefault(id)?.LocalTitle(english)
+                ?? $"{(english ? "Map" : "Karte")} {id % 256}";
+        return $"{side} · {location}";
+    }
 
     private string Coordinates(int level, int block)
     {
@@ -302,18 +330,23 @@ public partial class MainWindow : Window
     private string MapLabel(int id)
     {
         var currentMap = imported?.GetValueOrDefault(id);
-        string? title = currentMap?.LocalTitle(currentMap.NoteProfile == LandsOfLoreSave.Profile
-            ? settings.EnglishUi : settings.EnglishNotes);
-        if (imported?.GetValueOrDefault(id)?.NoteProfile is LandsOfLoreSave.Profile or SchicksalsklingeDosLive.Profile or SternenschweifDosLive.Profile)
+        string? title = currentMap?.LocalTitle(MapTitleUsesEnglish(currentMap));
+        if (currentMap?.NoteProfile is LandsOfLoreSave.Profile or SchicksalsklingeDosLive.Profile or SternenschweifDosLive.Profile or RivaDosLive.Profile)
             return title ?? Ui($"Gebiet {id}", $"Area {id}");
         if (imported?.GetValueOrDefault(id) is { } importedMap && (importedMap.Underkeep || importedMap.Grimrock))
             return title ?? $"Karte {id}";
+        if (game == Game.DarkMoon && !demo && imported == null)
+            return DarkMoonAreaNames.ForLevel(id, settings.EnglishUi) ?? Ui($"Ebene {id}", $"Level {id}");
+        if (game == Game.MythDrannor && !demo && imported == null)
+            return BeholderReferenceWindow.MythDrannorHintChapter(id) is int chapter
+                ? MythDrannorReference.Chapters[chapter].Name.Text(settings.EnglishUi)
+                : Ui($"Ebene {id}", $"Level {id}");
         if (game == Game.Gates && !demo)
-            return GatesDosMap.KnownTitle(id) ?? Ui($"Gebiet {id}", $"Area {id}");
+            return GatesAreaNames.ForLevel(id, settings.EnglishUi) ?? Ui($"Gebiet {id}", $"Area {id}");
         if (game == Game.BookOne && !demo)
-            return BookOneDosMap.KnownTitle(id) ?? Ui($"Gebiet {id}", $"Area {id}");
+            return BookOneDosMap.KnownTitle(id, settings.EnglishUi) ?? Ui($"Gebiet {id}", $"Area {id}");
         if (game == Game.Mm3 && !demo)
-            return title ?? MapBookImport.LoadMm3Maps().GetValueOrDefault(id)?.LocalTitle(settings.EnglishNotes) ?? $"Karte {id}";
+            return title ?? MapBookImport.LoadMm3Maps().GetValueOrDefault(id)?.LocalTitle(settings.EnglishUi) ?? Ui($"Karte {id}", $"Map {id}");
         if (title != null || (game == Game.Xeen && imported == null && !demo))
             return XeenMapLabel(id, title);
         return $"Ebene {id}";
@@ -342,20 +375,37 @@ public partial class MainWindow : Window
         finally { updatingLevels = false; }
     }
 
-    private void SwitchGame(Game next)
+    private void SwitchGame(Game next) => SwitchGameScope(next,null);
+
+    private void SwitchGameScope(Game next, XeenSession.Edition? detectedEdition) =>
+        ChangeGameScope(next,detectedEdition,previousAlreadySaved:false);
+
+    private void ChangeGameScope(Game next, XeenSession.Edition? detectedEdition, bool previousAlreadySaved)
     {
-        if (game == next)
+        var nextEdition = next == Game.Xeen && detectedEdition is XeenSession.Edition.Clouds or XeenSession.Edition.Darkside
+            ? detectedEdition : null;
+        if (game == next && standaloneXeenEdition == nextEdition)
             return;
 
-        SaveExploration();
+        if (!previousAlreadySaved) SaveExploration();
+        ResetTerraSpellHelp();
+        ResetXeenContextHelp();
+        cloudsGuide?.Close();
         game = next;
+        standaloneXeenEdition = nextEdition;
         if (game != Game.Beholder)
-            settings.OtherGames.TryAdd(game.ToString(), new Exploration());
+            settings.OtherGames.TryAdd(ClassicExplorationKey, new Exploration());
         maps.Clear();
         classicSampledScopes.Clear();
         classicUnverifiedLevels.Clear();
         eobEntryTiles.Clear();
-        LoadExploration();
+        bookOneProcessKey = null;
+        gatesProcessKey = null;
+        mm3ProcessKey = null;
+        xeenProcessKey = null;
+        gatesInRosterSelection = false;
+        // Never seed Book One's new observations from the historical archive.
+        if (game is not (Game.BookOne or Game.Gates or Game.Mm3) && !UsesXeenDraft) LoadExploration();
         position = null;
         shownLevel = 0;
         eobNotes = new Exploration();
@@ -405,19 +455,6 @@ public partial class MainWindow : Window
 
     internal bool IsGrimrockViewBusy => Overview.IsGrimrockZooming;
 
-    private bool ApplyPendingAesopGogRestore(DosBoxEobSession dos, DungeonPosition next)
-    {
-        var visits = dos.PollGogExploration(next, out string? savedNotes, out string? restoredNotes);
-        if (savedNotes != null)
-            ArchiveEobNotes(savedNotes);
-        if (visits == null)
-            return false;
-        if (restoredNotes != null)
-            RestoreEobNotes(restoredNotes);
-        ApplyAesopGogExploration(next, visits);
-        return true;
-    }
-
     private async void Poll(object? sender, EventArgs args)
     {
         // Leave the dispatcher to the wheel gesture; read the latest live state on the next normal tick.
@@ -449,25 +486,131 @@ public partial class MainWindow : Window
         if (underkeepAutomatic || (!demo && imported == null && underkeepConnection != null))
             UpdateUnderkeepPosition();
         if (demo || imported != null)
+        {
+            ResetTerraSpellHelp();
+            ResetXeenContextHelp();
+            return;
+        }
+        if (game == Game.Xeen && position != null && !IsSeparateLibraryPreview &&
+            session is DosBoxEobSession.XeenDosSession contextSession && contextSession.TryReadContextHelp(out var context))
+        {
+            if (!live) { live = true; Refresh(); }
+            UpdateXeenContextHelp(context);
+            return;
+        }
+        if (session is not XeenSession { IsCombined: false }) ResetXeenContextHelp();
+        if (session is DosBoxEobSession gatesRoster && HoldGatesRosterSelection(gatesRoster))
             return;
         if (session != null && session.TryReadMap(out var next, out var geometry))
         {
+            if (game == Game.Gates && session is DosBoxEobSession gatesPlay)
+                ResumeGatesAfterRoster(gatesPlay, next);
+            if (session is BookOneScummVmSession bookOneScumm)
+            {
+                ApplyBookOneScummSample(bookOneScumm, next, geometry);
+                return;
+            }
+            if (game != Game.Mm3 || !live || position == null)
+                mm3TransitionGuard.Reset();
+            else if (mm3TransitionGuard.Hold(position, next, Environment.TickCount64))
+            {
+                ResetTerraSpellHelp();
+                return;
+            }
+
+            if (game != Game.BookOne || !live || position == null)
+                bookOneTransitionGuard.Reset();
+            else if (bookOneTransitionGuard.Hold(position, next, Environment.TickCount64))
+                return;
+
+            if (game == Game.Mm3 && session is DosBoxEobSession mm3Dos)
+            {
+                var terraReceipt = mm3Dos.PollMm3Checkpoint(next, mm3AllowInitialReceipt);
+                bool restore = terraReceipt is { Kind: not Mm3SaveObserver.Action.Saved };
+                if (restore) RestoreMm3Checkpoint(terraReceipt!.Key);
+                ApplyClassicLiveSample(next, geometry, restore);
+                UpdateTerraSpellHelp(restore ? null : mm3Dos.ReadTerraSpellContext());
+                if (terraGuide?.IsPartySpellPage == true)
+                    terraGuide.SetPartySpells(mm3Dos.ReadTerraPartySpells());
+                if (terraReceipt is { Kind: Mm3SaveObserver.Action.Saved, Key: { } key })
+                    RememberMm3Checkpoint(key);
+                return;
+            }
+
+            if (game == Game.Xeen && session is DosBoxEobSession.XeenDosSession xeenDos)
+            {
+                var receipt = xeenDos.PollCheckpoint();
+                bool restore = receipt is { Kind: not XeenSaveObserver.Action.Saved };
+                if (restore) RestoreXeenCheckpoint(receipt!.Key);
+                ApplyClassicLiveSample(next, geometry, restore);
+                if (receipt is { Kind: XeenSaveObserver.Action.Saved, Key: { } key })
+                    RememberXeenCheckpoint(key);
+                return;
+            }
+            if (game == Game.Xeen && session is XeenSession { IsCombined: false } xeenScumm)
+            {
+                var receipt = xeenScumm.PollCheckpoint();
+                bool restore = receipt is { Kind: not XeenSaveObserver.Action.Saved };
+                if (restore) RestoreXeenCheckpoint(receipt!.Key);
+                ApplyClassicLiveSample(next,geometry,restore);
+                UpdateXeenContextHelp(!restore && !IsSeparateLibraryPreview &&
+                    xeenScumm.TryReadContextHelp(out var selection) ? selection : null);
+                if (receipt is { Kind: XeenSaveObserver.Action.Saved, Key: { } key })
+                    RememberXeenCheckpoint(key);
+                return;
+            }
+
             bool restored = game == Game.MythDrannor && session is DosBoxEobSession dos &&
                 ApplyPendingAesopGogRestore(dos, next);
-            bool sameLevel = live && position?.Level == next.Level;
-            ApplyClassicLiveSample(next, geometry, restored);
-            if (session is DosBoxEobSession { ClassicReloadObserver: { } reload } &&
-                reload.Poll(next, sameLevel) is { } loaded)
-                TryRestoreAutomaticEobFileCheckpoint(loaded);
+            // A full cache recreation and an exact slot match can identify a
+            // EOB load even when the previous live level was different.
+            bool mayCheckDosReload = live && game is (Game.Beholder or Game.DarkMoon);
+            if (game is (Game.Beholder or Game.DarkMoon) && session is (ScummVmLivePosition { MapSaveReloaded: true } or ScummVmLivePosition { MapPlayTimeRewound: true }))
+            {
+                ApplyScummEobConfirmedReload(next);
+                restored = true;
+            }
+            if (game == Game.DarkMoon && session is DosBoxEobSession darkMoonDos)
+            {
+                var checkedLoad = darkMoonDos.ClassicReloadObserver?.Poll(next, mayCheckDosReload);
+                if (checkedLoad != null || !live || separateEobRunOnNextSample)
+                    darkMoonDosTransitionGuard.Reset();
+                else if (position != null && maps.TryGetValue(position.Level, out var previousMap) &&
+                    darkMoonDosTransitionGuard.Hold(position, previousMap.Geometry, next, Environment.TickCount64))
+                    return;
+
+                ApplyClassicLiveSample(next, geometry, restored);
+                if (checkedLoad != null)
+                    ApplyConfirmedEobDosReload(checkedLoad, geometry);
+            }
+            else
+            {
+                darkMoonDosTransitionGuard.Reset();
+                var reload = (session as DosBoxEobSession)?.ClassicReloadObserver;
+                var loaded = reload?.Poll(next, mayCheckDosReload);
+                if (game == Game.Beholder && live && loaded == null && reload?.IsCheckingReload(Environment.TickCount64) == true)
+                    return;
+                ApplyClassicLiveSample(next, geometry, restored || loaded != null);
+                if (loaded != null)
+                    ApplyConfirmedEobDosReload(loaded, geometry);
+            }
             if (session is DosBoxEobSession classic && classic.PollClassicSave(next) is { } saved)
                 TryArchiveAutomaticEobFileCheckpoint(saved);
             return;
         }
+        mm3TransitionGuard.Reset();
+        ResetTerraSpellHelp();
+        ResetXeenContextHelp();
+        bookOneTransitionGuard.Reset();
+        if (live && session is (ScummVmLivePosition { HoldPreviousMap: true } or DosBoxEobSession { HoldingAesopGogMap: true }
+            or BookOneScummVmSession { HoldPreviousMap: true }))
+            return;
         if (live)
         {
             live = false;
             Refresh();
         }
+        if (session is DosBoxEobSession.XeenDosSession { CurrentProgramIsXeen: true }) return;
         if (scanning || DateTime.UtcNow < nextScan)
             return;
         nextScan = DateTime.UtcNow.AddSeconds(2);
@@ -500,7 +643,7 @@ public partial class MainWindow : Window
                 if (ready!=null)
                 {
                     if(closed||demo||imported!=null)ready.Dispose();
-                    else {riva=ready; Refresh();}
+                    else AcceptRiva(ready);
                 }
             }
             if(PollRiva()||closed||demo||imported!=null)return;
@@ -512,16 +655,29 @@ public partial class MainWindow : Window
                 else { StartLandsOfLoreLive(lore); return; }
             }
             if (closed || demo || imported!=null) return;
-            var candidate = await Task.Run(FindGame);
+            var candidate = await Task.Run(() => FindGame(Path.Combine(Path.GetDirectoryName(preferencesPath)!, "Eob3GogCheckpoints")));
             if (closed || demo || imported != null)
                 candidate.Session?.Dispose();
             else
             {
+                if (candidate.Session != null) SaveExploration();
                 session?.Dispose();
                 session = candidate.Session;
                 if (session != null)
                 {
-                    SwitchGame(candidate.Title);
+                    ChangeGameScope(candidate.Title,(session as XeenSession)?.GameEdition,previousAlreadySaved:true);
+                    if (candidate.Title == Game.BookOne && session is DosBoxEobSession bookOne)
+                        BeginBookOneRun(bookOne.BookOneProcessKey);
+                    else if (session is BookOneScummVmSession scummBookOne)
+                        BeginBookOneRun(scummBookOne.ProcessKey);
+                    else if (candidate.Title == Game.Gates && session is DosBoxEobSession gates)
+                        BeginGatesRun(gates.GatesProcessKey);
+                    else if (candidate.Title == Game.Mm3 && session is DosBoxEobSession terra)
+                        BeginMm3Run(terra.Mm3ProcessKey);
+                    else if (session is DosBoxEobSession.XeenDosSession xeenDos)
+                        BeginXeenRun(xeenDos.ProcessKey);
+                    else if (session is XeenSession { IsCombined: false } xeenScumm)
+                        BeginXeenRun(xeenScumm.ProcessKey);
                     separateEobRunOnNextSample = true;
                 }
             }
@@ -532,7 +688,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private static (IEobLiveSession? Session, Game Title) FindGame()
+    private static (IEobLiveSession? Session, Game Title) FindGame(string aesopCheckpointRoot)
     {
         foreach (string name in new[] { "scummvm", "dosbox", "dosbox-x", "dosbox-staging", "dosbox-ece" })
         {
@@ -542,13 +698,14 @@ public partial class MainWindow : Window
                 foreach (var process in processes)
                 {
                     var games = name == "scummvm"
-                        ? new[] { Game.Xeen, Game.Beholder, Game.DarkMoon }
+                        ? new[] { Game.BookOne, Game.Xeen, Game.Beholder, Game.DarkMoon }
                         : new[] { Game.Beholder, Game.DarkMoon, Game.MythDrannor, Game.Mm3, Game.BookOne, Game.Gates, Game.Xeen };
                     foreach (var game in games)
                     {
                         IEobLiveSession? candidate = (name == "scummvm", game) switch
                         {
                             (true, Game.Xeen) => XeenSession.TryConnect(process),
+                            (true, Game.BookOne) => BookOneScummVmSession.TryConnect(process),
                             (true, Game.Beholder) => ScummVmLivePosition.TryConnect(process),
                             (true, _) => ScummVmLivePosition.TryConnectDarkMoon(process),
                             (false, Game.Beholder) => DosBoxEobSession.TryConnect(process),
@@ -557,7 +714,7 @@ public partial class MainWindow : Window
                             (false, Game.BookOne) => DosBoxEobSession.TryConnectBookOne(process),
                             (false, Game.Gates) => DosBoxEobSession.TryConnectGates(process),
                             (false, Game.Xeen) => DosBoxEobSession.XeenDosSession.Connect(process),
-                            _ => DosBoxEobSession.TryConnectAesop(process)
+                            _ => DosBoxEobSession.TryConnectAesop(process, aesopCheckpointRoot)
                         };
                         if (candidate == null)
                             continue;
@@ -576,12 +733,17 @@ public partial class MainWindow : Window
         return default;
     }
 
+    private bool ShowExampleMapButton => demo || (!IsSeparateLibraryPreview &&
+        !(live && position!=null) && !underkeepAutomatic &&
+        !grimrockAutomatic && !SchickLiveMode && !StarLiveMode &&
+        !RivaLiveMode && (!loreLiveMode || LoreDebugTools));
+
     private void Refresh()
     {
         int[] available = AvailableLevelIds();
         if (!levelIds.AsSpan().SequenceEqual(available))
             SetAvailableLevels(available, SelectedMap());
-        DemoButton.Visibility = IsSeparateLibraryPreview || underkeepAutomatic || grimrockAutomatic || SchickLiveMode || StarLiveMode || RivaLiveMode || (loreLiveMode && !LoreDebugTools) ? Visibility.Collapsed : Visibility.Visible;
+        DemoButton.Visibility = ShowExampleMapButton ? Visibility.Visible : Visibility.Collapsed;
         int level = demo ? demoLevel : SelectedMap() is > 0 and var activeMap ? activeMap
             : SchickLiveMode ? schickArea
             : starLast is { } starFrame ? starFrame.Area.Id
@@ -601,6 +763,15 @@ public partial class MainWindow : Window
         ApplyAtmosphereOptions();
         UpdateBackgroundOptionsForFog();
         UpdateMarkerToolsVisibility();
+        MapQuickActions.Visibility = Overview.Map is { Tiles.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+        bool mmTown=Overview.TownReferenceFor(Overview.Map)!=null;
+        bool cityPlanEnabled=mmTown ? settings.MmTownPlan : settings.ThorwalCityPlan;
+        ThorwalPlanButton.Visibility=mmTown || MapCanvas.SupportsThorwalCityPlan(Overview.Map) ? Visibility.Visible : Visibility.Collapsed;
+        ThorwalPlanButton.Content=cityPlanEnabled ? Ui("Klassische Karte","Classic map") : Ui("Stadtplan","City plan");
+        ThorwalPlanButton.ToolTip=cityPlanEnabled
+            ? Ui("Zur klassischen Karte wechseln.","Switch to the classic map.")
+            : Ui("Zur Stadtansicht wechseln.","Switch to the town plan.");
+        System.Windows.Automation.AutomationProperties.SetName(ThorwalPlanButton,(string)ThorwalPlanButton.Content);
         CurrentMapButton.Visibility = !demo && (IsSeparateLibraryPreview ||
             (SelectedMap() > 0 && (live || imported is { Count: > 0 })))
             ? Visibility.Visible : Visibility.Collapsed;
@@ -620,16 +791,24 @@ public partial class MainWindow : Window
             : Overview.Map?.Grimrock == true ? GrimrockTitle(Overview.Map)
             : !demo && (live || (imported != null && session != null)) ? GameTitleFor(game) : "";
         GameHeading.Visibility = GameHeading.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Status.Text = Overview.Map?.NoteProfile == SternenschweifDosLive.Profile ? StarStatus()
+        bool arkaniaArchive=Overview.Map?.NoteProfile switch
+        {
+            SchicksalsklingeDosLive.Profile=>level!=schickArea,
+            SternenschweifDosLive.Profile=>level!=starLast?.Area.Id,
+            RivaDosLive.Profile=>level!=rivaLast?.Level,
+            _=>false
+        };
+        Status.Text = arkaniaArchive ? Ui("Kartenbibliothek · erkundet","Map library · explored")
+            : Overview.Map?.NoteProfile == SternenschweifDosLive.Profile ? StarStatus()
             : Overview.Map?.NoteProfile == RivaDosLive.Profile ? RivaStatus()
             : Overview.Map?.NoteProfile == SchicksalsklingeDosLive.Profile ? SchickStatus()
             : Overview.Map?.NoteProfile == LandsOfLoreSave.Profile
             ? LandsOfLoreStatus(level)
             : Overview.Map?.Grimrock == true ? GrimrockTitle(Overview.Map) + (grimrockAutomatic
-            ? (grimrockLive != null ? Ui(" · Live-Position", " · Live position") : Ui(" · wird beim Speichern aktualisiert", " · Updates when you save"))
+            ? (grimrockLive != null ? Ui(" · Live-Position", " · Live position") : Ui(" · letzte Karte, keine Live-Position", " · last map, no live position"))
             : Ui(" · gespeicherter Kartenstand", " · Saved map"))
             : Overview.Map?.Underkeep == true ? "Underkeep" + (underkeepAutomatic
-                ? (underkeepLiveLevel == level ? Ui(" · Live-Position", " · Live position") : Ui(" · wird beim Speichern aktualisiert", " · Updates when you save"))
+                ? (underkeepLiveLevel == level ? Ui(" · Live-Position", " · Live position") : Ui(" · letzte Karte, keine Live-Position", " · last map, no live position"))
                 : Ui(" · gespeicherter Kartenstand", " · Saved map"))
             : demo ? Ui("Beispielkarte", "Example map")
             : imported != null ? (imported.GetValueOrDefault(level)?.Title != null
@@ -666,43 +845,83 @@ public partial class MainWindow : Window
 
     private string? VisibleMapName(int level)
     {
+        if (Overview.Map is not { Tiles.Count: > 0 } map)
+            return null;
         if (demo)
             return level == 2 ? Ui("Das untere Archiv", "The lower archive") : Ui("Das alte Gewölbe", "The old vault");
-        if (imported != null)
+        if (XeenSession.IsSurface(level))
+            return XeenMapLabel(level);
+        // A live adapter may know the level ID before (or without ever) supplying a name.
+        // In that case the roll still says where the party is, without guessing a title.
+        string? title = map.LocalTitle(MapTitleUsesEnglish(map));
+        if (string.IsNullOrWhiteSpace(title))
+            title = map.Reference?.LocalTitle(game is Game.Mm3 or Game.Xeen ? settings.EnglishUi : settings.EnglishNotes);
+        if (!string.IsNullOrWhiteSpace(title))
+            return title;
+        if (imported == null)
         {
-            string? title = imported.GetValueOrDefault(level)?.LocalTitle(settings.EnglishNotes);
-            if (imported.GetValueOrDefault(level) is { NoteProfile: LandsOfLoreSave.Profile } loreMap)
-                return loreMap.LocalTitle(settings.EnglishUi);
-            return XeenSession.IsSurface(level) ? XeenMapLabel(level) : title;
+            if (game == Game.DarkMoon)
+                return DarkMoonAreaNames.ForLevel(level, settings.EnglishUi) ?? Ui($"Ebene {level}", $"Level {level}");
+            if (game == Game.Gates)
+                return GatesAreaNames.ForLevel(level, settings.EnglishUi) ?? Ui($"Gebiet {level}", $"Area {level}");
+            if (game == Game.BookOne)
+                return BookOneDosMap.KnownTitle(level, settings.EnglishUi) ?? Ui($"Gebiet {level}", $"Area {level}");
+            if (game == Game.Mm3)
+                return MapBookImport.LoadMm3Maps().GetValueOrDefault(level)?.LocalTitle(settings.EnglishUi)
+                    ?? Ui($"Karte {level}", $"Map {level}");
+            if (game == Game.Xeen)
+                return MapBookImport.LoadXeenMaps().GetValueOrDefault(level)?.LocalTitle(settings.EnglishUi)
+                    ?? Ui($"Karte {level % 256}", $"Map {level % 256}");
         }
-        if (game == Game.Gates && level != 0)
-            return GatesDosMap.KnownTitle(level) ?? Ui($"Gebiet {level}", $"Area {level}");
-        if (game == Game.BookOne && level != 0)
-            return BookOneDosMap.KnownTitle(level) ?? Ui($"Gebiet {level}", $"Area {level}");
-        if (game == Game.Mm3 && level != 0)
-            return MapBookImport.LoadMm3Maps().GetValueOrDefault(level)?.LocalTitle(settings.EnglishNotes);
-        if (game != Game.Xeen || level == 0)
-            return null;
-        return XeenSession.IsSurface(level) ? XeenMapLabel(level)
-            : MapBookImport.LoadXeenMaps().GetValueOrDefault(level)?.LocalTitle(settings.EnglishNotes);
+        return map.NoteProfile is LandsOfLoreSave.Profile or RivaDosLive.Profile or SchicksalsklingeDosLive.Profile or SternenschweifDosLive.Profile
+            ? Ui($"Gebiet {level}", $"Area {level}") : Ui($"Ebene {level}", $"Level {level}");
     }
 
     private void UpdateCanvas(MapCanvas canvas, int level)
     {
+        canvas.LiveDarkMoonHintContext = HasLiveEobNotes && game == Game.DarkMoon && position?.Level == level;
+        if (!canvas.LiveDarkMoonHintContext) canvas.ClearDarkMoonHint();
+        canvas.LiveBeholderHintContext = HasLiveEobNotes && !IsSeparateLibraryPreview &&
+            game == Game.Beholder && position?.Level == level;
+        canvas.LiveMythDrannorHintContext = HasLiveEobNotes && !IsSeparateLibraryPreview &&
+            game == Game.MythDrannor && position?.Level == level;
+        if (!canvas.LiveBeholderHintContext && !canvas.LiveMythDrannorHintContext) canvas.ClearBeholderHint();
         canvas.Map = MapForLevel(level);
+        // Keep the town art separate from notes/geometry. An original book
+        // tile never enlarges the explored footprint of a live or saved map.
+        canvas.MmTownPlanEnabled = settings.MmTownPlan;
+        canvas.MmTownReference = !demo && (imported==null || IsSeparateLibraryPreview && canvas.Map?.NoteProfile==null) && canvas.Map!=null
+            ? game switch
+            {
+                Game.Mm3 when MmTownPlan.IsTerraTown(level) => MapBookImport.LoadMm3Maps().GetValueOrDefault(level),
+                Game.Xeen when MmTownPlan.IsXeenTown(level) => MapBookImport.LoadXeenMaps().GetValueOrDefault(level),
+                _ => null
+            } : null;
+        canvas.ThorwalCityPlan = settings.ThorwalCityPlan;
         canvas.FitInset = demo ? 34 : 12;
         DetailViewButton.Visibility = canvas.Map?.Underkeep == true ? Visibility.Visible : Visibility.Collapsed;
         if (!demo && imported == null && game == Game.Xeen && level == 28 && canvas.Map is { Reference: null } vertigo)
             vertigo.Reference = MapBookImport.LoadXeenMaps()[28];
+        // The Castleview wooden door was matched on both sides in the native game.
+        // Do not import the reference book's other fixtures or clues into its live map.
+        if ((IsXeenDosRun || standaloneXeenEdition == XeenSession.Edition.Darkside) &&
+            !demo && imported == null && level == 285 && canvas.Map is { } castleview)
+            castleview.VerifiedXeenDoorLayout = true;
         canvas.Party = demo ? (level == 1 ? DemoPartyBlock : -1) : imported == null && position?.Level == level ? position.Block : canvas.Map?.PreviewParty ?? -1;
         canvas.PartyDirectionUnknown = !demo && canvas.Map?.NoteProfile == SternenschweifDosLive.Profile &&
-            starLast is { Facing: null };
-        var cityPose=!demo&&canvas.Map?.NoteProfile==RivaDosLive.Profile ? rivaLast:null;
-        canvas.RivaArtwork = cityPose != null ? rivaArtwork : null;
-        canvas.RivaPlaces = cityPose?.AreaId==14
-            ? riva?.CryptSymbols.Visible(cityPose,settings.EnglishUi) ?? []
-            : cityPose?.AreaId is 2 or 3 ? riva?.SecondSewerGates.Visible(cityPose,settings.EnglishUi) ?? []
-            : cityPose?.AreaId==0 ? rivaPlaces : [];
+            starLast is { Facing: null } starPose && starPose.Area.Id==level;
+        bool rivaMap=!demo && canvas.Map?.NoteProfile==RivaDosLive.Profile;
+        var cityPose=rivaMap && rivaLast?.Level==level ? rivaLast:null;
+        var rivaView=rivaMap ? cityPose ?? rivaVisited.GetValueOrDefault(level) : null;
+        canvas.RivaSchematic = rivaMap && settings.RivaCompanionDungeonMap &&
+            RivaDosLive.SupportsCompanionDungeonMap(level-1);
+        canvas.RivaArtwork = rivaMap && !canvas.RivaSchematic ? rivaArtwork.GetValueOrDefault(level) : null;
+        canvas.RivaPlaces = rivaView?.AreaId==14
+            ? riva?.CryptSymbols.Visible(rivaView,settings.EnglishUi) ?? []
+            : rivaView?.AreaId is 2 or 3 ? riva?.SecondSewerGates.Visible(rivaView,settings.EnglishUi) ?? []
+            : rivaView?.AreaId==0
+                ? cityPose!=null ? rivaPlaces : riva?.Landmarks.Where(p=>RivaCityLandmarks.IsExplored(p,rivaView.Fog)).ToArray() ?? []
+                : [];
         canvas.PreciseParty=cityPose is { } pose ? new Point(pose.X,pose.Y):null;
         canvas.PartyBearing=cityPose is { } heading ? RivaBearing(heading.Angle):null;
         canvas.Facing = demo ? DungeonFacing.East
@@ -772,15 +991,19 @@ public partial class MainWindow : Window
     private void OpenMarkerMenu(int block)
     {
         int level = shownLevel;
-        var map = MapForLevel(level);
-        if (map == null)
-            return;
         if (level == Grimrock2Save.WorldMapLevel)
         {
             SelectTile(level, block);
             return;
         }
+        if (BuildMarkerMenu(level, block) is { } menu)
+            menu.IsOpen = true;
+    }
 
+    internal ContextMenu? BuildMarkerMenu(int level, int block)
+    {
+        if (level == Grimrock2Save.WorldMapLevel || MapForLevel(level) is not { } map || !map.Tiles.Contains(block))
+            return null;
         var menu = new ContextMenu { PlacementTarget = Overview, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
         void Add(ItemsControl parent, string label, Action action)
         {
@@ -790,32 +1013,34 @@ public partial class MainWindow : Window
         }
         var symbols = new MenuItem { Header = Ui("Symbol setzen", "Set symbol") };
         menu.Items.Add(symbols);
+        Add(symbols, Ui("Notizsymbol", "Note icon"), () => ChangeMarker(0));
         for (int i = 1; i < NoteCategories.Length; i++)
         {
             int category = i;
             Add(symbols, NoteCategoryLabel(NoteCategories[i], settings.EnglishUi), () => ChangeMarker(category));
         }
-        Add(menu, Ui("Notiz bearbeiten", "Edit note"), () =>
-        {
-            SelectTile(level, block);
-            Note.Focus();
-            Note.CaretIndex = Note.Text.Length;
-        });
-        if (map.Categories.ContainsKey(block))
-            Add(menu, Ui("Symbol löschen", "Delete symbol"), () => ChangeMarker(0));
+        if (HasPersonalNoteMarker(map, block))
+            Add(menu, Ui("Notiz bearbeiten", "Edit note"), () =>
+            {
+                SelectTile(level, block);
+                Note.Focus();
+                Note.CaretIndex = Note.Text.Length;
+            });
         if (map.Notes.ContainsKey(block))
-            Add(menu, Ui("Marker und Notiz entfernen", "Remove marker and note"), () =>
+            Add(menu, Ui("Notiztext löschen", "Delete note text"), () =>
             {
                 SelectTile(level, block);
                 RemoveNote(this, new RoutedEventArgs());
                 CloseFieldPanel();
             });
-        menu.IsOpen = true;
+        if (HasPersonalNoteMarker(map, block))
+            Add(menu, map.Notes.ContainsKey(block) ? Ui("Symbol und Notiz entfernen", "Remove symbol and note")
+                : Ui("Symbol löschen", "Delete symbol"), () => DeletePersonalMarker(level, block));
+        return menu;
 
         void ChangeMarker(int category)
         {
-            SelectTile(level, block);
-            NoteCategory.SelectedIndex = category;
+            SetTileCategory(level, block, category);
             CloseFieldPanel();
         }
     }
@@ -837,7 +1062,6 @@ public partial class MainWindow : Window
         {
             underkeepStamp = default;
             nextUnderkeepScan = default;
-            grimrockStamp = default;
             nextGrimrockScan = default;
         }
         demo = !backToLive;
@@ -849,8 +1073,8 @@ public partial class MainWindow : Window
         Refresh();
     }
     private string MapLabelForReference(LevelMap map, Game title) => title == Game.Xeen
-        ? XeenMapLabel(map.Level, map.LocalTitle(settings.EnglishNotes))
-        : map.LocalTitle(settings.EnglishNotes) ?? $"{Ui("Karte", "Map")} {map.Level}";
+        ? XeenMapLabel(map.Level, map.LocalTitle(settings.EnglishUi))
+        : map.LocalTitle(title == Game.Mm3 ? settings.EnglishUi : settings.EnglishNotes) ?? $"{Ui("Karte", "Map")} {map.Level}";
 
     private LevelMap? libraryPreview;
     private bool IsSeparateLibraryPreview => libraryPreview != null &&
@@ -939,25 +1163,27 @@ public partial class MainWindow : Window
         SaveExploration();
         var title = game;
         var exploration = CurrentExploration;
-        bool eob = title is Game.Beholder or Game.DarkMoon or Game.MythDrannor;
+        bool splitArchive = UsesXeenDraft || title is Game.Beholder or Game.DarkMoon or Game.MythDrannor or Game.BookOne or Game.Gates or Game.Mm3;
         var referenceMaps = title switch
         {
             Game.Xeen => MapBookImport.LoadXeenMaps(),
             Game.Mm3 => MapBookImport.LoadMm3Maps(),
             _ => null
         };
-        var entries = eob ? EobLibraryEntries() : (referenceMaps?.Values.Select(map =>
-                new MapLibraryWindow.Entry(map.Level, $"{Ui("Referenz", "Reference")} · {MapLabelForReference(map, title)}", AlternateLabel: map.LocalTitle(!settings.EnglishNotes)))
+        var entries = UsesXeenDraft ? XeenLibraryEntries() :
+            splitArchive ? (title == Game.Mm3 ? Mm3LibraryEntries() : EobLibraryEntries()) : (referenceMaps?.Values.Where(map => title != Game.Xeen || XeenSession.IncludesLevel(standaloneXeenEdition,map.Level)).Select(map =>
+                new MapLibraryWindow.Entry(map.Level, $"{Ui("Referenz", "Reference")} · {MapLabelForReference(map, title)}", AlternateLabel: title == Game.Xeen ? XeenLibraryLabel(map.Level, !settings.EnglishUi) : map.LocalTitle(!settings.EnglishUi)))
                 ?? Enumerable.Empty<MapLibraryWindow.Entry>())
             .Concat(exploration.Maps.Keys.Order().Select(level => new MapLibraryWindow.Entry(level,
                 title == Game.Xeen ? $"{Ui("Erkundet", "Explored")} · {XeenMapLabel(level)}"
-                    : $"{Ui("Erkundet", "Explored")} · {MapLabel(level)}", true)))
+                    : $"{Ui("Erkundet", "Explored")} · {MapLabel(level)}", true,
+                AlternateLabel: title == Game.Xeen ? XeenLibraryLabel(level, !settings.EnglishUi) : null)))
             .ToArray();
-        var picker = new MapLibraryWindow(GameTitleFor(title), entries, settings.EnglishUi) { Owner = this };
+        var picker = new MapLibraryWindow(GameTitleFor(title), entries, settings.EnglishUi, hideReferencesByDefault: title is Game.Mm3 or Game.Xeen) { Owner = this };
         if (picker.ShowDialog() != true || picker.SelectedMap is not { } entry)
             return;
 
-        if (eob && !entry.Archived)
+        if (splitArchive && entry.Explored && !entry.Archived)
         {
             if (!AvailableLevelIds().Contains(entry.Level))
                 return;
@@ -972,7 +1198,7 @@ public partial class MainWindow : Window
         var preview = entry.Explored
             ? RestoreMap(exploration, entry.Level, exploration.Maps[entry.Level])
             : referenceMaps![entry.Level].WithPersonalNotes();
-        RestoreNotes(exploration, entry.Level, preview);
+        if (entry.Explored || title is not (Game.Mm3 or Game.Xeen)) RestoreNotes(exploration, entry.Level, preview);
         ShowLibraryPreview(preview);
     }
 
@@ -992,21 +1218,27 @@ public partial class MainWindow : Window
 
     private static string GrimrockTitle(LevelMap map) => map.Grimrock2 ? "Legend of Grimrock 2" : "Legend of Grimrock";
 
+    private MapLibraryWindow? importedLibrary;
+    private void CloseImportedLibrary()=>importedLibrary?.Close();
+
     private void OpenImportedGameLibrary(string title)
     {
         var entries = ImportedLibraryEntries();
         var picker = new MapLibraryWindow(title, entries, settings.EnglishUi) { Owner = this };
-        if (picker.ShowDialog() != true || picker.SelectedMap is not { } selectedEntry
-            || imported?.ContainsKey(selectedEntry.Level) != true)
-            return;
-
-        Levels.SelectedIndex = Array.IndexOf(levelIds, selectedEntry.Level) + 1;
+        importedLibrary=picker;
+        try
+        {
+            if(picker.ShowDialog()==true && picker.SelectedMap is {} entry &&
+               imported?.ContainsKey(entry.Level)==true && Array.IndexOf(levelIds,entry.Level) is >=0 and var index)
+                Levels.SelectedIndex=index+1;
+        }
+        finally { importedLibrary=null; }
     }
 
     internal MapLibraryWindow.Entry[] ImportedLibraryEntries() => imported!.Values
             .Where(map => map.Tiles.Count > 0)
             .Select(map => new MapLibraryWindow.Entry(map.Level, MapLabel(map.Level), true,
-                map.LocalTitle(map.NoteProfile == LandsOfLoreSave.Profile ? !settings.EnglishUi : !settings.EnglishNotes)))
+                map.LocalTitle(!MapTitleUsesEnglish(map))))
             .OrderBy(entry => entry.Label, StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
     private static IEnumerable<string> UnderkeepFolders()
@@ -1029,34 +1261,51 @@ public partial class MainWindow : Window
         scanningUnderkeep = true;
         nextUnderkeepScan = DateTime.UtcNow.AddSeconds(2);
         var previous = underkeepStamp;
+        var liveSample = underkeepConnection?.Read();
+        var liveFog = liveSample == null ? null : underkeepConnection?.ReadFog(liveSample);
+        bool hasLiveReader = underkeepConnection != null;
         try
         {
             var result = await Task.Run(() =>
             {
                 var processes = Process.GetProcessesByName("underkeep");
                 int pid = processes.Length == 1 ? processes[0].Id : 0;
-                foreach (var process in processes)
-                    process.Dispose();
-                if (pid == 0)
-                    return (pid, previous, (Dictionary<int, LevelMap>?)null, 0);
-
-                var latest = UnderkeepFolders().SelectMany(folder => Directory.EnumerateFiles(folder, "save_*"))
-                    .Select(path => new FileInfo(path)).OrderByDescending(file => file.LastWriteTimeUtc).FirstOrDefault();
-                if (latest == null)
-                    return (pid, previous, (Dictionary<int, LevelMap>?)null, 0);
-                var stamp = (latest.FullName, latest.LastWriteTimeUtc, latest.Length);
-                if (stamp == previous)
-                    return (pid, previous, (Dictionary<int, LevelMap>?)null, 0);
-                try
+                foreach (var process in processes) process.Dispose();
+                if (pid == 0 || hasLiveReader && (liveSample == null || liveFog == null))
+                    return (pid, previous, (Dictionary<int, LevelMap>?)null, 0, false);
+                var files = UnderkeepFolders().SelectMany(folder => Directory.EnumerateFiles(folder, "save_*"))
+                    .Select(path => new FileInfo(path)).OrderByDescending(file => file.LastWriteTimeUtc)
+                    .Take(64).ToArray();
+                var stamps = files.Select(file => (file.FullName, file.LastWriteTimeUtc, file.Length)).ToHashSet();
+                foreach (var stale in underkeepSaveCandidates.Keys.Where(stamp => !stamps.Contains(stamp)).ToArray())
+                    underkeepSaveCandidates.Remove(stale);
+                var matches = new List<(string Path, DateTime Modified, long Length)>();
+                foreach (var file in files)
                 {
-                    var loaded = UnderkeepSave.Load(latest.FullName);
-                    return (pid, stamp, (Dictionary<int, LevelMap>?)loaded.Maps, loaded.Current);
+                    var stamp = (file.FullName, file.LastWriteTimeUtc, file.Length);
+                    try
+                    {
+                        if (!underkeepSaveCandidates.TryGetValue(stamp, out var saved))
+                        {
+                            saved = UnderkeepSave.Probe(file.FullName);
+                            underkeepSaveCandidates[stamp] = saved;
+                        }
+                        if (!hasLiveReader || UnderkeepSave.Matches(saved, liveSample!, liveFog!))
+                            matches.Add(stamp);
+                        if (!hasLiveReader && matches.Count>0) break;
+                    }
+                    catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or FormatException) {}
                 }
-                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or FormatException)
-                {
-                    // A save can be replaced during the read. Keep it eligible for retry without blocking live detection.
-                    return (pid, previous, (Dictionary<int, LevelMap>?)null, 0);
-                }
+                if (matches.Count>1)
+                    return (pid, previous, (Dictionary<int, LevelMap>?)null, 0, true);
+                if (matches.Count==0 || matches[0]==previous)
+                    return (pid, previous, (Dictionary<int, LevelMap>?)null, 0, false);
+                var selected = matches[0];
+                var loaded = UnderkeepSave.Load(selected.Path, bindNotes: true);
+                var after = new FileInfo(selected.Path);
+                if (after.LastWriteTimeUtc!=selected.Modified || after.Length!=selected.Length)
+                    return (pid, previous, (Dictionary<int, LevelMap>?)null, 0, false);
+                return (pid, selected, (Dictionary<int, LevelMap>?)loaded.Maps, loaded.Current, false);
             });
             if (closed || demo || (imported != null && !underkeepAutomatic))
                 return;
@@ -1098,6 +1347,8 @@ public partial class MainWindow : Window
             if (result.Item1 == 0)
             {
                 underkeepStamp = default;
+                underkeepBoundProfile = null;
+                underkeepDraftNotes = new();
                 if (underkeepAutomatic)
                 {
                     underkeepAutomatic = false;
@@ -1110,7 +1361,34 @@ public partial class MainWindow : Window
                     Refresh();
                 return;
             }
-            if (result.Item3 != null)
+            if (statusChanged)
+            {
+                underkeepBoundProfile = null;
+                underkeepDraftNotes = new();
+                if (underkeepAutomatic && underkeepConnection != null)
+                {
+                    imported = null;
+                    underkeepAutomatic = false;
+                    UpdateLevels();
+                }
+            }
+            var currentSample = underkeepConnection?.Read();
+            bool stillMatches = hasLiveReader && liveSample != null && currentSample == liveSample &&
+                underkeepConnection?.ReadFog(liveSample) is { } currentFog && currentFog.SetEquals(liveFog!);
+            if (result.Item5 && stillMatches && underkeepBoundProfile != null)
+            {
+                // A position/fog match cannot distinguish these slots. Do not retain
+                // the previous slot's personal notes or archived rooms as active.
+                imported = null;
+                underkeepBoundProfile = null;
+                underkeepStamp = default;
+                underkeepDraftNotes = new();
+                underkeepAppliedFog = null;
+                underkeepSavedLevel = 0;
+                UpdateLevels();
+                ApplyUnderkeepPosition(liveSample);
+            }
+            else if (result.Item3 != null && (hasLiveReader ? stillMatches : underkeepConnection==null))
             {
                 underkeepStamp = result.Item2;
                 underkeepAutomatic = true;
@@ -1147,6 +1425,7 @@ public partial class MainWindow : Window
             bool follow = Overview.FollowParty && underkeepAutomatic;
             imported ??= new Dictionary<int, LevelMap>();
             map = UnderkeepSave.CreateLiveMap(imported.Keys.DefaultIfEmpty(0).Max() + 1, sample);
+            if (underkeepBoundProfile != null) map = map.WithPersonalNotes(underkeepBoundProfile, "Underkeep");
             RestoreNotes(NoteStore(map), map.Level, map);
             imported.Add(map.Level, map);
             underkeepAutomatic = true;
@@ -1220,6 +1499,7 @@ public partial class MainWindow : Window
         underkeepPosition = null;
         underkeepLiveLevel = 0;
         underkeepSavedLevel = current;
+        underkeepBoundProfile = preview.GetValueOrDefault(current)?.NoteProfile;
         underkeepAppliedFog = null;
         underkeepConnection?.ResetFog();
         imported = preview;
@@ -1265,23 +1545,9 @@ public partial class MainWindow : Window
             return;
         scanningGrimrock = true;
         nextGrimrockScan = DateTime.UtcNow.AddSeconds(2);
-        var previous = grimrockStamp;
         try
         {
-            var result = await Task.Run(() =>
-            {
-                bool sequel = ProcessRunning("grimrock2");
-                bool running = sequel || ProcessRunning("grimrock");
-                string folder = sequel ? Grimrock2Save.SaveFolder : GrimrockSave.SaveFolder;
-                if (!running || !Directory.Exists(folder))
-                    return (running, previous, (GrimrockSave.Snapshot?)null);
-                var file = Directory.EnumerateFiles(folder, "*.sav").Select(path => new FileInfo(path))
-                    .OrderByDescending(info => info.LastWriteTimeUtc).FirstOrDefault();
-                if (file == null)
-                    return (running, previous, (GrimrockSave.Snapshot?)null);
-                var stamp = (file.FullName, file.LastWriteTimeUtc, file.Length);
-                return (running, stamp, stamp == previous ? null : GrimrockSave.Load(file.FullName));
-            });
+            bool running = await Task.Run(() => ProcessRunning("grimrock2") || ProcessRunning("grimrock"));
             if (!CanUseGrimrockAutomatically)
                 return;
             if (IsGrimrockViewBusy)
@@ -1289,12 +1555,13 @@ public partial class MainWindow : Window
                 nextGrimrockScan = default;
                 return;
             }
-            if (!result.running)
+            if (!running)
             {
-                grimrockStamp = default;
                 if (!grimrockAutomatic)
                     return;
                 grimrockAutomatic = false;
+                KeepGrimrockOneDraft();
+                grimrockOneOrigin=null;
                 grimrockConnection?.Dispose();
                 grimrockConnection = null;
                 grimrockLive = null;
@@ -1304,17 +1571,6 @@ public partial class MainWindow : Window
                 DemoButton.Content = Ui("Beispielkarte", "Example map");
                 UpdateLevels();
                 Refresh();
-            }
-            else if (result.Item3 is { } snapshot)
-            {
-                grimrockStamp = result.Item2;
-                if (grimrockConnection != null && grimrockConnection.SecondGame != snapshot.Maps[snapshot.Level].Grimrock2)
-                {
-                    grimrockConnection?.Dispose();
-                    grimrockConnection = null;
-                    grimrockLive = null;
-                }
-                ShowGrimrock(snapshot);
             }
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException
@@ -1340,7 +1596,8 @@ public partial class MainWindow : Window
     {
         if (grimrockConnection != null)
         {
-            if (grimrockConnection.Read() is { } sample)
+            if (grimrockConnection.Read() is { } sample &&
+                !(sample.SecondGame && (string.IsNullOrWhiteSpace(sample.Title) || sample.Title=="Unnamed")))
             {
                 lastGrimrockSample = DateTime.UtcNow;
                 if (!grimrockAutomatic)
@@ -1400,10 +1657,20 @@ public partial class MainWindow : Window
     private void ApplyGrimrockLive(GrimrockLive.Sample sample)
     {
         var previous = grimrockLive;
-        bool sameGrid = previous?.Level == sample.Level && previous.SecondGame == sample.SecondGame
-            && previous.Region == sample.Region && (sample.SecondGame
-                ? previous.Cells.AsSpan().SequenceEqual(sample.Cells)
-                : GrimrockSave.SameVisibleGrid(previous.Cells, sample.Cells))
+        if(previous==null || previous.SecondGame!=sample.SecondGame || previous.PartyIdentity!=sample.PartyIdentity)
+        {
+            CloseImportedLibrary();
+            CloseFieldPanel();
+            StartGrimrockOneSession(sample);
+            imported?.Clear();
+            previous=null;
+        }
+        PollGrimrockOneCheckpoints(sample);
+        bool sameLiveMap = previous?.MapIdentity == sample.MapIdentity && previous.Level == sample.Level
+            && previous.SecondGame == sample.SecondGame && previous.Region == sample.Region;
+        bool sameGrid = sameLiveMap && (sample.SecondGame
+                ? previous!.Cells.AsSpan().SequenceEqual(sample.Cells)
+                : GrimrockSave.SameVisibleGrid(previous!.Cells, sample.Cells))
             && previous.Features.AsSpan().SequenceEqual(sample.Features);
         if (sameGrid && previous!.Block == sample.Block && previous.Facing == sample.Facing
             && imported?.GetValueOrDefault(sample.Level)?.PreviewParty == sample.Block)
@@ -1445,6 +1712,8 @@ public partial class MainWindow : Window
             foreach (var feature in sample.Features)
                 feature.AddTo(replacement);
             RestoreNotes(NoteStore(replacement), sample.Level, replacement);
+            if (sameLiveMap && current != null && current.Tiles.IsSubsetOf(replacement.Tiles))
+                Overview.ContinueLiveFixtureHistory(current, replacement);
             imported[sample.Level] = replacement;
             current = replacement;
         }
@@ -1469,12 +1738,12 @@ public partial class MainWindow : Window
 
     private void ToggleMapAppearance(object sender, RoutedEventArgs e)
     {
-        bool open = MapAppearancePanel.Visibility != Visibility.Visible;
-        MapAppearancePanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        if (open) CloseGameOptions();
-        if (open && MoreToolbarPanel.Visibility == Visibility.Visible)
+        bool open = !MapAppearanceDrawer.Expanded;
+        MapAppearanceDrawer.SetExpanded(open);
+        if (open) CloseGameOptions(animate: true);
+        if (open && MoreToolbarDrawer.Expanded)
         {
-            MoreToolbarPanel.Visibility = Visibility.Collapsed;
+            MoreToolbarDrawer.SetExpanded(false);
             UpdateMoreToolbarButton();
         }
         UpdateAppearanceButton();
@@ -1483,7 +1752,7 @@ public partial class MainWindow : Window
     private string Ui(string german, string english) => settings.EnglishUi ? english : german;
 
     private void UpdateAppearanceButton() => MapAppearanceButton.Content =
-        Ui("Darstellung", "Appearance") + (MapAppearancePanel.Visibility == Visibility.Visible ? " ▴" : " ▾");
+        Ui("Darstellung", "Appearance") + (MapAppearanceDrawer.Expanded ? " ▴" : " ▾");
 
     private void ChangeUiLanguage(object sender, SelectionChangedEventArgs e)
     {
@@ -1503,7 +1772,8 @@ public partial class MainWindow : Window
         Overview.EnglishUi = settings.EnglishUi;
         displayedLegend = null;
         for (int i = 0; i < NoteCategory.Items.Count; i++)
-            ((ComboBoxItem)NoteCategory.Items[i]).Content = NoteCategoryLabel(NoteCategories[i], settings.EnglishUi);
+            ((ComboBoxItem)NoteCategory.Items[i]).Content = i == 0 ? Ui("Notizsymbol", "Note icon")
+                : NoteCategoryLabel(NoteCategories[i], settings.EnglishUi);
         System.Windows.Automation.AutomationProperties.SetName(NoteCategory, Ui("Notizkategorie", "Note category"));
         System.Windows.Automation.AutomationProperties.SetName(Note, Ui("Kartennotiz", "Map note"));
         System.Windows.Automation.AutomationProperties.SetName(EricNote, Ui("Hinweis aus Erics Kartenbuch", "Hint from Eric's map book"));
@@ -1535,9 +1805,12 @@ public partial class MainWindow : Window
         DungeonFogToggle.ToolTip = Ui("Unerforschte Bereiche mit ruhigem Nebel abdunkeln.",
             "Darken unexplored areas with still fog.");
         UpdatePresetStatus();
+        UpdateMapperUpdateButton();
         MapperInfoButton.ToolTip = Ui("Funktionen, Spiele und Version anzeigen", "View features, supported games and version");
         if (changed) mapperInfo?.SetLanguage(settings.EnglishUi);
         if (changed) loreItemHelp?.SetLanguage(settings.EnglishUi);
+        if (changed) eobSpellLibrary?.SetLanguage(settings.EnglishUi);
+        if (changed) darkMoonItemGuide?.SetLanguage(settings.EnglishUi);
         HelpButton.Content = Ui("_Hilfe", "_Help");
         HelpButton.ToolTip = Ui("Bedienungsanleitung öffnen", "Open the user guide");
         LibraryButton.Content = Ui("Kartenbibliothek", "Map library");
@@ -1559,7 +1832,7 @@ public partial class MainWindow : Window
         UpdateExplorationLabels();
         DetailViewButton.Content = Ui("Nahansicht", "Close view");
         DetailViewButton.ToolTip = Ui("Den Kartenausschnitt in gut lesbarer Größe anzeigen", "Show a readable section of the map");
-        RemoveNoteButton.Content = Ui("Marker entfernen", "Remove marker");
+        RemoveNoteButton.Content = Ui("Notiztext löschen", "Delete note text");
         LayoutButton.Content = compact ? Ui("Breites Fenster", "Wide window") : Ui("Kompakt", "Compact");
         PinButton.Content = Topmost ? Ui("Angeheftet", "Pinned") : Ui("Vordergrund", "Always on top");
         DemoButton.Content = loreLiveMode ? Ui("Lands of Lore trennen", "Disconnect Lands of Lore")
@@ -1884,16 +2157,19 @@ public partial class MainWindow : Window
         {
             symbols = 0;
         }
-        else if (demo)
+        else if (demo || HasLiveEobNotes)
         {
+            // A live EOB legend belongs to the displayed map. A cumulative flag
+            // would retain exits after rewinding and obstacles after breaking them.
             symbols = MapCanvas.ObservedSymbols(Overview.Map);
             if (Overview.Party >= 0)
                 symbols |= MapCanvas.PartyLegend;
         }
         else if (imported != null)
         {
-            symbols = Overview.Map is { Underkeep: true } underkeepMap
-                ? MapCanvas.ObservedSymbols(underkeepMap)
+            symbols = Overview.Map is { Underkeep: true } or { Grimrock: true } ||
+                Overview.Map.NoteProfile is SchicksalsklingeDosLive.Profile or SternenschweifDosLive.Profile or RivaDosLive.Profile
+                ? MapCanvas.ObservedSymbols(Overview.Map)
                 : imported.Values.Aggregate(0UL, (found, map) => found | MapCanvas.ObservedSymbols(map));
             if (Overview.Party >= 0)
                 symbols |= MapCanvas.PartyLegend;
@@ -1907,22 +2183,33 @@ public partial class MainWindow : Window
             symbols = CurrentExploration.DiscoveredSymbols;
         }
         var lorePlaces=Overview.VisibleLorePlaces();
-        if (displayedLegend == symbols && displayedLorePlaces.AsSpan().SequenceEqual(lorePlaces))
+        var terraGate = MapCanvas.TerraGateLegendStates(Overview.Map)
+            .Aggregate(MapCanvas.ShowsOpenedTerraWall(Overview.Map) ? 4 : 0, (mask, gate) => mask | (gate == DungeonEdge.DoorOpen ? 2 : 1));
+        bool starDoubleLock=SternenschweifForgeSymbols.ShowsDoubleLock(Overview.Map);
+        var rivaObstacles=Overview.RivaObstacleLegend();
+        int mmReferenceEdges=MapCanvas.VisibleMmReferenceEdgeMask(Overview.Map);
+        if (displayedLegend == symbols && displayedMmReferenceEdges==mmReferenceEdges && displayedTerraGate == terraGate && displayedStarDoubleLock==starDoubleLock &&
+            displayedRivaObstacleLegend.AsSpan().SequenceEqual(rivaObstacles) &&
+            displayedLorePlaces.AsSpan().SequenceEqual(lorePlaces))
             return;
         displayedLegend = symbols;
+        displayedMmReferenceEdges = mmReferenceEdges;
+        displayedStarDoubleLock=starDoubleLock;
+        displayedRivaObstacleLegend=rivaObstacles;
+        displayedTerraGate = terraGate;
         displayedLorePlaces = lorePlaces;
         Legend.Children.Clear();
         Overview.PopulateLegend(Legend, symbols);
     }
 
     private void ToggleLegend(object sender, RoutedEventArgs e) =>
-        Legend.Visibility = Legend.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        LegendDrawer.SetExpanded(!LegendDrawer.Expanded);
 
     private void ToggleLayout(object sender, RoutedEventArgs e) => SetLayout(!compact, true);
     private void SetLayout(bool compactMode, bool resize)
     {
         compact = compactMode;
-        Legend.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        LegendDrawer.SetExpanded(!compact, animate: resize);
         LayoutButton.Content = compact ? Ui("Breites Fenster", "Wide window") : Ui("Kompakt", "Compact");
         if (resize && WindowState == WindowState.Normal)
         {
@@ -2088,30 +2375,24 @@ public partial class MainWindow : Window
 
     private void ChangeNoteCategory(object sender, SelectionChangedEventArgs e)
     {
-        if (updatingNote || Note?.IsEnabled != true || Note.IsReadOnly || NoteCategory.SelectedIndex < 0)
+        if (updatingNote || NoteCategory?.IsEnabled != true || NoteCategory.SelectedIndex < 0)
             return;
         SetTileCategory(selectedLevel, selected, NoteCategory.SelectedIndex);
     }
+
+    private static bool HasPersonalNoteMarker(LevelMap map, int block) =>
+        map.Categories.ContainsKey(block) || map.Notes.ContainsKey(block);
 
     private bool SetTileCategory(int level, int block, int categoryIndex)
     {
         if (level == Grimrock2Save.WorldMapLevel || MapForLevel(level) is not { } map
             || !map.Tiles.Contains(block) || categoryIndex < 0 || categoryIndex >= NoteCategories.Length)
             return false;
-        string key = NoteKey(map, level, block);
-        if (categoryIndex == 0)
-        {
-            map.Categories.Remove(block);
-            if (!demo) NoteStore(map).Categories.Remove(key);
-        }
-        else
-        {
-            string category = NoteCategories[categoryIndex];
-            if (!map.HasVisibleNotes)
-                settings.HideNotes = false;
-            map.Categories[block] = category;
-            if (!demo) NoteStore(map).Categories[key] = category;
-        }
+        string category = NoteCategories[categoryIndex];
+        if (!map.HasVisibleNotes)
+            settings.HideNotes = false;
+        map.Categories[block] = category;
+        if (!demo) NoteStore(map).Categories[NoteKey(map, level, block)] = category;
         Overview.InvalidateVisual();
         ApplyNotesVisibility();
         RefreshLegend();
@@ -2120,6 +2401,14 @@ public partial class MainWindow : Window
         UpdateNoteSearch();
         if (!demo)
         {
+            if (ReferenceEquals(NoteStore(map),rivaNotes)) rivaNotesDirty=true;
+            if (ReferenceEquals(NoteStore(map),starNotes)) starNotesDirty=true;
+            if (ReferenceEquals(NoteStore(map),bladeNotes)) bladeNotesDirty=true;
+            if (map.Grimrock && grimrockAutomatic)
+            {
+                grimrockOneNotesBound=false;
+                UpdateGrimrockOneNoteControls((GrimrockOneHelpLevel??GrimrockTwoHelpLevel).HasValue);
+            }
             if (ReferenceEquals(NoteStore(map), eobNotes))
                 RememberEobDraft(replaceEmpty: true);
             Persist();
@@ -2130,7 +2419,7 @@ public partial class MainWindow : Window
     private void UpdateRemoveNoteButton(LevelMap? map)
     {
         RemoveNoteButton.Visibility = Note.IsEnabled && !Note.IsReadOnly && map != null
-            && (map.Notes.ContainsKey(selected) || map.Categories.ContainsKey(selected))
+            && map.Notes.ContainsKey(selected)
             ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -2138,17 +2427,28 @@ public partial class MainWindow : Window
     {
         if (!Note.IsEnabled || Note.IsReadOnly)
             return;
-        var map = MapForLevel(selectedLevel);
-        if (map == null)
+        RemovePersonalNote(selectedLevel, selected, removeMarker: false);
+    }
+
+    private void DeletePersonalMarker(int level, int block) => RemovePersonalNote(level, block, removeMarker: true);
+
+    private void RemovePersonalNote(int level, int block, bool removeMarker)
+    {
+        if (level == Grimrock2Save.WorldMapLevel || MapForLevel(level) is not { } map || !map.Tiles.Contains(block))
             return;
-        map.Notes.Remove(selected);
-        map.Categories.Remove(selected);
+        if (!removeMarker && map.Notes.ContainsKey(block))
+            PreserveNoteMarker(map, level, block);
+        map.Notes.Remove(block);
+        if (removeMarker) map.Categories.Remove(block);
         if (!demo)
         {
-            string key = NoteKey(map, selectedLevel, selected);
+            string key = NoteKey(map, level, block);
             var store = NoteStore(map);
             store.Notes.Remove(key);
-            store.Categories.Remove(key);
+            if (removeMarker) store.Categories.Remove(key);
+            if (ReferenceEquals(store,rivaNotes)) rivaNotesDirty=true;
+            if (ReferenceEquals(store,starNotes)) starNotesDirty=true;
+            if (ReferenceEquals(store,bladeNotes)) bladeNotesDirty=true;
             if (ReferenceEquals(store, eobNotes))
                 RememberEobDraft(replaceEmpty: true);
             Persist();
@@ -2160,6 +2460,12 @@ public partial class MainWindow : Window
         Overview.InvalidateVisual();
     }
 
+    private void PreserveNoteMarker(LevelMap map, int level, int block)
+    {
+        if (map.Categories.TryAdd(block, NoteCategories[0]) && !demo)
+            NoteStore(map).Categories[NoteKey(map, level, block)] = NoteCategories[0];
+    }
+
     private bool RememberTransition(DungeonPosition next, bool wasLive)
     {
         if (!wasLive || position == null || !maps.TryGetValue(position.Level, out var previousMap))
@@ -2168,13 +2474,24 @@ public partial class MainWindow : Window
         int distance = Math.Abs(next.Block % 32 - position.Block % 32) + Math.Abs(next.Block / 32 - position.Block / 32);
         if (next.Level == position.Level && (type != DungeonTileFeature.Teleporter || distance <= 1))
             return false;
-        if (type is not (DungeonTileFeature.StairsUp or DungeonTileFeature.StairsDown or DungeonTileFeature.Teleporter))
+        if (game == Game.Gates && !GatesDosMap.IsKnownPassage(position, next))
+            return false;
+        if (type == DungeonTileFeature.AreaExit)
+        {
+            // An exit marker alone does not prove which destination a script took.
+            if (!(game == Game.DarkMoon && DarkMoonPublicExits.IsVerifiedTransition(position, next)
+                || game == Game.BookOne && BookOneDosMap.IsKnownPassage(position, next)
+                || game == Game.Gates && GatesDosMap.IsKnownPassage(position, next)))
+                return false;
+        }
+        else if (type is not (DungeonTileFeature.StairsUp or DungeonTileFeature.StairsDown or DungeonTileFeature.Teleporter))
             return false;
         string key = $"{position.Level}:{position.Block}";
         var destination = new TransitionTarget(next.Level, next.Block);
-        if (CurrentExploration.Transitions.GetValueOrDefault(key) == destination)
+        var links = HasLiveEobNotes ? eobLiveTransitions : ClassicActiveNotes.Transitions;
+        if (links.GetValueOrDefault(key) == destination)
             return false;
-        CurrentExploration.Transitions[key] = destination;
+        links[key] = destination;
         return true;
     }
 
@@ -2202,10 +2519,15 @@ public partial class MainWindow : Window
     {
         updatingNote = true;
         var map = MapForLevel(selectedLevel);
-        Note.IsEnabled = map != null && selected >= 0 && map.Tiles.Contains(selected);
+        bool explored = map != null && selected >= 0 && map.Tiles.Contains(selected);
         Note.IsReadOnly = selectedLevel == Grimrock2Save.WorldMapLevel;
-        NoteCategory.IsEnabled = Note.IsEnabled && !Note.IsReadOnly;
-        NoteCategory.SelectedIndex = Math.Max(0, Array.IndexOf(NoteCategories, map?.Categories.GetValueOrDefault(selected)));
+        Note.IsEnabled = explored && (Note.IsReadOnly
+            ? !string.IsNullOrWhiteSpace(map!.ReferenceNote(selected, settings.EnglishNotes))
+            : HasPersonalNoteMarker(map!, selected));
+        Note.Visibility = Note.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
+        NoteCategory.IsEnabled = explored && !Note.IsReadOnly;
+        NoteCategory.SelectedIndex = explored && HasPersonalNoteMarker(map!, selected)
+            ? Math.Max(0, MarkerCategoryId(map!.Categories.GetValueOrDefault(selected))) : -1;
         UpdateRemoveNoteButton(map);
         var transition = SelectedTransition();
         TransitionButton.Visibility = transition == null && !IsVertigoEntrance ? Visibility.Collapsed : Visibility.Visible;
@@ -2213,20 +2535,21 @@ public partial class MainWindow : Window
             TransitionButton.Content = Ui("Vertigo ansehen", "View Vertigo");
         else if (transition != null)
             TransitionButton.Content = Ui($"Zum Ziel · Ebene {transition.Level}", $"Go to destination · Level {transition.Level}");
-        Selection.Text = Note.IsEnabled
+        Selection.Text = explored
             ? $"{MapLabel(selectedLevel)} · {Ui("Feld", "Tile")} {Coordinates(selectedLevel, selected)}"
             : Ui("Wähle ein erkundetes Feld.", "Select an explored tile.");
-        if (Note.IsEnabled && map != null)
+        if (explored && map != null)
         {
-            var floor = map.Floor(selected);
-            if (floor != DungeonTileFeature.None)
-                Selection.Text += " · " + FloorName(floor);
-            var features = Enumerable.Range(0, 4).Select(side => map.Wall(selected, side)).Distinct()
-                .Where(feature => feature != DungeonWallFeature.None).Select(WallName).Distinct();
+            var floor = MapSymbolLabels.Floor(map.Floor(selected), settings.EnglishUi);
+            if (floor.Length != 0)
+                Selection.Text += " · " + floor;
+            var features = Enumerable.Range(0, 4)
+                .Select(side => MapSymbolLabels.Wall(map.Wall(selected, side), settings.EnglishUi))
+                .Where(label => label.Length != 0).Distinct();
             foreach (string feature in features)
                 Selection.Text += " · " + feature;
         }
-        EricNote.Text = Note.IsEnabled && map?.HasReferenceNotes == true ? map.ReferenceNote(selected, settings.EnglishNotes) : null;
+        EricNote.Text = explored && map?.HasReferenceNotes == true ? map.ReferenceNote(selected, settings.EnglishNotes) : null;
         EricNote.Visibility = string.IsNullOrWhiteSpace(EricNote.Text) ? Visibility.Collapsed : Visibility.Visible;
         if (EricNote.Visibility == Visibility.Visible)
             EricNote.Text = map!.ReferenceLabel + " · " + EricNote.Text;
@@ -2240,11 +2563,13 @@ public partial class MainWindow : Window
         if (updatingNote || Note?.IsEnabled != true || Note.IsReadOnly)
             return;
         var map = MapForLevel(selectedLevel);
-        if (map == null)
+        if (map == null || !HasPersonalNoteMarker(map, selected))
             return;
         string key = NoteKey(map, selectedLevel, selected);
         if (string.IsNullOrWhiteSpace(Note.Text))
         {
+            if (map.Notes.ContainsKey(selected))
+                PreserveNoteMarker(map, selectedLevel, selected);
             map.Notes.Remove(selected);
             if (!demo) NoteStore(map).Notes.Remove(key);
         }
@@ -2263,6 +2588,14 @@ public partial class MainWindow : Window
 
         if (!demo)
         {
+            if (ReferenceEquals(NoteStore(map),rivaNotes)) rivaNotesDirty=true;
+            if (ReferenceEquals(NoteStore(map),starNotes)) starNotesDirty=true;
+            if (ReferenceEquals(NoteStore(map),bladeNotes)) bladeNotesDirty=true;
+            if (map.Grimrock && grimrockAutomatic)
+            {
+                grimrockOneNotesBound=false;
+                UpdateGrimrockOneNoteControls((GrimrockOneHelpLevel??GrimrockTwoHelpLevel).HasValue);
+            }
             if (ReferenceEquals(NoteStore(map), eobNotes))
                 RememberEobDraft(replaceEmpty: true);
             Persist();
@@ -2271,6 +2604,15 @@ public partial class MainWindow : Window
 
     private Exploration NoteStore(LevelMap map)
     {
+        if (map.Underkeep && underkeepAutomatic && map.NoteProfile == null) return underkeepDraftNotes;
+        if (map.Grimrock && grimrockAutomatic) return grimrockOneNotes;
+        if (map.NoteProfile == LandsOfLoreSave.Profile) return loreSessionNotes;
+        if (map.NoteProfile == RivaDosLive.Profile && riva?.TracksCheckpoints==true) return rivaNotes;
+        if (map.NoteProfile == SternenschweifDosLive.Profile && star?.TracksCheckpoints==true) return starNotes;
+        if (map.NoteProfile == SchicksalsklingeDosLive.Profile && schick?.TracksCheckpoints==true) return bladeNotes;
+        if ((game is (Game.BookOne or Game.Gates or Game.Mm3) || IsXeenDosRun) &&
+            ReferenceEquals(maps.GetValueOrDefault(map.Level), map))
+            return ClassicActiveNotes;
         string? key = map.NoteProfile ?? (map.Underkeep ? "Underkeep" : map.Grimrock2 ? "Grimrock2" : map.Grimrock ? "Grimrock" : null);
         if (key == null)
             return HasLiveEobNotes && maps.GetValueOrDefault(map.Level) == map ? eobNotes : CurrentExploration;
@@ -2314,27 +2656,47 @@ public partial class MainWindow : Window
         }
     }
 
+    private static SavedLevel CaptureExploredLevel(LevelMap map)
+    {
+        var saved = new SavedLevel { Width = map.Width, Tiles = map.Tiles.OrderBy(tile => tile).ToArray() };
+        foreach (int block in saved.Tiles)
+        {
+            var floor = map.Floor(block);
+            if (floor != DungeonTileFeature.None)
+                saved.Floors[block] = floor;
+            for (int side = 0; side < 4; side++)
+            {
+                int key = block * 4 + side;
+                var edge = map.Edge(block, side);
+                var wall = map.Wall(block, side);
+                // Older archive records do not distinguish a Terra grate from
+                // a door. Keep traversability, without inventing a saved sprite.
+                if (MapCanvas.IsTerraPortcullis(map, block, side))
+                    edge = edge == DungeonEdge.DoorOpen ? DungeonEdge.Open : DungeonEdge.Wall;
+                if (edge != DungeonEdge.Open)
+                    saved.Edges[key] = edge;
+                if (wall != DungeonWallFeature.None)
+                    saved.Walls[key] = wall;
+            }
+        }
+        return saved;
+    }
+
     private void SaveExploration()
     {
         foreach (var (level, map) in maps)
         {
-            var saved = new SavedLevel { Width = map.Width, Tiles = map.Tiles.OrderBy(tile => tile).ToArray() };
-            foreach (int block in saved.Tiles)
-            {
-                var floor = map.Floor(block);
-                if (floor != DungeonTileFeature.None)
-                    saved.Floors[block] = floor;
-                for (int side = 0; side < 4; side++)
-                {
-                    int key = block * 4 + side;
-                    var edge = map.Edge(block, side);
-                    var wall = map.Wall(block, side);
-                    if (edge != DungeonEdge.Open)
-                        saved.Edges[key] = edge;
-                    if (wall != DungeonWallFeature.None)
-                        saved.Walls[key] = wall;
-                }
-            }
+            // Legacy checkpoints may restore only tile footprints, without an
+            // independently verified door state for the archived area.
+            if (map.CheckpointFixturesUnavailable) continue;
+            var saved = CaptureExploredLevel(map);
+            if (game == Game.BookOne && bookOneProcessKey != null)
+                BookOneDraft.Maps[level] = CaptureExploredLevel(map);
+            if (game == Game.Gates && gatesProcessKey != null && !classicUnverifiedLevels.Contains(level))
+                GatesDraft.Maps[level] = CaptureExploredLevel(map);
+            if (game == Game.Mm3 && mm3ProcessKey != null && !classicUnverifiedLevels.Contains(level))
+                Mm3Draft.Maps[level] = CaptureExploredLevel(map);
+            if (UsesXeenDraft && !classicUnverifiedLevels.Contains(level)) XeenDraft.Maps[level] = CaptureExploredLevel(map);
             // The archive is an explicit historical view, not an input to an authoritative live snapshot.
             // Retain already archived tiles and their geometry when a game reload hides them again.
             if (CurrentExploration.Maps.TryGetValue(level, out var archived) && archived.Width == saved.Width)
@@ -2370,28 +2732,6 @@ public partial class MainWindow : Window
         catch (UnauthorizedAccessException) { Status.Text = "Die Einstellungen konnten nicht gespeichert werden."; }
         return false;
     }
-
-    private string FloorName(DungeonTileFeature feature) => feature switch
-    {
-        DungeonTileFeature.StairsUp => Ui("Treppe nach oben", "Stairs up"),
-        DungeonTileFeature.StairsDown => Ui("Treppe nach unten", "Stairs down"),
-        DungeonTileFeature.PressurePlate => Ui("Druckplatte", "Pressure plate"),
-        DungeonTileFeature.Pit => Ui("Fallgrube", "Pit"),
-        DungeonTileFeature.Teleporter => Ui("Teleporter", "Teleporter"),
-        _ => Ui("Kraftwand", "Wall of force")
-    };
-    private string WallName(DungeonWallFeature feature) => feature switch
-    {
-        DungeonWallFeature.Niche => Ui("Wandnische", "Wall niche"),
-        DungeonWallFeature.InteractiveObject => Ui("Wandobjekt", "Wall object"),
-        DungeonWallFeature.Inscription => Ui("Inschrift", "Inscription"),
-        DungeonWallFeature.DrainGrate => Ui("Abflussrost", "Drain grate"),
-        DungeonWallFeature.StonePortal => Ui("Steinportal", "Stone portal"),
-        DungeonWallFeature.Keyhole => Ui("Schlüsselloch", "Keyhole"),
-        DungeonWallFeature.DoorButton => Ui("Türknopf", "Door button"),
-        DungeonWallFeature.WallButton => Ui("Wandknopf", "Wall button"),
-        _ => Ui("Hebel", "Lever")
-    };
 
     internal sealed class SavedLevel
     {
@@ -2436,9 +2776,22 @@ public partial class MainWindow : Window
         public bool UsePresetMapSymbols { get; set; }
         public Dictionary<int, int?>? MarkerToolStyles { get; set; }
         public bool EnglishNotes { get; set; }
+        public string? LastMapperUpdateReminderVersion { get; set; }
+        public DateTimeOffset? LastMapperUpdateReminderUtc { get; set; }
         public bool EnglishUi { get; set; } = true;
+        public bool RivaCompanionDungeonMap { get; set; }
+        public bool ThorwalCityPlan { get; set; }
+        public bool MmTownPlan { get; set; }
         public double NoteFontSize { get; set; } = 14;
         public Dictionary<string, Exploration> OtherGames { get; set; } = new();
+        public string? BookOneDraftProcessKey { get; set; }
+        public string? GatesDraftProcessKey { get; set; }
+        public string? Mm3DraftProcessKey { get; set; }
+        public string? XeenDraftProcessKey { get; set; }
+        public Dictionary<string, Exploration> XeenCheckpoints { get; set; } = new();
+        public Dictionary<string, Exploration> Mm3Checkpoints { get; set; } = new();
+        public Dictionary<string, Exploration> GatesCheckpoints { get; set; } = new();
+        public Dictionary<string, int> GatesCheckpointLocations { get; set; } = new();
         public Dictionary<string, Exploration> EobSaveNotes { get; set; } = new();
         public Dictionary<string, EobMapCheckpoint> EobSaveMaps { get; set; } = new();
         public Dictionary<string, Exploration> EobNoteDrafts { get; set; } = new();

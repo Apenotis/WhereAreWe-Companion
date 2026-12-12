@@ -122,6 +122,11 @@ internal static class NoteLanguageChecks
                 "Switching back restores the original labels.");
             Require(MainWindow.NoteCategoryLabel("Unbekannter eigener Schlüssel", true) == "Unbekannter eigener Schlüssel",
                 "Unknown category strings must be left alone.");
+            var oldNoteMenu = window.BuildMarkerMenu(map.Level,uncategorized)!;
+            var clearText = oldNoteMenu.Items.OfType<MenuItem>().Single(item => (string)item.Header=="Notiztext löschen");
+            clearText.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Require(!map.Notes.ContainsKey(uncategorized) && MainWindow.MarkerCategoryId(map.Categories[uncategorized])==0,
+                "Deleting old unclassified text keeps its replacement note icon.");
 
             string Category() => (string)((ComboBoxItem)picker.SelectedItem).Content;
         }

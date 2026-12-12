@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System.IO;
 using System.Windows;
 using Microsoft.Win32;
@@ -10,6 +10,75 @@ public partial class MainWindow
     private string? landsOfLoreDataFolder;
     private bool landsOfLoreScummVm;
     private int[]? loreImportedInventory;
+    private LandsOfLoreSave.Snapshot? loreHelpSnapshot;
+    private LandsOfLoreHelpWindow? loreGameHelp;
+
+    private (int Area,string Title,int Party) LoreHelpArea()
+    {
+        int area = loreLiveMode ? loreLiveArea : loreHelpSnapshot?.Area ?? Overview.Map?.Level ?? 0;
+        var map = imported?.GetValueOrDefault(area) ?? (Overview.Map?.Level == area ? Overview.Map : null);
+        return (area,map?.LocalTitle(settings.EnglishUi) ?? Ui($"Gebiet {area}",$"Area {area}"),map?.PreviewParty ?? -1);
+    }
+
+    private int[]? ReadLoreHelpSpellbook() =>
+        loreLiveMode
+            ? (!loreMissing && loreScummLive?.TryReadSpellbook(out var ids)==true ? ids : null)
+            : loreHelpSnapshot?.KnownSpells;
+
+    private LoreHelpProgress ReadLoreHelpProgress()
+    {
+        if(loreLiveMode && loreMissing) return LoreHelpProgress.None;
+        var progress=loreLiveMode
+            ? loreScummLive?.ReadHelpProgress(loreLast) ?? loreDosLive?.ReadHelpProgress(loreLast) ?? LoreHelpProgress.None
+            : loreHelpSnapshot?.HelpProgress ?? LoreHelpProgress.None;
+        int area=loreLiveMode?loreLiveArea:loreHelpSnapshot?.Area??0;
+        if(!LandsOfLoreHelpProgress.UsesInventory(area)) return progress;
+        var items=loreLiveMode?ReadLoreInventory():loreHelpSnapshot?.Inventory;
+        return LandsOfLoreHelpProgress.WithPossession(area,progress,items);
+    }
+
+    private void OpenLoreGameHelp(object sender, RoutedEventArgs e)
+    {
+        if (ActiveGameOptionsProfile != LandsOfLoreSave.Profile) return;
+        if (loreGameHelp is { } existing) { RestoreHelpWindow(existing); return; }
+        var help=new LandsOfLoreHelpWindow(settings.EnglishUi,ReadLoreHelpSpellbook,ShowLoreHintFocus,()=>Overview.SetLoreHintFocus(null),ChooseLoreRouteExit,ReadLoreHelpProgress) { Owner=this };
+        loreGameHelp=help;
+        help.Closed+=(_,_)=>loreGameHelp=null;
+        UpdateLoreHelpContext(true);
+        help.Show();
+    }
+
+    private LoreHintMarkResult ShowLoreHintFocus(LoreHintFocus focus)
+    {
+        if(ActiveGameOptionsProfile!=LandsOfLoreSave.Profile || LoreHelpArea().Area!=focus.Area ||
+            imported?.GetValueOrDefault(focus.Area) is not { Width:32 } map) return LoreHintMarkResult.None;
+        int[] visible=focus.DiscoveredTiles(map.Tiles);
+        int[] fog=focus.FogTiles(map.Tiles);
+        if(visible.Length==0 && fog.Length==0) return LoreHintMarkResult.None;
+        if(Overview.Map?.Level!=focus.Area) Levels.SelectedIndex=0;
+        if(Overview.Map?.Level!=focus.Area) return LoreHintMarkResult.None;
+        StopFollowing();
+        Overview.SetLoreHintFocus(focus);
+        // Center the requested fog marker, or the explored part of the selection.
+        var target=fog.Length>0?fog:visible;
+        double x=target.Average(t=>t%32), y=target.Average(t=>t/32);
+        Overview.CenterTile(target.MinBy(t=>Math.Pow(t%32-x,2)+Math.Pow(t/32-y,2)));
+        return fog.Length>0?LoreHintMarkResult.ThroughFog:LoreHintMarkResult.Explored;
+    }
+
+    private int? ChooseLoreRouteExit(int area,IReadOnlyList<int> exits)
+    {
+        if(LoreHelpArea().Area!=area || imported?.GetValueOrDefault(area) is not { } map) return null;
+        return LandsOfLoreHelpRoutes.SelectKnownExit(exits,map.Tiles,map.PreviewParty);
+    }
+
+    private void UpdateLoreHelpContext(bool active)
+    {
+        if (loreGameHelp is not { } help) return;
+        if (!active) { help.Close(); return; }
+        var (area,title,party)=LoreHelpArea();
+        help.SetContext(settings.EnglishUi,area,title,party);
+    }
 
     private async void OpenLandsOfLoreSave(object sender, RoutedEventArgs e)
     {
@@ -125,6 +194,8 @@ public partial class MainWindow
         StopFollowing();
         underkeepAutomatic = false;
         grimrockAutomatic = false;
+        loreSessionNotes = LoreNoteCheckpoints.Load(snapshot.NotesCheckpoint);
+        loreHelpSnapshot=snapshot;
         landsOfLoreScummVm = snapshot.ScummVm;
         imported = snapshot.Maps;
         foreach (var (level,map) in imported)

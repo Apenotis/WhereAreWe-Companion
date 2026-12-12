@@ -39,6 +39,13 @@ internal static class DemoMapChecks
             Require(canvas.CanJumpTransition?.Invoke(stairs) == true && canvas.CanJumpTransition?.Invoke(teleporter) == true,
                 "Both upper-level travel glyphs must be clickable.");
             Capture("Beispielkarte-Kalkstein.png", window);
+            var preset = (ComboBox)window.FindName("PalettePicker");
+            int oldPreset = preset.SelectedIndex;
+            preset.SelectedIndex = 6;
+            Require(canvas.UsesQuillWalls && canvas.ObjectStyle("lever") == 8 && canvas.ObjectStyle("button") == 8,
+                "Federstein must show the revised lever and button on the real demo map.");
+            Capture("Beispielkarte-Federstein.png", window);
+            preset.SelectedIndex = oldPreset;
 
             var go = typeof(MainWindow).GetMethod("FollowMapTransition", BindingFlags.Instance | BindingFlags.NonPublic)!;
             Require((bool)go.Invoke(window, [stairs])!, "Clicking the stairs must reach the archive.");

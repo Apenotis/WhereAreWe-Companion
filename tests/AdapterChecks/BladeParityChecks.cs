@@ -19,6 +19,22 @@ internal static class BladeParityChecks
     }
 
 
+    internal static void LiveSymbols(int area)
+    {
+        using var session=SchicksalsklingeDosLive.Connect()??throw new InvalidOperationException("No single test game.");
+        if(!session.TryRead(out var s)||s==null||s.Area!=area)throw new InvalidOperationException("No current map for "+area);
+        var map=new LevelMap{Level=area,CustomWidth=s.Width,CustomHeight=16};
+        SchicksalsklingeMap.Apply(map,s);
+        Console.WriteLine($"{s.MapName(true)} ({s.X},{s.Y}) {s.Facing}; flags={s.FeatureFlags:X}");
+        if(area==1128)
+            Console.WriteLine("Orc cave native doors: "+string.Join(", ",s.Tiles.Select((raw,i)=>(raw,i))
+                .Where(e=>(e.raw>>4) is 1 or 2).Select(e=>$"{e.i%16},{e.i/16}={e.raw:X2}")));
+        foreach(var (key,door) in map.CenteredTileDoors.OrderBy(p=>p.Key))
+            Console.WriteLine($"{key/2%s.Width},{key/2/s.Width} axis={key%2} {door.State} locked={door.Locked}");
+        foreach(var (edge,feature) in map.SavedWalls.OrderBy(p=>p.Key))
+            Console.WriteLine($"{edge/4%s.Width},{edge/4/s.Width}:{edge%4} {feature}");
+    }
+
     internal static void LiveQueue(string root,string edition,string plan)
     {
         if(edition is not ("DE" or "EN")||Path.GetFileName(Path.GetFullPath(root))!="Schicksalsklinge-Kartenpruefung")

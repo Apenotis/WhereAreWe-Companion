@@ -1,0 +1,109 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="HelpText" Color="#E5EDF1"/>
+    <SolidColorBrush x:Key="HelpPanel" Color="#1B2A32"/>
+    <SolidColorBrush x:Key="HelpButton" Color="#263641"/>
+    <SolidColorBrush x:Key="HelpHover" Color="#344B58"/>
+    <SolidColorBrush x:Key="HelpOutline" Color="#526773"/>
+    <SolidColorBrush x:Key="HelpFocus" Color="#71E3CF"/>
+
+    <Style TargetType="Button">
+        <Setter Property="Foreground" Value="{StaticResource HelpText}"/>
+        <Setter Property="Background" Value="{StaticResource HelpButton}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource HelpOutline}"/>
+        <Setter Property="Padding" Value="11,6"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Surface" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="5"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter RecognizesAccessKey="True"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="{StaticResource HelpHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource HelpFocus}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Surface" Property="Opacity" Value=".6"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="TabControl">
+        <Setter Property="Background" Value="{StaticResource HelpPanel}"/>
+        <Setter Property="Foreground" Value="{StaticResource HelpText}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource HelpOutline}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabControl">
+                    <Grid KeyboardNavigation.TabNavigation="Local">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TabPanel IsItemsHost="True" Margin="0,0,0,4" KeyboardNavigation.TabIndex="0"/>
+                        <Border Grid.Row="1" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="5">
+                            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"
+                                              KeyboardNavigation.TabIndex="1"/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="TabItem">
+        <Setter Property="Background" Value="{StaticResource HelpButton}"/>
+        <Setter Property="Foreground" Value="{StaticResource HelpText}"/>
+        <Setter Property="Padding" Value="10,6"/>
+        <Setter Property="Margin" Value="0,0,4,3"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="5"
+                            BorderBrush="{StaticResource HelpOutline}" BorderThickness="1"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="{StaticResource HelpHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="{StaticResource HelpHover}"/>
+                            <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource HelpFocus}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Surface" Property="Opacity" Value=".6"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="Expander">
+        <Setter Property="Foreground" Value="{StaticResource HelpText}"/>
+    </Style>
+    <Style TargetType="CheckBox">
+        <Setter Property="Foreground" Value="{StaticResource HelpText}"/>
+    </Style>
+    <Style TargetType="TextBox">
+        <Setter Property="Foreground" Value="{StaticResource HelpText}"/>
+        <Setter Property="Background" Value="{StaticResource HelpPanel}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource HelpOutline}"/>
+        <Setter Property="CaretBrush" Value="{StaticResource HelpFocus}"/>
+    </Style>
+    <Style TargetType="ListBox">
+        <Setter Property="Foreground" Value="{StaticResource HelpText}"/>
+        <Setter Property="Background" Value="{StaticResource HelpPanel}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource HelpOutline}"/>
+    </Style>
+</ResourceDictionary>

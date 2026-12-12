@@ -36,9 +36,40 @@ internal static class UnderkeepSave
         return map;
     }
 
-    internal static (Dictionary<int, LevelMap> Maps, int Current) Load(string path)
+    internal sealed record Identity(string? LevelName, (int X,int Y)? Position, DungeonFacing Facing,
+        IReadOnlySet<(int X,int Y)> Fog);
+    internal static Identity Probe(string path)
+    {
+        var root=ReadDocument(path);
+        string? level=root.GetValueOrDefault("current_level") as string;
+        var party=root.GetValueOrDefault("party") as Dictionary<object,object>;
+        var scene=level!=null && root.GetValueOrDefault("levels") is Dictionary<object,object> levels
+            ? levels.GetValueOrDefault(level) as Dictionary<object,object> : null;
+        var fog=new HashSet<(int,int)>();
+        if (scene?.GetValueOrDefault("fog_of_war") is Dictionary<object,object> values)
+            for(int i=0;i+1<values.Count;i+=2)
+                if(values.GetValueOrDefault(i) is int x && values.GetValueOrDefault(i+1) is int y)
+                    fog.Add((x,y));
+        return new(level,Point(party?.GetValueOrDefault("position")),ParseFacing(party),fog);
+    }
+    internal static bool Matches(Identity saved,UnderkeepLive.Sample live,IReadOnlySet<(int,int)> fog) =>
+        saved.LevelName!=null && saved.LevelName==live.LevelName &&
+        saved.Position==(live.X,live.Y) && saved.Facing==live.Facing && saved.Fog.SetEquals(fog);
+    private static DungeonFacing ParseFacing(Dictionary<object,object>? party) =>
+        (party?.GetValueOrDefault("dir") as string)?.ToLowerInvariant() switch
+        { "east" or "e"=>DungeonFacing.East, "south" or "s"=>DungeonFacing.South,
+          "west" or "w"=>DungeonFacing.West, _=>DungeonFacing.North };
+
+    internal static (Dictionary<int, LevelMap> Maps, int Current) Load(string path) => Load(path,bindNotes:false);
+    internal static (Dictionary<int, LevelMap> Maps, int Current) Load(string path,bool bindNotes)
     {
         var root = ReadDocument(path);
+        string? noteProfile=null;
+        if(bindNotes)
+        {
+            using var stream=File.OpenRead(path);
+            noteProfile="Underkeep@"+Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
+        }
         if (root.GetValueOrDefault("levels") is not Dictionary<object, object> levels)
             throw new InvalidDataException("Die Karten im Underkeep-Spielstand konnten nicht gelesen werden.");
         string? assets = FindLevelAssets();
@@ -67,7 +98,6 @@ internal static class UnderkeepSave
                     if (Point(record.GetValueOrDefault("tile_pos")) is { } point &&
                         record.GetValueOrDefault("text") is string text && !string.IsNullOrWhiteSpace(text))
                     {
-                        tiles.Add(point);
                         notes[point] = notes.TryGetValue(point, out var previous) ? previous + "\n" + text : text;
                     }
 
@@ -121,7 +151,7 @@ internal static class UnderkeepSave
                 map.Notes.Add(Block(tile), text);
             if (layout != null)
                 ApplyLayout(layout, wallTypes, level, map, Block, mapTexts);
-            maps.Add(map.Level, notes.Count > 0 ? map.WithPersonalNotes(referenceLabel: "Underkeep-Spielstand") : map);
+            maps.Add(map.Level, notes.Count > 0 || noteProfile != null ? map.WithPersonalNotes(noteProfile, "Underkeep-Spielstand") : map);
             if (title == active)
                 current = map.Level;
         }

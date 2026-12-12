@@ -2,6 +2,7 @@
 using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -54,6 +55,9 @@ internal sealed class RivaDosLive : IDisposable
         new(27,600,545,-1350,-1470,"FIX_MAP.AIF","Labyrinth der Königin","The queen's maze")
     ];
 
+    internal static bool SupportsCompanionDungeonMap(int id) =>
+        id is >=1 and <=3 or 6 or >=8 and <=11 or >=14 and <=17 or >=19 and <=24 or 27;
+
     internal static Area? MapArea(int id)=>id>=0&&id<Areas.Length?Areas[id]:null;
     private readonly record struct Layout(int Anchor,int PartyAnchor,int Groups,int ActiveGroup,int AutoMap,bool English);
     // Verified Steam DOS executables. The packed automap and party formats agree; the globals do not.
@@ -88,6 +92,11 @@ internal sealed class RivaDosLive : IDisposable
     }
     internal RivaCityArtwork? Artwork { get; private set; }
     private string? assetArchive;
+    private string[]? spellMenuNames;
+    internal string[] SpellMenuNames => spellMenuNames ??= RivaNativeSpellNames.Load(assetArchive,IsEnglishEdition);
+    private RivaSaveObserver? checkpoints;
+    internal bool TracksCheckpoints=>checkpoints!=null;
+    internal RivaSaveObserver.Receipt? ObserveCheckpoint(Snapshot frame)=>checkpoints?.Poll(frame,Environment.TickCount64);
     internal string? HintArchive=>RivaWalkthrough.FindCompleteArchive(assetArchive);
     private RivaCityLandmarks.Place[]? landmarks;
     private RivaCryptSymbols? cryptSymbols;
@@ -134,7 +143,16 @@ internal sealed class RivaDosLive : IDisposable
                     if(h.IsInvalid || !FindProgram(h,out var baseAddress,out var region,out var bytes,out var layout))continue;
                     if(result!=null){result.Dispose();return null;}
                     result=new(h,p.MainWindowHandle,baseAddress,region,bytes,layout);h=null;
-                    try { result.Artwork=RivaCityArtwork.Find(p.MainModule?.FileName,layout.English,out result.assetArchive); }
+                    try
+                    {
+                        result.Artwork=RivaCityArtwork.Find(p.MainModule?.FileName,layout.English,out result.assetArchive);
+                        if(result.assetArchive!=null && Directory.GetParent(result.assetArchive)?.Parent is {} install)
+                        {
+                            string saves=Path.Combine(install.FullName,"GAMES");
+                            if(Directory.Exists(saves) && (new DirectoryInfo(saves).Attributes & FileAttributes.ReparsePoint)==0)
+                                result.checkpoints=new RivaSaveObserver(saves,p.StartTime,layout.English);
+                        }
+                    }
                     catch (Win32Exception) { }
                 }
                 catch(Exception e) when(e is Win32Exception or InvalidOperationException) {}
@@ -252,7 +270,7 @@ internal sealed class RivaDosLive : IDisposable
 
     private static bool Read(SafeProcessHandle h,long a,byte[] b)=>ReadProcessMemory(h,new(a),b,(UIntPtr)b.Length,out var n)
         && n.ToUInt64()==(ulong)b.Length;
-    public void Dispose()=>handle.Dispose();
+    public void Dispose(){checkpoints?.Dispose();handle.Dispose();}
 
     [StructLayout(LayoutKind.Sequential)]
     private struct MemoryRegion

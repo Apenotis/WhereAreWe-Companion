@@ -8,7 +8,7 @@ using System.Windows.Threading;
 
 namespace WhereAreWe.Wpf;
 
-internal sealed class LandsOfLoreItemHelp : Window
+internal sealed class LandsOfLoreItemHelp : CompanionHelpWindow
 {
     private readonly LandsOfLoreItems.Entry[] entries;
     private readonly IReadOnlyDictionary<int,BitmapSource> icons;
@@ -32,7 +32,6 @@ internal sealed class LandsOfLoreItemHelp : Window
         inventory=items?.ToHashSet();
         Width=Math.Min(668,SystemParameters.WorkArea.Width);Height=Math.Min(575,SystemParameters.WorkArea.Height*.88);
         MinWidth=325;MinHeight=265;WindowStartupLocation=WindowStartupLocation.CenterOwner;ShowInTaskbar=false;
-        Background=new SolidColorBrush(Color.FromRgb(16,25,31));Foreground=Brushes.WhiteSmoke;
         FontFamily=new FontFamily("Segoe UI");FontSize=14;
         var body=new DockPanel{Margin=new Thickness(16),LastChildFill=true};
         var top=new StackPanel();DockPanel.SetDock(top,Dock.Top);body.Children.Add(top);

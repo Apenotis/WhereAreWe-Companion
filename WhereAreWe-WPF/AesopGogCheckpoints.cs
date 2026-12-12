@@ -18,6 +18,29 @@ internal sealed class AesopGogCheckpoints(string root, string saveFolder)
     private const int MaxCheckpointBytes = 128 * 1024;
     private const int MaxGameFileBytes = 4 * 1024 * 1024;
 
+    internal static bool SavedPositionMatches(string saveFolder, int slot, string? overlay, int level, int block, int facing)
+    {
+        if (slot is < 1 or > 12)
+            return false;
+        const int PositionOffset = 252;
+        string name = FormattableString.Invariant($"ITEMS_{slot:00}.BIN");
+        string path = overlay == null ? "" : Path.Combine(overlay, name);
+        if (!File.Exists(path)) path = Path.Combine(saveFolder, name);
+        try
+        {
+            using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (input.Length < PositionOffset + 4 || input.Length > MaxGameFileBytes)
+                return false;
+            input.Position = PositionOffset;
+            Span<byte> bytes = stackalloc byte[4];
+            input.ReadExactly(bytes);
+            return bytes[0] == block % 32 && bytes[1] == block / 32 &&
+                bytes[2] == facing && bytes[3] == level;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
     internal static string? ReadSlotVersion(string saveFolder, int slot, string? overlay = null)
     {
         if (slot is < 1 or > 12)
@@ -60,6 +83,16 @@ internal sealed class AesopGogCheckpoints(string root, string saveFolder)
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
+    }
+
+    // A settled file burst can still become stale while the mapper writes its
+    // own cache. Never authorize a note binding for that obsolete save.
+    internal string? TryStoreExact(int slot, string version, IReadOnlyDictionary<int, int[]> visits, string? overlay = null)
+    {
+        if (!ValidVersion(version) || ReadSlotVersion(saveFolder, slot, overlay) != version || !Store(slot, version, visits) ||
+            ReadSlotVersion(saveFolder, slot, overlay) != version)
+            return null;
+        return NoteIdentity(slot, version);
     }
 
     internal bool Store(int slot, string version, IReadOnlyDictionary<int, int[]> visits)

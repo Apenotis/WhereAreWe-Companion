@@ -28,8 +28,16 @@ internal static class RivaEditionChecks
         var book=Sibling(germanArchive,"RIVAHINT.ALF");
         Check(!RivaWalkthrough.HasCompleteGuide(stub),"The English stub was taken for a full book");
         Check(RivaWalkthrough.HasCompleteGuide(book),"German book missing");
-        Check(Path.GetFullPath(RivaWalkthrough.FindCompleteArchive(englishArchive)??"missing")==Path.GetFullPath(book),
-            "Failed to discover the full hint book from the English installation");
+        var located=RivaWalkthrough.FindCompleteArchive(englishArchive);
+        Check(located!=null && RivaWalkthrough.HasCompleteGuide(located)
+            && !string.Equals(located,stub,StringComparison.OrdinalIgnoreCase),
+            "English session did not find a complete local book instead of its stub");
+        // Verify lookup via installed Steam libraries independently of a second
+        // full book optionally present next to the English test installation.
+        var isolated=Path.Combine(Path.GetTempPath(),"Riva-NoSibling-"+Guid.NewGuid(),"DATA","RIVA.ALF");
+        var installed=RivaWalkthrough.FindCompleteArchive(isolated);
+        Check(installed!=null && RivaWalkthrough.HasCompleteGuide(installed),
+            "Could not locate any complete installed Steam copy without siblings");
         var enTitles=RivaCityArtwork.ReadEntry(englishArchive,"LOCATIO2.LXT",150_000);
         var deTitles=RivaCityArtwork.ReadEntry(germanArchive,"LOCATIO2.LXT",150_000);
         Check(enTitles!=null && deTitles!=null && !enTitles.SequenceEqual(deTitles),"Missing edition-specific labels");

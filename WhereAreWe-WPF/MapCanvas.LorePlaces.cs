@@ -11,6 +11,16 @@ public sealed partial class MapCanvas
 
     private void DrawLorePlace(DrawingContext dc,LandsOfLorePlace place,Point center,double width)
     {
+        if(place.Kind==LandsOfLorePlaceKind.SecretPassage)
+        {
+            double extent=width*.6;
+            var bounds=CenteredSpriteRect(center,extent);
+            var trim=Stroke(SecretPassageAccent,Math.Clamp(width*.07,1,1.8));
+            var glyph=NoteText("S",Math.Max(7,width*.52),Brushes.WhiteSmoke,extent*1.3,true);
+            dc.DrawRoundedRectangle(RegionExitField,trim,bounds,extent*.2,extent*.2);
+            dc.DrawText(glyph,center-new Vector(glyph.Width/2,glyph.Height/2));
+            return;
+        }
         if(place.Kind is LandsOfLorePlaceKind.Landmark or LandsOfLorePlaceKind.SpinSquare)
         {
             double q=width*.18;
@@ -64,16 +74,30 @@ public sealed partial class MapCanvas
         dc.DrawImage(image,CenteredSpriteRect(center,width));
     }
 
+    private Point LorePlaceCenter(LandsOfLorePlace place,Rect tile)
+    {
+        Point center=Center(tile);
+        double offset=tile.Width*.28;
+        return place.ApproachFace switch
+        {
+            0 => center-new Vector(0,offset), 1 => center+new Vector(offset,0),
+            2 => center+new Vector(0,offset), 3 => center-new Vector(offset,0),
+            _ => center
+        };
+    }
+
     private static ulong LorePlaceLegend(LandsOfLorePlaceKind kind) => kind switch
     {
         LandsOfLorePlaceKind.Fountain => LoreFountainLegend,
         LandsOfLorePlaceKind.RegionExit => LoreRegionExitLegend,
         LandsOfLorePlaceKind.Landmark => LoreLandmarkLegend,
         LandsOfLorePlaceKind.SpinSquare => LoreSpinSquareLegend,
+        LandsOfLorePlaceKind.SecretPassage => LoreSecretPassageLegend,
         LandsOfLorePlaceKind.Merchant => LoreMerchantLegend,
         _ => LoreNpcLegend
     };
 
+    private static readonly Brush SecretPassageAccent=Ink(233,202,125);
     private static readonly Brush RegionExitField=Ink(24,38,47);
     private static readonly Brush LandmarkAccent=Ink(227,185,118), SpinSquareAccent=Ink(176,151,226);
     private static readonly Brush[] RegionExitColors=
@@ -92,13 +116,14 @@ public sealed partial class MapCanvas
 
     private void UpdateLorePlaceTip(Point point)
     {
-        string? text=null;
+        string? text=point.X>=noteWidth && size>=12 && EditableTileAt(point) is int markerTile ? (BladeTownPlaceName(Map,markerTile,EnglishUi) ?? TownPlaceName(Map,markerTile)) : null;
         if (Map is { Geometry.LorePlaces.Length: >0 } map && point.X>=noteWidth &&
             size>=12 && EditableTileAt(point) is int tile)
         {
             foreach(var place in map.Geometry!.LorePlaces)
             {
                 if (place.VisibleTile(map.Tiles)!=tile || place.Name(EnglishUi) is not { } name) continue;
+                if(place.ApproachFace>=0 && (point-LorePlaceCenter(place,Bounds(tile))).Length>size*.24) continue;
                 text=text==null?name:text+System.Environment.NewLine+name;
             }
         }

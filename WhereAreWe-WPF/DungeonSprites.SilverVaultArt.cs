@@ -34,12 +34,26 @@ internal static partial class DungeonSprites
                 "M6,11L10,7H14L18,11V13L14,17H10L6,13Z","M5,14L10,18H14L19,14"),
             _ => (variant.Outline, "", variant.Fill+" "+variant.Detail)
         };
-        bool accent = key is "teleporter" or "forcewall" or "crystal" or "lore-fountain";
-        var dark=Paint(quill ? Color.FromRgb(65,36,19) : Color.FromRgb(40,38,34));
-        var bright=Paint(quill ? Color.FromRgb(255,230,174) : Color.FromRgb(244,239,222));
-        var cut=Paint(quill ? Color.FromRgb(99,56,31) : Color.FromRgb(64,60,54));
-        var metal=quill ? Gradient("#F5CCA1","#926039") : Gradient("#F2EDDA","#817B6D");
-        var recess=accent ? Gradient("#A9C6C9","#546B72") : Gradient("#AAA393","#514D46");
+        // A dark silhouette and a thin light bevel work on both lit and
+        // shadowed tiles. Muted inlays identify the function without recoloring
+        // the wall/floor textures or replacing the engraved look.
+        var (accentLight,accentDark) = key switch
+        {
+            "teleporter" or "forcewall" or "crystal" or "lore-fountain" => ("#9CE5EA","#226776"),
+            "pit" or "grate" => ("#C3CBDC","#374359"),
+            "stairs-up" or "stairs-down" or "stairs" or "stoneportal" => ("#B8DDD2","#3B6C66"),
+            "inscription" or "niche" or "switch" => ("#C7D7EE","#3F5878"),
+            "door" or "door-open" or "button" or "plate" or "keyhole" or "lever" or "lever-neutral" or "chest" =>
+                ("#F2C98C","#885631"),
+            _ => (variant.Color,quill ? "#77482E" : "#3C5265")
+        };
+        bool inlayFace = inset.Length == 0 && key != "door-open";
+        var dark=Paint(quill ? "#291A13" : "#151D2A");
+        var bright=Paint(quill ? "#FFF0CB" : "#F2F7FC");
+        var cut=Paint(quill ? "#452815" : "#253342");
+        var metal=inlayFace ? Gradient(accentLight,accentDark) :
+            quill ? Gradient("#F5CCA1","#926039") : Gradient("#EAF3FA","#78899A");
+        var recess=Gradient(accentLight,accentDark);
         var group=new DrawingGroup();
         using(var dc=group.Open())
         {
@@ -48,19 +62,17 @@ internal static partial class DungeonSprites
             dc.PushTransform(new ScaleTransform(quill?.84:.90,quill?.93:.90,12,12));
             var shape=FrozenGeometry(outline);
             dc.PushTransform(new TranslateTransform(.6,1));
-            dc.DrawGeometry(dark,Pen(dark,1.4),shape);
+            dc.DrawGeometry(dark,Pen(dark,1.25),shape);
             dc.Pop();
-            dc.DrawGeometry(metal,Pen(dark,1.75),shape);
-            dc.DrawGeometry(null,Pen(bright,.62),shape);
+            dc.DrawGeometry(metal,Pen(dark,2.60),shape);
+            dc.DrawGeometry(null,Pen(bright,1.35),shape);
             dc.PushClip(shape);
             if(inset.Length>0) dc.DrawGeometry(recess,Pen(cut,.68),FrozenGeometry(inset));
             if(!string.IsNullOrWhiteSpace(cuts))
             {
                 var etch=FrozenGeometry(cuts);
-                dc.PushTransform(new TranslateTransform(0,.52));
-                dc.DrawGeometry(null,Pen(bright,.55),etch);
-                dc.Pop();
-                dc.DrawGeometry(null,Pen(cut,1),etch);
+                dc.DrawGeometry(null,Pen(cut,1.90),etch);
+                dc.DrawGeometry(null,Pen(bright,.92),etch);
             }
             dc.Pop();
             dc.Pop();

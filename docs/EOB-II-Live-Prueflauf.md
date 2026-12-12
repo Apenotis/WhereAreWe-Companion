@@ -1,0 +1,128 @@
+# Eye of the Beholder II · gemeinsamer Live-Prüflauf
+
+**Zweck:** Alle noch nötigen Live-Prüfungen in einer Sitzung am Windows-PC durchführen. Der Mapper läuft durch; die vier Spielvarianten starten **nacheinander**, nie gleichzeitig. Die [Abnahme](EOB-II-Checklistenabnahme.md) hält Implementierung und bisherige Nachweise fest. Automatische Tests und Dateiwiederholungen bleiben davon getrennt.
+
+## Vor dem Start
+
+- Aktuellen Mapper-Build und Commit notieren. Nur ein separates Mapper-Testprofil und **frische Kopien** der vorbereiteten Spielstände verwenden. DOSBox schreibt ausschließlich in ein lokales Test-Overlay; ScummVM verwendet ein eigenes Save-Verzeichnis je Sprache. Keine Cloud-Synchronisierung im Testordner und keine Original-Spielstände überschreiben. Vorher und nachher die Prüfsummen der Ausgangskopien vergleichen; Änderungen sind nur in der Arbeitskopie erlaubt.
+- Varianten: **D-DE/D-EN** = originale mit GOG gelieferte DOSBox (Englisch: GOG 1.1); **S-DE/S-EN** = ScummVM 2026.4.0 Windows x64. Keine andere DOSBox und kein nativer Windows-Port Teil dieser Runde.
+- ScummVM-Kopien: Slot **0** = Ebene 4 / Feld 171; Slot **4** = Ebene 6 / Feld 917; beide mit gleich gespeicherter Spielzeit. Für die Treppenroute eine Kopie auf Ebene 5 / Feld 174 verwenden. DOSBox-Kopien: Katakomben III, DE mit Ausgangsstand an Feld 91; EN mit Feld 123, von dort rückwärts zu Feld 91. Bei Bedarf die Kopie auf Feld 171 im Wald für den kartenübergreifenden Test ergänzen. Vor dem Test die tatsächliche Kartenposition prüfen; Slots anhand ihrer Beschriftung und Position, nicht anhand der sichtbaren Zeilennummer identifizieren.
+- Testnotizen klar beschriften (z. B. A und B), Animationen einschalten, Legende und Bibliothek zugänglich machen. Pro Befund mindestens Uhrzeit und Variante notieren; Animationen per kurzem Clip oder Mapper-Diagnose festhalten.
+
+## Route in derselben Sitzung
+
+| Nr. | Aktion | Bestanden, wenn … |
+| --- | --- | --- |
+| L01 | Ohne Spiel beginnen. Je Variante starten, ein Feld gehen und drehen. Dann den vorangehenden Emulator schließen und zum nächsten wechseln, ohne den Mapper neu zu starten. | Ohne Spiel keine Live-Karte bzw. kartenabhängigen Bedienelemente. Danach stimmen Titel, Gebiet, Position und Blickrichtung. Keine alte Partie bleibt live. |
+| L02 | Eine echte Treppe ohne Lademenü benutzen. In ScummVM: Ebene 5 / 174 nach Süden auf 205, nach Osten drehen, vorwärts. In DOSBox dieselbe Route nur mit geeignetem Teststand benutzen; sonst einen erreichbaren anderen Übergang protokollieren. | Korrektes Ziel (für diese Route Ebene 7 / Feld 207). Beide besuchten Ebenen bleiben aktiv; keine unbetretene Karte erscheint. Aus dem Archiv ist die Live-Karte wieder erreichbar. |
+| L03 | In beiden DOSBox-Ausgaben über das Spielmenü Slot A mit Notiz A speichern. Weitergehen, Notiz ändern, in Slot B speichern. Im selben Bereich A, dann B laden. Anschließend über das Menü eine bekannte Karte in einem anderen Gebiet laden: einmal mit Mapper-Sicherung, einmal ohne. Wenn möglich danach eine neue Partie starten. | Felder, Notizen und Bibliothek entsprechen genau dem jeweiligen Slot. Ohne Mapper-Sicherung darf die bestätigte neue Live-Karte erscheinen, aber keine alten Notizen oder Ebenen als aktiv übernommen werden. Keine Scheinanimation durch das Laden. |
+| L04 | In beiden ScummVM-Ausgaben im selben Prozess Slot 4 → 0 → 4 laden. Gleiche gespeicherte Spielzeit nachweisen; für den zweiten Schritt zusätzlich einen nachweislich später gespeicherten Teststand in der Arbeitskopie benutzen. Zusätzlich zwei Stände im selben Bereich laden, möglichst mit derselben Figurposition, aber verschiedenem Erkundungsstand und unterschiedlicher Notiz. | Das native Ladesignal trennt die aktive Partie auch ohne sinkende Spielzeit. Alte Ebenen erscheinen nur im Archiv und Notizen bleiben als Entwurf erhalten, statt in den neuen Lauf zu wandern. Wenn es eine getrennte Mapper-Sicherung zum exakten Slot gibt, deren manuelle Wiederherstellung gesondert prüfen; sie ist nicht Teil der automatischen Zuordnung. |
+| L05 | Tür in Katakomben III, Feld 91 Süd: zweimal betätigen. In jeder Variante bei Gelegenheit echte Hebel betätigen (bestätigte Probe: Katakomben II, Feld 652 Nord), Türknopf und eigenständigen Schalter vergleichen. Nischen, Treppen, Druckplatten, Gruben, Teleporter sowie Kraftfeld/Hindernis an geeigneten entdeckten Stellen prüfen. | Die Tür wechselt sichtbar in beide Richtungen mit je einer Animation, ohne doppeltes Symbol. Hebel animieren nur bei bestätigtem Zustandswechsel. Ohne Effekte bleiben Symbol und Zustand erhalten. Keine versteckten Symbole im Nebel, keine Deko als Interaktion; zerstörte Hindernisse verschwinden aus Karte und Legende. |
+| L06 | An einer entdeckten Stelle Spielmenü, Nachschlagewerke und Gebietshinweis prüfen: etwa Wald/Tempel oder Bett in den Tempelquartieren. Hinweis stufenweise öffnen und Karte markieren, dann Gebiet oder Slot wechseln. Suche auf DE/EN prüfen. | Keine doppelten Ingame-Funktionen. Richtige Spielhilfe und Gebietszuteilung; Markierung erst nach Klick und ohne Nebel aufzudecken. Kein erfundener Erledigt-Status. Zauber und Gegenstände zweisprachig nachschlagbar. Inhaltliche Vollständigkeit und Bildrechte sind separate Abnahmepunkte. |
+| L07 | Größte verfügbare erkundete Testkarte mit einem aufwendigen Preset und dem klassischen Stil öffnen, zoomen, verschieben, Legende und Werkzeuge mit normaler und hoher Skalierung bedienen. Animationen an/aus. | Bedienung bleibt flüssig, Symbole lesbar, Steuerelemente erreichbar. Neu gestarteter Mapper behält die gewählte Sprache, ein frisches Profil startet auf Englisch. Paket-/Updateprüfung gehört nicht zu diesem Live-Block. |
+
+L01, L02 und L05 haben bereits Teilbelege. Der neue Durchlauf übernimmt diese nicht stillschweigend als frische Nachweise. Für L05 je geprüftem Symbol einen eigenen Ergebnisvermerk hinzufügen; ein nicht erreichbares Objekt ist **blockiert**, nicht bestanden. Wenn L04 bei gleicher Spielzeit nur aus Headern, aber nicht aus dem Menü gezeigt werden kann, bleibt die Menü-Zeile offen.
+
+## Ein Ergebnisblatt
+
+Build: … · Datum: … · Testprofil: … · Versionsstand der Emulatoren: …
+
+| Variante | L01 | L02 | L03 | L04 | L05 | L06 | L07 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| D-DE | offen | offen | offen | n. a. | offen | offen | offen |
+| D-EN | offen | offen | offen | n. a. | offen | offen | offen |
+| S-DE | offen | offen | n. a. | offen | offen | offen | offen |
+| S-EN | offen | offen | n. a. | offen | offen | offen | offen |
+
+Status: **bestanden / fehlgeschlagen / blockiert / n. a. (mit Grund)**. Pro Aktion: Variante, Nr., Slot oder Feld, sichtbares Ergebnis, Beleg. Für L03 und L04 jeden Ladevorgang separat protokollieren. Die Live-Abnahme gilt erst als fertig, wenn alle anwendbaren Pflichtpunkte belegt oder konkrete Einschränkungen ausdrücklich in der Abnahme festgehalten und akzeptiert sind.
+
+## Ergebnis des gebündelten Laufs · 6. Dezember 2026
+
+Ausgangsbuild: `e76f90a`. Die vier Varianten liefen nacheinander. Nur Arbeitskopien verwendet; SHA-256 der Ausgangsdateien war nach dem Lauf in allen vier Varianten unverändert.
+
+| Prüfung | Beobachtung | Bewertung |
+| --- | --- | --- |
+| L01 · alle vier Varianten | Der Mapper erkannte die ScummVM- und DOSBox-Testpartien nacheinander; nach Beenden des jeweiligen Spiels meldete er offline. Bewegung im englischen ScummVM-Wald: 171 → 203, anschließend zwei erkundete Felder. | Teilnachweis; Werkzeuge, Drehen und Sprachpersistenz nicht in jeder Variante erneut live geprüft. |
+| L02 · Treppen | Der frühere echte ScummVM-Wechsel 5 → 7 ist für DE/EN belegt (siehe Abnahme). | In dieser Runde nicht erneut gelaufen; DOSBox-Treppenwechsel bleibt offen. |
+| L03 · GOG-DOSBox DE | Ingame vom Katakombenstand (Ebene 3, Feld 90) zum Waldstand (4, 171). Der Mapper aktualisierte die Position, ließ Ebene 3 aber fälschlich weiter in der aktiven Bibliothek. Der neu erzeugte native Cache stimmt bytegenau mit dem Wald-Slot überein. Das bloße Zulassen des Prüfpfads bei Gebietswechsel hat es im Live-Nachtest nicht behoben und wurde zurückgenommen. | **Fehlgeschlagen:** Ebenen-/Notiztrennung beim echten Laden noch nicht abgenommen. |
+| L03 · GOG-DOSBox EN | Ingame vom Katakombenstand (3/90) zum Prüfslot (3/123). Die Position wechselte, die Karte zeigte noch Feld 90 neben 123. Der Cache wurde neu erstellt und stimmt bytegenau mit dem gewählten Slot überein. | Positionswechsel bestätigt; keine Freigabe für vollständige Wiederherstellung. Speichern mit zwei Mapper-Notizen nicht ausgeführt. |
+| L04 · ScummVM DE/EN | Im selben Prozess über das Ingame-Menü Slot 4 → 0 → 4 geladen. In beiden Sprachen meldete der durchgehend laufende Mapper 6/917 → 4/171 → 6/917; aktiv war jeweils nur 6 → 4 → 6. In EN zusätzlich 171 → 203 gelaufen und Slot 0 neu geladen: zwei erkundete Felder → eins. | Live bestanden für diese Menüwechsel und englischen Kartenrücklauf. Laufende Spielzeit unmittelbar vor dem Laden und exakte Notizbindung in dieser Runde nicht live gemessen. |
+| L05 · Symbole und Animation | Türen in beiden DOSBox-Ausgaben bereits live belegt; automatisierte Regression für Türwechsel, Zurückladen und abgeschaltete Effekte grün. | Kein neuer vollständiger Symboltest und keine Live-Hebelzustände. |
+| L06 · Spielhilfe | Automatisierte Windows-Prüfung für Gebietshinweise, Nebelschutz, zweisprachige Suche, Zauber und Karte/Notizen bestanden. | Automatisiert; keine vollständige Wiederholung in jeder laufenden Spielvariante. |
+| L07 · Darstellung | Automatisierte WPF-Regressionsprüfungen für Darstellung separat ausgeführt. | Kein Live-Lasttest einer großen Darkmoon-Karte. |
+
+**Abnahme offen.** Hauptfehler: Die alte DOSBox-Karte bleibt nach einem echten Menü-Ladevorgang aktiv. Der cachegenaue Vergleich belegt den geladenen Slot, löst die automatische Wiederherstellung aber noch nicht zuverlässig aus. Als Nächstes den Zeitpunkt und den Typ der tatsächlich gelieferten Dateiereignisse am realen Ladevorgang verfolgen; bis dahin keine unsichere Trennung bei normalen Gebietsübergängen einbauen.
+
+### Nachtest: GOG-DOSBox erkennt auch Spielstände ohne Mapper-Sicherung
+
+Die echte deutsche DOSBox meldete beim Menü-Laden „gelöscht → neu erstellt → geändert“ für den Level-Zwischenspeicher, ohne dabei den ausgewählten Slot zu schreiben. Zwei Bedingungen im Mapper verhinderten bisher die Wiederherstellung: Der Ebenenwechsel konnte das Ladesignal verwerfen, und ohne Mapper-Sicherung lehnte der Mapper DOS-Spielstände mangels zuverlässiger Besuchsmaske grundsätzlich ab. Bei Darkmoon gilt jetzt das strenge Datei- und Slot-Signal auch über Ebenengrenzen. Ohne eigene Sicherung startet die aktive Karte an der bestätigten Position; frühere Felder und Notizen werden nicht der geladenen Partie zugeschlagen. Der Mapper behält sie separat. EOB I und die Anforderungen an den eindeutigen Slot bleiben unverändert.
+
+Mit dem korrigierten Build **live in GOG-DOSBox DE**: Wald (4/171) → Katakomben III (3/90), danach per Spielmenü innerhalb der Katakomben 3/90 → 3/91. Nach Erkennung in der Bibliothek nur Ebene 3; beim zweiten Laden fiel die aktive Karte von zwei Feldern auf ausschließlich Feld 91 zurück. Die Zwischenansicht vor dem Bestätigen ist im Log sichtbar und nicht als Endzustand gewertet. Deutsche Original-Testdateien blieben unverändert. Automatisierte Prüfkette mit echten DOS-Spielstandkopien DE/EN, einschließlich des DOS-Falls ohne Besuchsmaske, bestanden. Der Live-Nachtest mit korrigiertem Build auf Englisch und die Notizzuordnung per echtem Speichern/Laden bleiben offen.
+
+### Englischer Live-Nachtest: Laden und neu speichern
+
+Mit Build `49e884f` in originaler englischer GOG-DOSBox 1.1: Im laufenden Spiel von Katakomben III, Feld 123, über das Spielmenü zu Feld 90 geladen. Nach der Erkennung blieb nur Feld 90 aktiv, nicht zusätzlich 123. Auf Feld 90 über das Spielmenü einen neuen Testslot gespeichert; die echte DOS-Datei und die eigene Mapper-Sicherung für Feld 90 wurden erzeugt. Weiter nach Feld 91 gegangen, anschließend den neuen Slot über das Originalmenü zurückgeladen: Position 90, von zwei aktiven Feldern zurück auf nur Feld 90. Ausgangsdateien blieben unverändert.
+
+Das bestätigt den englischen Kartenrücklauf in derselben Ebene und das echte Speichern/Laden eines neuen Slots. Der gebietsübergreifende Nachtest ist live auf Deutsch belegt; der englische Nachtest deckt nicht diesen Zweig ab. Die Live-Notizzuordnung mit zwei unterschiedlichen Notizen wurde hier nicht geprüft.
+
+### Englische Live-Notizzuordnung mit zwei echten Spielständen
+
+In einer frischen isolierten englischen GOG-DOSBox-Kopie zwei Spielstände **über das Originalmenü** angelegt. Der WPF-Testtreiber gab zwei künstliche Notiztexte über dieselben Notiz-Controls ein; er griff weder in den DOS-Spielstand noch in den Ladepfad ein. Die Notiz befand sich beide Male auf Ebene 3, Feld 155. Slot NOTEA speicherte „QA-A“ und zwei besuchte Felder, NOTEB speicherte „QA-B“ und drei Felder. Beide separaten Mapper-Sicherungen enthielten jeweils die erwartete Notiz.
+
+Im selben laufenden Spiel NOTEA und danach NOTEB geladen. Nach der automatischen Zuordnung erschien bei A wieder „QA-A“ und nur die beiden früheren Felder, bei B „QA-B“ und wieder das dritte Feld. Die kurzfristige Anzeige des alten Stands bis zur Bestätigung des Dateisignals ist im Testprotokoll sichtbar. Quellspielstände unverändert. Damit ist die automatische DOSBox-Notizzuordnung live für die englische GOG-Fassung belegt; das Notizeditor-Bedienverhalten selbst war nicht Teil dieses Tests.
+
+### Weitere Live-Abnahme: DOSBox DE/EN, ScummVM und 4K-Regression
+
+| Prüfung | Beobachtung | Bewertung |
+| --- | --- | --- |
+| L02 – echte GOG-DOSBox-Treppe DE/EN | Auf Ebene 3/Feld 90 nach Westen drehen (zweimal über den oberen Drehen-Knopf), vorwärts über die sichtbare Treppe. Das Spiel meldet „Aufwärts“ / „Going up“. Mapper-Ziel: 2/119, aktive Bibliothek 2 und 3. Separat Wald 4/367 → 4/335 → Tempel 5/302 in beiden Sprachen betreten; Bibliothek 4 und 5. | Tatsächliche Zielwechsel und Erhalt der Bibliothek live bestätigt. **Nicht vollständig bestanden:** Der Mapper zählt beim Übergang die Zielkoordinate kurz auf der Ursprungsebene als zusätzlich besucht (3/119 bzw. 4/302). Nicht mit einem Datei-Ladevorgang verwechseln. |
+| L03 – automatische Notizen in DOSBox DE | In der deutschen Ausgabe im Menü NOTEA bei 3/90 und NOTEB bei 3/91 neu gespeichert. Eine Testnotiz auf 3/90 über die WPF-Notiz-Controls auf QA-A bzw. QA-B gesetzt. Beide Slot-Sicherungen enthielten ihre eigene Notiz und ein bzw. zwei Felder. Ingame A und B nacheinander geladen: genau diese Notiz und Feldmenge kamen automatisch zurück. | Live bestanden, damit für beide Sprachen belegt. |
+| L03 – englischer gebietsübergreifender DOSBox-Ladevorgang | Englischer GOG-1.1-Spielcode, Start in 3/90. Den kompatiblen Original-Spielstand aus der isolierten Testkopie im Ingame-Menü geladen; sichtbare Waldansicht bei 4/171. Nach der Cachebestätigung nur Ebene 4 aktiv. Die vorangehende unvollständige Testkopie meldete fehlende Leveldateien, zählt nicht als Nachweis. | Live bestanden, damit für beide Sprachen belegt. |
+| L04 – ScummVM EN ohne sinkende Spielzeit | Im selben Prozess erst Slot 0 geladen, dann die dateigleiche Kopie eines im Test erzeugten echten ScummVM-Autosaves in Slot 5. Das native Ladesignal wurde beim zweiten Wechsel bei 11 Sekunden aktiv; danach meldete das Spiel 13 Sekunden. Die aktive Bibliothek wechselte 4 → 6, ohne alte Ebene. | Live bestanden für den gezielt geprüften englischen Fall mit höherer Spielzeit. Gleiches Verhalten in DE mit nicht sinkender Laufzeit hier nicht erneut gemessen. |
+| L04 – genauer ScummVM-Notizslot EN | Zwei echte Slot-Dateien auf 4/171 und 6/917, im Originalmenü hin- und hergeladen. Nach jedem Wechsel rief der isolierte WPF-Testtreiber die normale Dateiidentifikation und manuelle Slot-Wiederherstellung auf. A brachte QA-A und B QA-B zurück; aktive Bibliothek nur 4 bzw. 6. | Wiederherstellung der exakten Sicherung mit laufendem Spiel bestätigt. Keine automatische ScummVM-Zuordnung behauptet; der Dateiauswahldialog selbst wurde nicht bedient. Gleiche Position in unterschiedlichen Slots bisher nur automatisiert. |
+| L05 – Hebel | Die deutsche Partie erreichte 3/155 mit Blick nach Süden und 3/187. Beim Interaktionsversuch im Gang war kein umgelegter Hebel sichtbar. | Hebelwechsel und weitere Einzel-Symbole bleiben offen. |
+| L07 – WPF-Grafikprüfung | Die alte Prüfroutine erwartete vorberechnete Gesamtbitmaps auch für Dungeons. Diese werden im Renderer absichtlich nicht verwendet. Die Prüfungen prüfen jetzt die beibehaltenen Darstellungsebenen, unveränderte Pixel beim Schieben und den Wechsel der DPI. Normal und 4K/150 % bestanden, im 4K-Bildausschnitt 2.949.112 von 2.949.120 Pixelwerten innerhalb der Toleranz. | Automatisiert bestanden. Kein FPS-Wert und kein Live-Lasttest an einer groß erkundeten Karte. |
+
+Die automatisierte EOB-Kette (Build, Karten, Spielstände, Notizen und Zauberbibliotheken) ist grün; die Original-Spielstände der verwendeten Quellen blieben unverändert. **Gesamtstatus offen:** falsches zusätzliches Feld beim natürlichen DOSBox-Übergang, echter Hebelzustandswechsel und weitere Symbolstichproben, groß erkundete Live-Karte unter Last. Das vorläufige Feld auf der Ursprungsebene nicht einfach als Erkundung werten, aber echte Teleporter und normales Laufen müssen unverändert funktionieren.
+
+### Korrektur der zusätzlichen Ursprungsfelder
+
+Beim normalen DOSBox-Übergang meldet das Spiel in den geprüften Fällen das Zielfeld vor der Zielebene. Der Mapper hält einen unplausiblen Sprung innerhalb derselben Ebene an Treppen und bekannten Ausgängen kurz zurück. Ein gewöhnlicher Schritt oder ein erkennbarer Teleporter wartet nicht. Ein Spielstand, dessen Laden über den Dateibeobachter bestätigt wurde, hat Vorrang.
+
+Live-Nachtest mit der originalen GOG-DOSBox, jeweils **DE und EN**, aus isolierten Kopien: Die Westtreppe ging von 3/90 direkt auf 2/119 (Bibliothek 2 und 3), ohne 3/119 als besucht zu verbuchen. Danach per Menü auf den Waldstand 4/367 geladen; nur Wald blieb in der aktiven Bibliothek. Der Tempeleintritt ging von 4/335 direkt zu 5/302 (Bibliothek 4 und 5), ohne 4/302 im Wald zu verbuchen. Automatisierte EOB-Kette einschließlich normaler Schritte, Teleporter und Spielstandwechsel bestanden. Original-Spielstände blieben unverändert.
+
+Offen bleiben insbesondere der echte Hebelwechsel, weitere Symbolstichproben und der Lasttest mit einer groß erkundeten Live-Karte.
+
+### Echte Schalterzustände in GOG-DOSBox DE und EN
+
+Der Schalter an der Nordwand von Katakomben II, Feld 652, ist im Originalspiel anklickbar. Ausgangspunkt war der isolierte Katakomben-III-Spielstand 3/90. Westtreppe nach 2/119 nehmen, dann nach absoluten Himmelsrichtungen `WSSSSSSSESESSSSWSSWSSSSWWWWWWWWNWW` laufen und am Ziel nach Norden drehen. Diese Route war im Teststand offen. Die Druckplatte 2/150 wurde beim Betreten vom laufenden Mapper erkannt; ihre Wirkung wurde nicht separat getestet. Der alte Kandidat 3/155 Süd ist keine geeignete Probe für einen Wandhebel, am Nachbarfeld 187 erkannte der Mapper stattdessen einen zentralen Schalter.
+
+Auf dem deutschen Original wechselte der Schalter durch echte Klicks aus → ein → aus. Der laufende Mapper zeichnete bei beiden Änderungen einen Animationsimpuls für genau diese Wand. Bei ausgeschalteten Effekten blieb der richtige Zustand ohne Impuls. Auf der englischen GOG-1.1-Fassung lief dieselbe Probe aus einer kompatiblen Kopie des im Originalmenü angelegten Teststands: ein → aus → ein, in beiden Richtungen Animationsimpuls. Beim erstmaligen Anzeigen entstand kein Impuls. Die Test-Eingaben erfolgten im Originalspiel. Beobachtet wurde der tatsächliche WPF-Renderer im isolierten Profil; Original-Spielstände blieben unverändert.
+
+Der Windows-Test sichert beide Bewegungsrichtungen und den statischen Zustand bei ausgeschalteten Effekten auch automatisiert ab. Die vollständige EOB-Testkette ist grün. **Noch offen:** weitere Einzel-Symbole (u. a. Nischen, Gruben und zerstörbare Hindernisse), Schalter-Einzelprobe in ScummVM und der Live-Lasttest an einer groß erkundeten Karte.
+
+### ScummVM-Schalter, Wandnische und 4K-Test mit laufender Partie
+
+Den isolierten DOSBox-Teststand SWITCHQA über den eingebauten ScummVM-Import übernommen. Die Quelldatei blieb bytegleich, geschrieben wurde nur in das getrennte ScummVM-Spielstandverzeichnis. In ScummVM 2026.4.0 mit englischen und deutschen GOG-Spieldaten den Wandschalter auf Katakomben II, Feld 652 Nord, jeweils zweimal im Spiel betätigt. In beiden Sprachen meldete der aktive WPF-Renderer je einen Animationsimpuls für ein → aus → ein, keinen beim ersten Anzeigen.
+
+In der englischen Partie die Westnische auf Feld 323 vor Ort geprüft. Spielansicht und Mapper erkannten die Nische an derselben Wand. Einen Schritt südlich auf Feld 355 den tatsächlich sichtbaren Hebel an der Westwand betätigt und zurückgetreten: Das Spiel löste die Falle aus, während der Mapper den Hebel von aus auf ein umstellte. Die Animation an diesem zweiten Hebel und die Belohnung in der Nische waren nicht Gegenstand der Prüfung.
+
+Die Partie wurde bis 56 tatsächlich erkundeten Feldern weitergespielt. Beim vorherigen 4K-Renderdurchlauf waren 53 davon in der aktuellen Besuchsmaske. Die echte, laufend gelesene Karte auf 2/169 wurde mit den klassischen Kartenstilen und Sandstein getestet, bei 3840 × 2160 Pixeln und 150 % Skalierung im WPF-Renderziel, mit eingeschalteten Effekten. Je 12 Frames mit Verschieben und Zoomen durchlaufen. Besuchsmenge und Spielerfeld blieben beim Zoomen und Schieben unverändert, nach dem Zurückzoomen stimmte der ursprüngliche Maßstab. Offscreen-Rendering: Median 94,5 ms klassisch und 86,8 ms Sandstein. Das ist eine Funktionsprüfung mit echter Live-Kartengeometrie, kein FPS-Messwert im sichtbaren Fenster und kein Lasttest mit einer vollständig erkundeten Ebene.
+
+Offen bleiben insbesondere Live-Stichproben an Gruben und zerstörbaren Hindernissen sowie eine dicht erkundete Karte im sichtbaren Lasttest. Die vorhandenen DOSBox-Nachweise gelten unverändert.
+
+### ScummVM EN: Fass vor und nach dem Zerstören
+
+Eine Kopie des echten GOG-Spielstands EOBDATA2.SAV (Start 1/394) über den nativen ScummVM-Import übernommen. Das Fass auf Katakomben I, Feld 69, war vom Feld 68 aus mit Blick nach Osten sichtbar. Der laufende Mapper-Treiber meldete erst BreakableObject auf 69, nach dem Schwerttreffer sofort None bei unveränderter Spielerposition 68. Das Spiel zeigte Trümmer und ließ die Gruppe anschließend auf Feld 69 treten. Die unberührten Fässer 78–80 blieben in der Diagnose intakt. Die Quellspielstände blieben bytegleich.
+
+Der Vorher-Zustand deckte eine Anzeigelücke auf: Feld 69 war erwartungsgemäß vor dem Zerstören nicht in der Besuchsmaske, daher erschien kein Bodensymbol. Der Mapper kennzeichnet ein bestätigtes Hindernis direkt in Blickrichtung nun an der erreichbaren Kante, ohne das Feld als erkundet zu speichern. Hinter den Spieler oder um Ecken wird nichts aufgedeckt. Bei der Zerstörung verschwindet das Symbol. Automatisiert sind Kante, Blickrichtung, unveränderte Erkundung und Entfernen geprüft. Der neue Kantenmarker wurde nicht im sichtbaren Live-Fenster abgenommen. Den Prüftreiber kann man mit WA_EOB2_WATCH_BLOCKS auf eine kommaseparierte Liste von Bodenfeldern begrenzen.
+
+Zusätzlich wurden die Druckplatte 1/326 und der Schalter 1/164 Nord live erkannt. Der Schalter änderte seinen Zustand und öffnete sichtbar das Gitter im benachbarten Gang. Auf 1/558 meldete der Live-Adapter eine Grube; dort wurde die Schließ-/Öffnungssequenz im Spiel noch nicht ausgelöst. Keine Aussage über die Erkennung zerstörbarer Objekte in DOSBox.
+
+### Abschluss der offenen Darkmoon-Live-Stichproben: Fallgrube und sichtbarer 4K-Test
+
+**Fallgrube, englisches ScummVM 2026.4.0, Katakomben I:** Mit dem grauen Schlüssel das Tor beim Schloss auf 1/459 geöffnet. Hinter dem Tor bis 1/430, dann südwärts zum Hebel 1/526 mit Blick nach Osten. Die geöffnete Fallgrube 1/558 wurde zunächst als Pit gelesen. Der Hebel schloss die Grube (Pit → None bei unveränderter Spielerposition 1/526). Das Feld 1/558 war begehbar. Beim anschließenden Schritt auf die Druckplatte 1/559 meldete das Spiel die Öffnung hinter der Gruppe. Der Mapper wechselte 1/558 wieder auf Pit, ohne die inzwischen erkundete Kachel zu verlieren. Keine Manipulation des Spielzustands außerhalb der Spieloberfläche. Keine separate DOSBox-Liveprobe für diese Falle.
+
+**4K, sichtbares WPF-Fenster auf dem 3840 × 2160-Monitor bei 150 %:** 55 im früheren Livetest erkundete Felder aus Ebene 2 kamen aus dem Messprotokoll, die Position auf Feld 652 und die Geometrie aus der dabei laufenden ScummVM-Instanz (56 Felder insgesamt). Die echte Mapper-Kartenkomponente lief in einem isolierten sichtbaren Testfenster. Je 100 Verschiebungen und acht Zoomschritte in Klassik und Sandstein. Maßstab am Ende identisch; erkundete Felder, Blickrichtung und Spielerposition blieben unverändert. p95 der WPF-Renderaufruf-Abstände: 27,2 ms und 29,1 ms; Maxima 43,2 ms und 43,6 ms. Das sind keine gemessenen Monitor-FPS. Die Stichprobe umfasst 56 tatsächlich besuchte Felder, keine komplett erforschte Ebene und keine pauschale Abnahme aller Kartenstile. Der frühere 4K-Test mit größerer künstlicher Karte bleibt ein separater Offscreen-Test.
+
+Wiederholbar über den bestehenden EOB-II-Testtreiber mit WA_EOB2_VISIBLE_CAPTURE (Datei mit per Semikolon getrennten, zuvor auf Ebene 2 tatsächlich beobachteten Feldern). Nur mit separatem Testprofil und einer einzelnen isolierten ScummVM-Instanz starten. Beide Abschlusstests und die automatisierte EOB-Kette waren erfolgreich.

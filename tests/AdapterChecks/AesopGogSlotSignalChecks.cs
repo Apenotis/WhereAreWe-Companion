@@ -36,12 +36,49 @@ internal static class AesopGogSlotSignalChecks
         Write(region, 180, "ITEMS_00.BIN");
         Write(region, 224, "LVL14_00.BIN");
         Assert(!AesopGogSlotSignal.TryReadSlotPair(region.AsSpan(180), out _), "Internal slot is not a user save");
+        TestFreshColdAttach();
         TestJournal();
         TestInfo();
         TestManualNotes();
         TestCheckpoints();
+        AesopGogExactCheckpointChecks.Run();
         TestGogOverlay();
         Console.WriteLine("PASS EOB III GOG: settled writes, unambiguous slots, versioned checkpoints and retained personal notes.");
+    }
+
+    private static void TestFreshColdAttach()
+    {
+        long now = DateTime.UtcNow.Ticks;
+        long start = now - TimeSpan.FromMinutes(1).Ticks;
+        long write = now - TimeSpan.FromSeconds(1).Ticks;
+        var files = new Dictionary<string, AesopGogWriteJournal.FileStamp>(StringComparer.OrdinalIgnoreCase);
+        for (int level = 2; level <= 14; level++)
+            files[$"LVL{level:00}.TMP"] = new(write, 800);
+        files["LVL01.TMP"] = new(start - 1, 900);
+        files["ITEMS_03.BIN"] = new(start - 20, 200);
+        Assert(AesopGogWriteJournal.IsFreshStartupRestore(files, 1, start, now), "Recognize complete cold-start restore");
+        Assert(!AesopGogWriteJournal.IsFreshStartupRestore(files, 3, start, now), "Wrong cold-start level rejected");
+        Assert(!AesopGogWriteJournal.IsFreshStartupRestore(files, 1, write + 1, now), "Previous process files rejected");
+        Assert(!AesopGogWriteJournal.IsFreshStartupRestore(files, 1, start, now + TimeSpan.FromSeconds(10).Ticks), "Stale files rejected");
+        files["ITEMS_03.BIN"] = new(write + 1, 200);
+        Assert(!AesopGogWriteJournal.IsFreshStartupRestore(files, 1, start, now), "Later numbered write rejected");
+        files["ITEMS_03.BIN"] = new(start - 20, 200);
+        files["LVL14.TMP"] = new(write, 0);
+        Assert(!AesopGogWriteJournal.IsFreshStartupRestore(files, 1, start, now), "Incomplete cold-start burst rejected");
+
+        string dir = Path.Combine(Path.GetTempPath(), "wa-eob3-startup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string file = Path.Combine(dir, "ITEMS_03.BIN");
+        try
+        {
+            var bytes = new byte[256];
+            bytes[252] = 14; bytes[253] = 16; bytes[254] = 1; bytes[255] = 1;
+            File.WriteAllBytes(file, bytes);
+            Assert(AesopGogCheckpoints.SavedPositionMatches(dir, 3, null, 1, 526, 1), "Confirmed native saved position");
+            Assert(!AesopGogCheckpoints.SavedPositionMatches(dir, 3, null, 1, 527, 1), "Reject a moved party");
+            Assert(!AesopGogCheckpoints.SavedPositionMatches(dir, 3, null, 1, 526, 2), "Reject a turned party");
+        }
+        finally { File.Delete(file); Directory.Delete(dir); }
     }
 
     private static void TestManualNotes()
@@ -78,6 +115,19 @@ internal static class AesopGogSlotSignalChecks
                     [party, new Dictionary<int, int[]> { [3] = [743, 775], [4] = [526] }]);
                 Assert(active.Tiles.SetEquals([743, 775]) && second.Tiles.SetEquals([526]) && !hidden.Contains(4) &&
                     active.Notes.ContainsKey(743) && second.Notes.ContainsKey(526), "Notes return with their level and tile");
+
+                // The live save path freezes notes before asynchronous writes;
+                // editing a note during the write must not change its saved value.
+                var working = (WhereAreWe.Wpf.MainWindow.Exploration)type.GetField("eobNotes", lookup)!.GetValue(window)!;
+                working.Notes["3:775"] = "At save";
+                var archive = window.CaptureAesopGogNoteArchive();
+                working.Notes["3:775"] = "After save";
+                archive("verified-slot");
+                window.ApplyAesopGogRestorePayload(party, new Dictionary<int, int[]> { [3] = [775] }, "verified-slot");
+                Assert(active.Notes[775] == "At save", "Saved notes match the checkpoint polling tick");
+                window.ApplyAesopGogRestorePayload(party, new(), null);
+                Assert(active.Notes.Count == 0 && second.Notes.Count == 0,
+                    "Confirmed load without a verified map must not inherit another slot's notes");
             }
             catch (Exception e) { error = e; }
             finally { window?.Close(); }

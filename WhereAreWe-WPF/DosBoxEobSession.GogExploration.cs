@@ -11,13 +11,15 @@ internal sealed partial class DosBoxEobSession
     private AesopGogTracker? gogTracker;
 
     internal bool HasGogCheckpoints => gogTracker != null;
-    internal Dictionary<int, int[]>? PollGogExploration(DungeonPosition next, out string? savedNotes, out string? restoredNotes)
+    internal Dictionary<int, int[]>? PollGogExploration(DungeonPosition next, Func<Action<string>> captureNotes,
+        out Action? archiveNotes, out string? restoredNotes)
     {
-        savedNotes = restoredNotes = null;
-        return gogTracker?.Poll(next, out savedNotes, out restoredNotes);
+        archiveNotes = null;
+        restoredNotes = null;
+        return gogTracker?.Poll(next, captureNotes, out archiveNotes, out restoredNotes);
     }
 
-    private void TryInitializeAesopGogTracker(Process candidate)
+    private void TryInitializeAesopGogTracker(Process candidate, string? checkpointRoot)
     {
         try
         {
@@ -31,7 +33,7 @@ internal sealed partial class DosBoxEobSession
             string folder = Path.Combine(game.FullName, "SAVEGAME");
             if (!Directory.Exists(folder))
                 return;
-            gogTracker = new AesopGogTracker(process, folder, FindGogSaveOverlay(game.FullName));
+            gogTracker = new AesopGogTracker(process, folder, FindGogSaveOverlay(game.FullName), candidate.StartTime.ToUniversalTime().Ticks, checkpointRoot);
         }
         catch (Win32Exception) { }
         catch (InvalidOperationException) { }
@@ -60,41 +62,44 @@ internal sealed partial class DosBoxEobSession
         return null;
     }
 
-    private sealed class AesopGogTracker(SafeProcessHandle process, string folder, string? overlay)
+    private sealed class AesopGogTracker(SafeProcessHandle process, string folder, string? overlay, long processStartTicks, string? checkpointRoot)
     {
         private readonly AesopGogWriteJournal journal = new();
-        private readonly AesopGogCheckpoints checkpoints = new(Path.Combine(
+        private readonly AesopGogCheckpoints checkpoints = new(checkpointRoot ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "WhereAreWe.Wpf", "Eob3GogCheckpoints"), folder);
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private readonly Dictionary<int, HashSet<int>> visits = new();
-        private Task<Dictionary<int, int[]>?>? pending;
+        private readonly record struct Observation(Dictionary<int, int[]>? Restored = null,
+            (int Slot, string Version)? Save = null, string? SavedNotes = null, string? RestoredNotes = null);
+        private Task<Observation>? pending;
+        private Action<string>? pendingNoteSnapshot;
         private long nextRead = 0;
+        private bool firstObservation = true;
 
-        internal Dictionary<int, int[]>? Poll(DungeonPosition next, out string? savedNotes, out string? restoredNotes)
+        internal Dictionary<int, int[]>? Poll(DungeonPosition next, Func<Action<string>> captureNotes,
+            out Action? archiveNotes, out string? restoredNotes)
         {
-            savedNotes = restoredNotes = null;
+            archiveNotes = null;
+            restoredNotes = null;
             Dictionary<int, int[]>? restored = null;
             if (pending is { IsCompleted: true })
             {
-                if (pending.IsCompletedSuccessfully)
-                    restored = pending.Result;
+                var completed = pending.IsCompletedSuccessfully ? pending.Result : default;
                 pending = null;
-                restoredNotes = restoreNoteKey;
-                restoreNoteKey = null;
-                if (saveRequest is { } save)
+                restored = completed.Restored;
+                restoredNotes = completed.RestoredNotes;
+                if (completed.SavedNotes is { } savedKey && pendingNoteSnapshot is { } commit)
+                    archiveNotes = () => commit(savedKey);
+                pendingNoteSnapshot = null;
+                if (completed.Save is { } save)
                 {
-                    saveRequest = null;
-                    savedNotes = checkpoints.NoteIdentity(save.Slot, save.Version);
                     var snapshot = visits.ToDictionary(row => row.Key, row => row.Value.Order().ToArray());
-                    pending = Task.Run<Dictionary<int, int[]>?>(() =>
-                    {
-                        // A second overwrite during the pending work must not
-                        // associate the snapshot with the new game data.
-                        if (AesopGogCheckpoints.ReadSlotVersion(folder, save.Slot, overlay) == save.Version)
-                            checkpoints.Store(save.Slot, save.Version, snapshot);
-                        return (Dictionary<int, int[]>?)null;
-                    });
+                    pendingNoteSnapshot = captureNotes();
+                    // Archive notes only after the checkpoint has actually
+                    // been stored for the still-current version of the slot.
+                    pending = Task.Run(() => new Observation(SavedNotes:
+                        checkpoints.TryStoreExact(save.Slot, save.Version, snapshot, overlay)));
                 }
             }
             if (restored != null)
@@ -113,44 +118,54 @@ internal sealed partial class DosBoxEobSession
                 nextRead = now + 250;
                 // Snapshot on the dispatcher only when the worker identifies a
                 // complete save; the worker never accesses MainWindow/maps.
-                pending = Task.Run(() => SampleWrites(next.Level, now));
+                pending = Task.Run(() => SampleWrites(next, now));
             }
 
             return restored;
         }
 
-        private Dictionary<int, int[]>? SampleWrites(int level, long milliseconds)
+        private Observation SampleWrites(DungeonPosition position, long milliseconds)
         {
             if (process.IsClosed)
-                return null;
-            var burst = journal.Observe(AesopGogWriteJournal.Snapshot(overlay ?? folder, missingIsEmpty: overlay != null), milliseconds);
+                return default;
+            var current = AesopGogWriteJournal.Snapshot(overlay ?? folder, missingIsEmpty: overlay != null);
+            var burst = journal.Observe(current, milliseconds);
+            if (firstObservation)
+            {
+                firstObservation = false;
+                try
+                {
+                    if (AesopGogWriteJournal.IsFreshStartupRestore(current, position.Level, processStartTicks, DateTime.UtcNow.Ticks)
+                        && ReadUniqueSlot(process) is int startupSlot
+                        && AesopGogCheckpoints.ReadSlotVersion(folder, startupSlot, overlay) is { } startupVersion
+                        && AesopGogCheckpoints.SavedPositionMatches(folder, startupSlot, overlay, position.Level, position.Block, (int)position.Facing)
+                        && checkpoints.Read(startupSlot, startupVersion) is { } saved
+                        && AesopGogCheckpoints.ReadSlotVersion(folder, startupSlot, overlay) == startupVersion)
+                        return new Observation(Restored: saved, RestoredNotes: checkpoints.NoteIdentity(startupSlot, startupVersion));
+                }
+                catch (ObjectDisposedException) { return default; }
+            }
             if (burst == null)
-                return null;
+                return default;
             try
             {
                 if (AesopGogSlotSignal.IsSave(burst.TemporaryLevels, burst.WrittenSlots, burst.NumberedLevels,
                     burst.Slot, burst.Items, burst.Directory))
                 {
-                    if (AesopGogCheckpoints.ReadSlotVersion(folder, burst.Slot, overlay) is { } version)
-                    {
-                        // Only the UI thread updates visits. Copy requests can
-                        // be consumed once the file handle is no longer busy.
-                        saveRequest = (burst.Slot, version);
-                    }
-                    return null;
+                    // Only the UI thread updates visits.
+                    return AesopGogCheckpoints.ReadSlotVersion(folder, burst.Slot, overlay) is { } version
+                        ? new Observation(Save: (burst.Slot, version)) : default;
                 }
-                if (burst.Directory || !AesopGogSlotSignal.IsRestore(burst.TemporaryLevels, burst.WrittenSlots, level) ||
+                if (burst.Directory || !AesopGogSlotSignal.IsRestore(burst.TemporaryLevels, burst.WrittenSlots, position.Level) ||
                     ReadUniqueSlot(process) is not int slot ||
                     AesopGogCheckpoints.ReadSlotVersion(folder, slot, overlay) is not { } loadedVersion)
-                    return null;
-                restoreNoteKey = checkpoints.NoteIdentity(slot, loadedVersion);
-                return checkpoints.Read(slot, loadedVersion) ?? new();
+                    return default;
+                var restored = checkpoints.Read(slot, loadedVersion);
+                return new Observation(Restored: restored ?? new(),
+                    RestoredNotes: restored != null ? checkpoints.NoteIdentity(slot, loadedVersion) : null);
             }
-            catch (ObjectDisposedException) { return null; }
+            catch (ObjectDisposedException) { return default; }
         }
-
-        private (int Slot, string Version)? saveRequest;
-        private string? restoreNoteKey;
 
         private static int? ReadUniqueSlot(SafeProcessHandle handle)
         {

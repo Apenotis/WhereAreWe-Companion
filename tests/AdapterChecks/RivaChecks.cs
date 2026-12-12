@@ -102,6 +102,39 @@ internal static class RivaChecks
                 if(canvas.RivaArtwork.PixelWidth!=area.PixelWidth || canvas.RivaArtwork.PixelHeight!=area.PixelHeight ||
                    !status.Text.Contains(area.English) && !status.Text.Contains(area.German))
                     throw new InvalidOperationException("Wrong live area artwork or title.");
+                var toggle=(System.Windows.Controls.CheckBox)window.FindName("RivaCompanionDungeonToggle");
+                if(SupportsCompanionDungeonMap(expectedArea))
+                {
+                    if(toggle.Visibility!=Visibility.Visible || toggle.IsChecked==true)
+                        throw new InvalidOperationException("The original dungeon artwork must remain the default.");
+                    var native=canvas.RivaArtwork;
+                    var liveMap=canvas.Map;
+                    var tiles=liveMap.Tiles.ToHashSet();
+                    var places=canvas.RivaPlaces.ToArray();
+                    var bearing=canvas.PartyBearing;
+                    byte[] Pixels(RenderTargetBitmap image)
+                    {
+                        byte[] result=new byte[650*460*4];
+                        image.CopyPixels(result,650*4,0);
+                        return result;
+                    }
+                    var source=Pixels(Render());
+                    toggle.IsChecked=true;
+                    toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    var schematic=Render();
+                    CheckArrow(schematic);
+                    if(!canvas.RivaSchematic || canvas.RivaArtwork!=null || !ReferenceEquals(liveMap,canvas.Map) ||
+                       !tiles.SetEquals(canvas.Map.Tiles) || !places.SequenceEqual(canvas.RivaPlaces) ||
+                       canvas.PreciseParty!=pose || canvas.PartyBearing!=bearing || source.SequenceEqual(Pixels(schematic)))
+                        throw new InvalidOperationException("Switching map art must visibly redraw without changing the map, fog, landmarks or pose.");
+                    toggle.IsChecked=false;
+                    toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    if(canvas.RivaSchematic || !ReferenceEquals(canvas.RivaArtwork,native))
+                        throw new InvalidOperationException("Original artwork did not return.");
+                    Console.WriteLine("PASS WPF Riva live artwork toggle: visible redraw, original restored, native fog and overlays preserved.");
+                }
+                else if(toggle.Visibility!=Visibility.Collapsed)
+                    throw new InvalidOperationException("Dungeon map toggle leaked into an outdoor area.");
                 if(expectedArea!=0)return;
                 var map=canvas.Map;
                 var fit=canvas.DisplayTileSize;
@@ -109,7 +142,8 @@ internal static class RivaChecks
                 canvas.ZoomAt(mouse,4);Render();
                 var legacyLimit=fit*2.25;
                 for(int i=0;i<30;i++){canvas.ZoomAt(mouse,1);Render();}
-                if(canvas.DisplayTileSize<=legacyLimit||Math.Abs(canvas.DisplayTileSize-48)>.001)
+                // A small native-fog patch can already fit above the legacy relative limit. Ignore it when it exceeds the absolute cap.
+                if((legacyLimit<48-.001 && canvas.DisplayTileSize<=legacyLimit) || Math.Abs(canvas.DisplayTileSize-48)>.001)
                     throw new InvalidOperationException($"Riva zoom capped early: {canvas.DisplayTileSize} vs legacy {legacyLimit}.");
                 canvas.Fit();Render();
                 canvas.FollowParty=true;CheckArrow(Render());

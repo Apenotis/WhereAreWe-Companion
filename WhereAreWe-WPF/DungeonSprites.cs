@@ -15,7 +15,7 @@ internal static partial class DungeonSprites
     {
         [0] = Material("#081921", "#D5FBF6", "#75C8CB", .26, "M5,2 H19 L22,5 V19 L19,22 H5 L2,19 V5 Z", "#4E8290"),
         [1] = Material("#452B16", "#FFF1C7", "#BF8C52", .68, "M5,2 Q12,3 19,2 Q20,4 22,5 L21,19 19,22 Q12,20 5,22 L2,19 3,5 Z", "#C49B65"),
-        [3] = Material("#131823", "#F5FAFF", "#B5C5D8", .82, "M3,7 L7,3 H17 L21,7 V17 L17,21 H7 L3,17 Z", "#C4D0DC"),
+        [3] = Material("#131823", "#F5FAFF", "#B5C5D8", .44, "M3,7 L7,3 H17 L21,7 V17 L17,21 H7 L3,17 Z", "#C4D0DC"),
         [5] = Material("#171E26", "#FFF2D6", "#D1AB6D", 0),
         [6] = Material("#282724", "#FAF3C6", "#A1A786", .57, "M1,8 L6,3 12,2 20,4 22,11 21,19 17,22 8,21 3,18 Z", "#929278"),
         [7] = Material("#282823", "#FFF9E9", "#D1CDC2", .85),
@@ -38,7 +38,6 @@ internal static partial class DungeonSprites
         ["7"] = new("M12,2 L22,20 H2 Z", "", "M12,9 V14 M12,17 V17.4", "#E5AF67"),
         ["button"] = new("M5,4 H19 L21,6 V18 L19,20 H5 L3,18 V6 Z", "M8,8 H16 V16 H8 Z", "M6,6 H18 M10,10 H14", "#CF8666"),
         ["door"] = new("M4,21 V9 Q4,3 12,3 Q20,3 20,9 V21 Z", "M7,21 V9 Q7,6 12,6 Q17,6 17,9 V21 Z", "M10,8 V19 M14,8 V19 M14,13 H16", "#CFA771"),
-        ["switch"] = new("M6,3 H18 V21 H6 Z", "M9,7 H15 V17 H9 Z", "M9,12 H15 M11,9 H13", "#81BD91"),
         ["pit"] = new("M3,7 L8,4 H17 L21,7 V18 L17,21 H7 L3,18 Z", "M6,9 L9,7 H16 L18,9 V16 L15,18 H8 L6,16 Z", "M5,8 L8,6 M16,19 L19,17", "#9AABC5"),
         ["lever"] = new("M4,18 L7,15 H17 L20,18 V21 H4 Z M11,15 L15,8 Q13,6 15,4 Q18,2 20,5 Q22,8 18,9 L14,15 Z", "", "M7,18 H17 M15,6 L17,5", "#D19463"),
         ["lore-merchant"] = new("M2,9L5,3H19L22,9V12H20V21H4V12H2Z", "M6,12V17H18V12 M4,18H20", "M3,9H21 M8,4L7,10 M12,4V10 M16,4L17,10", "#C88C57"),
@@ -56,6 +55,7 @@ internal static partial class DungeonSprites
             var toolFinish = unframed with { Mix = material.Key == 3 ? .32 : .15 };
             var relief = unframed.Relief ? ReliefGlyphs() : null;
             ImageSource RenderMapArt(string key,Sprite variant) =>
+
                 material.Key == 7 ? BuildSilverVaultIcon(key,variant) :
                 material.Key == 8 ? BuildQuillIcon(key,variant) :
                 material.Key == 9 ? BuildEmbossedInkIcon(key,variant) :
@@ -84,6 +84,7 @@ internal static partial class DungeonSprites
                 var art = MapSilhouette(baseShape, shape.Key) ?? shape.Value;
                 return RenderMapArt(shape.Key,PlaceSilhouette(material.Key,shape.Key,art));
             });
+            images.Add("switch", BuildWallPlaque(material.Key, unframed));
             foreach (var (key, icon) in BuildExtraMapIcons(Array.IndexOf(Presets, baseShape), RenderMapArt))
                 images.Add(key, icon);
             return images;

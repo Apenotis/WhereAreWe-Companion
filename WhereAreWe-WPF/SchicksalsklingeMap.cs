@@ -12,12 +12,18 @@ internal static class SchicksalsklingeMap
     {
         map.Tiles.Clear();
         map.SavedEdges.Clear();
+        map.CenteredTileDoors.Clear();
         map.SavedWalls.Clear();
         map.SavedFloors.Clear();
         map.Markers.Clear();
+        map.ThorwalBuildings = !frame.Dungeon && frame.Area==1 ? new() : null;
+        map.ThorwalMarketSites.Clear();
+        map.ThorwalTerrain.Clear();
 
         int width=frame.Width;
         var places=new Dictionary<int,string>();
+        var buildingSites=new Dictionary<int,byte>();
+        var marketSites=new Dictionary<int,byte>();
         for(int p=0;!frame.Dungeon && p+6<=frame.Locations.Length;p+=6)
         {
             int xy=BinaryPrimitives.ReadUInt16LittleEndian(frame.Locations.AsSpan(p));
@@ -29,7 +35,15 @@ internal static class SchicksalsklingeMap
                 2=>"Te",3 or 7=>"In",4=>"He",5 or 8=>"St",9=>"Ma",11=>"Ha",14=>"De",
                 17 when frame.Area==1 && frame.Locations[p+3]==45=>"Zw",_=>null
             };
-            if(glyph!=null) places.TryAdd(y*width+x,glyph);
+            int block=y*width+x;
+            if(glyph!=null) places.TryAdd(block,glyph);
+            byte kind=frame.Locations[p+2];
+            if(map.ThorwalBuildings!=null && kind==9)
+                marketSites.TryAdd(block,frame.Locations[p+3]);
+            // Only native establishment records prove a building site. The
+            // blocked-cell bit alone cannot distinguish a house from scenery.
+            if(map.ThorwalBuildings!=null && kind is 2 or 3 or 4 or 5 or 7 or 8 or 11)
+                buildingSites.TryAdd(block,kind);
         }
 
         bool Valid(int x,int y)=>x>=0 && x<width && y>=0 && y<16;
@@ -47,9 +61,34 @@ internal static class SchicksalsklingeMap
             int value=At(x,y);
             bool symbol=places.TryGetValue(tile,out string? marker);
             bool door=frame.Dungeon && (value>>4) is 1 or 2;
+            if(map.ThorwalBuildings!=null && Seen(x,y) && !symbol)
+            {
+                // The native automap marks class 6 blue, class 7 green;
+                // classes 1–5 select the four city house texture sets.
+                var terrain=CityClass(value) switch
+                {
+                    6=>ThorwalGround.Water, 7=>ThorwalGround.Grass,
+                    >=1 and <=5=>ThorwalGround.HouseBlock, _=>ThorwalGround.None
+                };
+                if(terrain!=ThorwalGround.None)map.ThorwalTerrain[tile]=terrain;
+            }
             if(!StepCell(value) && !symbol && !door && tile!=frame.Block) continue;
             map.Tiles.Add(tile);
+            if(door)
+            {
+                // In Blade both approach edges carry the same door TILE. Keep
+                // those edges for topology/legend, but paint just one in its middle.
+                int Score(int dx,int dy) =>
+                    (StepCell(At(x-dx,y-dy)) || (At(x-dx,y-dy)>>4)==1 ? 1 : 0) +
+                    (StepCell(At(x+dx,y+dy)) || (At(x+dx,y+dy)>>4)==1 ? 1 : 0);
+                int axis=Score(1,0)>Score(0,1)?1:0;
+                bool closed=(value>>4)==1;
+                map.CenteredTileDoors[tile*2+axis]=(closed?DungeonEdge.Door:DungeonEdge.DoorOpen,
+                    closed && frame.LockTiles?.Contains(tile)==true);
+            }
             if(symbol)map.Markers[tile]=marker!;
+            if(buildingSites.TryGetValue(tile,out byte building)) map.ThorwalBuildings![tile]=building;
+            if(marketSites.TryGetValue(tile,out byte market)) map.ThorwalMarketSites[tile]=market;
             for(int side=0;side<4;side++)
             {
                 var (dx,dy)=ds[side];

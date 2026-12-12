@@ -7,6 +7,26 @@ using WhereAreWe.Wpf;
 
 internal static class SternenschweifSpellChecks
 {
+    internal static void NativeMenus(string germanRoot,string englishRoot)
+    {
+        foreach(var (root,english) in new[]{(germanRoot,false),(englishRoot,true)})
+        {
+            var names=StarTrailNativeSpellNames.Load(root,english);
+            var expected=new[]{(english?"Guardian":"Gardianum","Gardianum Paradei"),
+                (english?"Astral Theft":"Magischer Raub","Magischer Raub"),(english?"Fiat Lux":"Flim Flam","Flim Flam Funkel"),
+                (english?"Calm Storm":"Sturmgebrüll","Sturmgebrüll")};
+            if(names.Length!=85 || names.Any(n=>SchicksalsklingeSpellHelp.Search(n,starTrail:true,nativeAliases:names)
+                .FirstOrDefault()?.NativeName!=n))
+                throw new InvalidOperationException("Original Star Trail name list or exact search ordering failed.");
+            foreach(var (native,full) in expected)
+            {
+                var spell=SchicksalsklingeSpellHelp.Search(native,starTrail:true,nativeAliases:names).First();
+                if(spell.De!=full)throw new InvalidOperationException($"Wrong spell alignment for {native}: {spell.De}.");
+            }
+        }
+        Console.WriteLine("PASS 85 original spell-menu names and aligned meanings in both Star Trail CD editions.");
+    }
+
     internal static void Run()
     {
         if(SchicksalsklingeSpellHelp.Search("",true).Count!=85 ||
@@ -41,7 +61,10 @@ internal static class SternenschweifSpellChecks
                     throw new InvalidOperationException("Sternenschweif options not available in the active game.");
                 Console.WriteLine("PASS Sternenschweif options and spell button auto-detected; status: "+
                    ((TextBlock)window.FindName("Status")).Text);
-                var help=new SchicksalsklingeSpellHelp(false,starTrail:true);
+                using var original=SternenschweifDosLive.Connect();
+                var aliases=original?.SpellMenuNames;
+                if(aliases is not {Length:85})throw new InvalidOperationException("Missing spell menu names in the live DOS installation.");
+                var help=new SchicksalsklingeSpellHelp(false,starTrail:true,nativeAliases:aliases);
                 try
                 {
                     var body=(DockPanel)help.Content;
@@ -57,6 +80,13 @@ internal static class SternenschweifSpellChecks
                     language.SelectedIndex=1;
                     if(!help.Title.Contains("Star Trail") || rows.Children.Count!=1 || Label()!="Fiat Lux" || query.Text!="Fiat Lux")
                         throw new InvalidOperationException("English Star Trail search or query retention failed.");
+                    // Unknown names fall back when a native session disconnects.
+                    var editionTerm=aliases[7];
+                    query.Text=editionTerm;
+                    if(rows.Children.Count==0 || rows.Children[0] is not Border)
+                        throw new InvalidOperationException("Missing native menu alias.");
+                    help.UpdateNativeAliases(null);
+                    if(query.Text!=editionTerm)throw new InvalidOperationException("Session switch erased spell search.");
                 }
                 finally{help.Close();}
             }

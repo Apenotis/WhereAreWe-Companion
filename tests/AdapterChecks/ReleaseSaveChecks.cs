@@ -90,6 +90,49 @@ internal static class ReleaseSaveChecks
         Console.WriteLine($"PASS Underkeep {saves.Length} real saves, {knownMarkers} valid door states, {changed} same doors differ between saves.");
     }
 
+    internal static void UnderkeepTowerDoor(string closedPath, string openPath)
+    {
+        Exception? error = null;
+        var ui = new Thread(() =>
+        {
+            try
+            {
+                var canvas = new MapCanvas();
+                foreach (var (path, open) in new[] { (closedPath, false), (openPath, true) })
+                {
+                    var (maps, current) = UnderkeepSave.Load(path);
+                    var level = maps[current];
+                    Need(level.UnderkeepLevelName == "Tower_Level4", "Incorrect native fixture area.");
+                    int cell = (-9 - level.OriginY) * level.Width + 2 - level.OriginX;
+                    string state = open ? "UnderkeepDoorOpen" : "UnderkeepDoorClosed";
+                    Need(level.Tiles.Contains(cell) && level.MarkerAt(cell) == state &&
+                        level.UnderkeepDoorDirections.ContainsKey(cell), "Wrong marker or direction at the real stone door.");
+                    var isolated = new LevelMap { Underkeep = true, CustomWidth = 3, CustomHeight = 3 };
+                    isolated.Tiles.Add(4);
+                    isolated.Markers.Add(4, level.MarkerAt(cell)!);
+                    foreach (bool english in new[] { false, true })
+                    {
+                        canvas.EnglishUi = english;
+                        var legend = new System.Windows.Controls.WrapPanel();
+                        canvas.PopulateLegend(legend, MapCanvas.ObservedSymbols(isolated));
+                        var labels = legend.Children.OfType<System.Windows.Controls.StackPanel>()
+                            .SelectMany(p => p.Children.OfType<System.Windows.Controls.TextBlock>())
+                            .Select(p => p.Text).ToArray();
+                        var expected = english ? (open ? "Open door" : "Closed door")
+                            : (open ? "Tür offen" : "Tür geschlossen");
+                        Need(labels.SequenceEqual([expected]), "Legend must show a single state with no foreign entries.");
+                    }
+                }
+            }
+            catch (Exception failure) { error = failure; }
+        });
+        ui.SetApartmentState(ApartmentState.STA);
+        ui.Start();
+        ui.Join();
+        if (error != null) throw new InvalidOperationException("Native tower door check failed.", error);
+        Console.WriteLine("PASS native Tower Level 4 stone door: one real marker, closed/open, matching DE/EN legend.");
+    }
+
     internal static void UnderkeepWatch(int pid, string folder, int seconds)
     {
         using var process = Process.GetProcessById(pid);
@@ -173,14 +216,29 @@ internal static class ReleaseSaveChecks
         while(queue.TryDequeue(out var state,out int distance))
         {
             if(!seen.Add((state.Cell,state.Dir))) continue;
-            if(state.Cell==target) { Console.WriteLine($"start={pos.Block} {pos.Facing}; target={target}; keys {state.Keys}"); return; }
-            queue.Enqueue((state.Cell,(state.Dir+3)%4,state.Keys+" L"),distance+1);
-            queue.Enqueue((state.Cell,(state.Dir+1)%4,state.Keys+" R"),distance+1);
-            int next=state.Cell+new[]{-32,1,32,-1}[state.Dir];
-            if(next<0||next>=512||next%32>=16) continue;
-            var edge=map.EdgeAt(new System.Drawing.Point(state.Cell%32,state.Cell/32),(DungeonFacing)state.Dir);
-            if(edge != DungeonEdge.Wall)
-                queue.Enqueue((next,state.Dir,state.Keys+(edge==DungeonEdge.Door?" U F":" F")),distance+(edge==DungeonEdge.Door?5:1));
+            if (tx >= 0 && ty >= 0 && state.Cell == target)
+            {
+                Console.WriteLine($"start={pos.Block} {pos.Facing}; target={target}; keys {state.Keys}");
+                return;
+            }
+            queue.Enqueue((state.Cell, (state.Dir + 3) % 4, state.Keys + " L"), distance + 1);
+            queue.Enqueue((state.Cell, (state.Dir + 1) % 4, state.Keys + " R"), distance + 1);
+            int x = state.Cell % 32, y = state.Cell / 32;
+            var edge = map.EdgeAt(new System.Drawing.Point(x, y), (DungeonFacing)state.Dir);
+            if (edge == DungeonEdge.Wall) continue;
+            bool boundary = state.Dir switch { 0 => y == 0, 1 => x == 15, 2 => y == 15, _ => x == 0 };
+            if (boundary)
+            {
+                if (tx == -1 && (ty < 0 || ty == state.Dir))
+                {
+                    Console.WriteLine($"start={pos.Block} {pos.Facing}; frontier={(DungeonFacing)state.Dir} at ({x},{15-y}); keys {state.Keys} F");
+                    return;
+                }
+                continue;
+            }
+            int next = state.Cell + new[] { -32, 1, 32, -1 }[state.Dir];
+            queue.Enqueue((next, state.Dir, state.Keys + (edge == DungeonEdge.Door ? " U F" : " F")),
+                distance + (edge == DungeonEdge.Door ? 5 : 1));
         }
         throw new InvalidOperationException("No path.");
     }

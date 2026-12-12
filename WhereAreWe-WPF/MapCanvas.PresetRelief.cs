@@ -71,6 +71,13 @@ public sealed partial class MapCanvas
         double panelHalf = length >= 15 && ConfiguredObjectSprite("door","door") != null
             ? DoorSpriteSize(length,scale)*.50
             : length*.22*scale;
+        if (ObjectStyle("button")==8 && ConfiguredObjectSprite("button","button") is {} button)
+        {
+            radius = Math.Clamp(length*.105*Math.Sqrt(scale),2.25,8);
+            var position = DoorJambControlCenter(start,end,panelHalf,radius);
+            dc.DrawImage(button,CenteredSpriteRect(position,radius*2));
+            return;
+        }
         var center = DoorJambControlCenter(start,end,panelHalf,radius);
         dc.DrawEllipse(ButtonFace,ButtonEdge,center,radius,radius);
         dc.DrawEllipse(ButtonGlint,null,center-new Vector(radius*.25,radius*.28),radius*.33,radius*.29);

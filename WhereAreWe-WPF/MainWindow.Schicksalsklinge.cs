@@ -14,6 +14,12 @@ public partial class MainWindow
     private string? schickManual;
     internal const string SchickOnlinePasswordHelp=
         "https://www.mogelpower.de/manuals/DSA1_Die_Schicksalsklinge_Bundle_Handbuch.pdf#page=2";
+#if THORWAL_QA
+    private readonly bool thorwalDebugEnabled;
+    private Window? thorwalDebugWindow;
+#else
+    private const bool thorwalDebugEnabled=false;
+#endif
     private int schickArea;
     private bool schickUpdatingLevels;
     private bool SchickLiveMode=>schickArea!=0;
@@ -86,7 +92,8 @@ public partial class MainWindow
         if(schick==null || demo || (imported!=null && !SchickLiveMode))return false;
         if(!schick.TryRead(out var frame) || frame is null)
             return HandleSchicksalsklingeNoFrame(schick.IsOpen,DateTime.UtcNow);
-        ApplySchicksalsklingeFrame(frame);
+        bool noteChange=schick.ObserveCheckpoint(frame) is {} receipt && ApplyBladeNoteReceipt(receipt);
+        ApplySchicksalsklingeFrame(frame,noteChange);
         return true;
     }
 
@@ -96,10 +103,17 @@ public partial class MainWindow
         if(connected && (!hadMap || now-schickSeen<=TimeSpan.FromSeconds(2)))
             return hadMap;
 
-        StopSchicksalsklinge();
+        if(!connected)StopSchicksalsklinge();
+        else
+        {
+            // Menus can hide the native map for seconds. Do not lose the
+            // pending note draft or the native slot observer in that time.
+            schickLast=null;schickArea=0;schickDungeonFrames.Clear();
+        }
         nextScan=default;
         if(hadMap)
         {
+            CloseImportedLibrary();
             // A fast disconnect must release the live map just like the timeout.
             // Otherwise it looks like a manual import and blocks all game discovery.
             imported=null;
@@ -112,7 +126,7 @@ public partial class MainWindow
         return false;
     }
 
-    internal void ApplySchicksalsklingeFrame(SchicksalsklingeDosLive.Snapshot frame)
+    internal void ApplySchicksalsklingeFrame(SchicksalsklingeDosLive.Snapshot frame,bool notesChanged=false)
     {
         schickSeen=DateTime.UtcNow;
         if(!SchickLiveMode)
@@ -136,7 +150,7 @@ public partial class MainWindow
             RestoreNotes(NoteStore(map),map.Level,map);
             imported[frame.Area]=map;
         }
-        if(!newlyAdded && schickLast is { } prior && SchicksalsklingeMap.SameMap(prior,frame)
+        if(!newlyAdded && !notesChanged && schickLast is { } prior && SchicksalsklingeMap.SameMap(prior,frame)
             && map!.Tiles.Contains(frame.Block))
         {
             schickLast=frame;
@@ -159,14 +173,40 @@ public partial class MainWindow
         Refresh();
     }
 
+    private void OpenThorwalDebugMap(object sender,RoutedEventArgs e)
+    {
+#if THORWAL_QA
+        if(!thorwalDebugEnabled || !MapCanvas.SupportsThorwalCityPlan(Overview.Map) ||
+            schickLast is not { Area:1, Dungeon:false } frame)return;
+        if(thorwalDebugWindow is { } existing){RestoreHelpWindow(existing);return;}
+        var window=new ThorwalDebugWindow(frame,settings.EnglishUi){Owner=this};
+        thorwalDebugWindow=window;
+        window.Closed+=(_,_)=>thorwalDebugWindow=null;
+        window.Show();
+#endif
+    }
+
+    private void ToggleCityPlan(object sender,RoutedEventArgs e)
+    {
+        if(Overview.TownReferenceFor(Overview.Map)!=null)
+            settings.MmTownPlan=!settings.MmTownPlan;
+        else if(MapCanvas.SupportsThorwalCityPlan(Overview.Map))
+            settings.ThorwalCityPlan=!settings.ThorwalCityPlan;
+        else return;
+        Refresh();
+        Persist();
+    }
+
     private string SchickStatus()=>schickLast is not { } last ? "" :
         $"Live · DOSBox · {last.MapName(settings.EnglishUi)} · {Ui("Feld","Tile")} {last.X}, {last.Y}";
 
     private void StopSchicksalsklinge()
     {
+        ResetBladeNotes();
         schick?.Dispose();schick=null;
         schickLast=null;schickArea=0;schickSeen=default;
         schickDungeonFrames.Clear();
         schickShowSpoilers=false;
+        schickHelp?.Close();
     }
 }

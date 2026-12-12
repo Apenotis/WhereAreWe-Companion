@@ -177,6 +177,21 @@ internal sealed class LandsOfLoreDosBoxLive : IDisposable
     }
 
 
+    private readonly byte[] questFlags=new byte[LandsOfLoreHelpProgress.BytesNeeded],questFlagsAgain=new byte[LandsOfLoreHelpProgress.BytesNeeded];
+    internal LoreHelpProgress ReadHelpProgress(LandsOfLoreLiveFrame? frame=null)
+    {
+        // Only the confirmed native CD MAIN profile shares this global table
+        // with the stock save serializer. MAINW is not assumed to be the same.
+        if(!inventoryLayout || !HasGameWindow || !Read(handle,snapshotAddress,invPose) ||
+           invPose[21] is <1 or >29 || !Read(handle,snapshotAddress+124,questFlags) ||
+           !Read(handle,snapshotAddress+124,questFlagsAgain) || !questFlags.AsSpan().SequenceEqual(questFlagsAgain) ||
+           !Read(handle,snapshotAddress,invPoseAgain) || !invPose.AsSpan().SequenceEqual(invPoseAgain))
+            return LoreHelpProgress.None;
+        var geometry=frame!=null && invPose[21]==frame.Area && BinaryPrimitives.ReadUInt16LittleEndian(invPose)==frame.Party
+            ? LandsOfLoreHelpProgress.Geometry(frame.Area,frame.Walls,frame.Flags,frame.Party) : LoreHelpProgress.None;
+        return LandsOfLoreHelpProgress.Decode(questFlags,geometry);
+    }
+
     internal bool TryReadInventory(out int[] inventory)
     {
         inventory=[];

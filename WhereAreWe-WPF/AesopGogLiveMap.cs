@@ -6,6 +6,7 @@ namespace WhereAreWe.EyeOfTheBeholder;
 internal static class AesopGogLiveMap
 {
     internal const int MapFromPosition = 0x69DF;
+    internal const int RelocatedMapFromPosition = 0x6523;
     internal const int MapSize = 32 * 32;
     internal static ReadOnlySpan<byte> Anchor => [
         0xff, 0x00, 0x00, 0x01, 0x20, 0x00, 0x21, 0x00, 0x22, 0x00, 0x23, 0x00,
@@ -35,9 +36,13 @@ internal static class AesopGogLiveMap
         level >= 1 && level <= MapHashes.Length && cells.Length == MapSize &&
         Convert.ToHexString(SHA256.HashData(cells)).Equals(MapHashes[level - 1], StringComparison.Ordinal);
 
-    internal static bool TryRead(ReadOnlySpan<byte> snapshot, out DungeonPosition position)
+    internal static bool TryRead(ReadOnlySpan<byte> snapshot, out DungeonPosition position) =>
+        TryRead(snapshot, out position, out _);
+
+    internal static bool TryRead(ReadOnlySpan<byte> snapshot, out DungeonPosition position, out int mapOffset)
     {
         position = null;
+        mapOffset = -1;
         if (snapshot.Length < SnapshotSize || !snapshot.StartsWith(Anchor))
             return false;
         int i = Anchor.Length;
@@ -45,10 +50,23 @@ internal static class AesopGogLiveMap
         if (x >= 32 || y >= 32 || direction >= 4 || level < 1 || level > MapHashes.Length)
             return false;
         int block = y * 32 + x;
-        var cells = snapshot.Slice(i + MapFromPosition, MapSize);
-        // Directions use the existing map-grid convention. The compass art is not the grid.
-        return cells[block] == 0xff && MatchesMap(level, cells)
-            && DungeonPosition.TryDecode(level, block, direction, out position, MapHashes.Length);
+        int standard = i + MapFromPosition;
+        int relocated = i + RelocatedMapFromPosition;
+        bool standardMatch = HasPositionOnMap(snapshot, standard, level, block);
+        // After a native area transition, both the graveyard and tomb have been
+        // observed with the relocated layout. Keep exact map and position checks.
+        bool relocatedMatch = HasPositionOnMap(snapshot, relocated, level, block);
+        if (standardMatch == relocatedMatch ||
+            !DungeonPosition.TryDecode(level, block, direction, out position, MapHashes.Length))
+            return false;
+        mapOffset = standardMatch ? standard : relocated;
+        return true;
+    }
+
+    private static bool HasPositionOnMap(ReadOnlySpan<byte> snapshot, int offset, int level, int block)
+    {
+        var cells = snapshot.Slice(offset, MapSize);
+        return cells[block] == 0xff && MatchesMap(level, cells);
     }
 
     // -1: no candidate; -2: ambiguous. Never select one of several live candidates.

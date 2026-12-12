@@ -7,7 +7,7 @@ using System.Windows.Media;
 
 namespace WhereAreWe.Wpf;
 
-internal sealed class RivaWalkthroughWindow : Window
+internal sealed class RivaWalkthroughWindow : CompanionHelpWindow
 {
     private readonly string? archive;
     private readonly bool english;
@@ -32,21 +32,22 @@ internal sealed class RivaWalkthroughWindow : Window
 
     internal RivaWalkthroughWindow(string? archive,bool english,int areaId,Action? chooseArchive=null)
     {
-        (this.archive,this.english)=(archive,english);
-        translation=english && archive!=null ? RivaGuideTranslation.Load(archive) : [];
+        this.archive=archive!=null && RivaWalkthrough.HasCompleteGuide(archive)?archive:null;
+        this.english=english;
+        translation=english && this.archive!=null ? RivaGuideTranslation.Load(this.archive) : [];
         Title=T("Schatten über Riva: Komplettlösung","Shadows over Riva: Walkthrough");
         Width=Math.Min(840,SystemParameters.WorkArea.Width);
         Height=Math.Min(790,SystemParameters.WorkArea.Height*.88);
         MinWidth=325;MinHeight=300;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;ShowInTaskbar=false;
-        Background=new SolidColorBrush(Color.FromRgb(16,25,31));
-        Foreground=Brushes.WhiteSmoke;FontFamily=new FontFamily("Segoe UI");FontSize=14;
+        FontFamily=new FontFamily("Segoe UI");FontSize=14;
         var root=new DockPanel{Margin=new Thickness(16)};
         var top=new StackPanel();
         DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
-        top.Children.Add(new TextBlock{Text=T("Komplettlösung","Walkthrough"),FontSize=23,FontWeight=FontWeights.SemiBold});
-        top.Children.Add(new TextBlock{Text=T("Spoiler. Texte und Karten stammen aus deiner installierten Originalhilfe.",
-            "Spoilers. Text and maps are read from your installed original hint book."),
+        top.Children.Add(new TextBlock{Text=this.archive==null ? T("Companion-Kurzlösung","Companion short guide") :
+            T("Komplettlösung","Walkthrough"),FontSize=23,FontWeight=FontWeights.SemiBold});
+        top.Children.Add(new TextBlock{Text=T("Spoiler. Die Companion-Kurzlösung ist ohne Originalhilfe verfügbar.",
+            "Spoilers. The Companion's short guide is available without the original hint book."),
             Foreground=Brushes.Khaki,Margin=new Thickness(0,4,0,9),TextWrapping=TextWrapping.Wrap});
         void AddCombo(ComboBox combo,string label)
         {
@@ -55,7 +56,7 @@ internal sealed class RivaWalkthroughWindow : Window
             combo.Margin=new Thickness(0,2,0,6);top.Children.Add(combo);
         }
         AddCombo(category,T("Gebiet","Area"));AddCombo(chapter,T("Kapitel","Chapter"));AddCombo(section,T("Abschnitt","Section"));
-        originalText.Visibility=english && translation.Count>0 ? Visibility.Visible : Visibility.Collapsed;
+        originalText.Visibility=english && this.archive!=null ? Visibility.Visible : Visibility.Collapsed;
         top.Children.Add(originalText);
         originalText.Checked+=(_,_)=>ReloadOriginalChoice();
         originalText.Unchecked+=(_,_)=>ReloadOriginalChoice();
@@ -66,27 +67,16 @@ internal sealed class RivaWalkthroughWindow : Window
         scroll.Content=body;root.Children.Add(scroll);
         Content=root;
         PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){e.Handled=true;Close();}};
-        if(archive==null)
+        if(this.archive==null)
         {
-            category.IsEnabled=chapter.IsEnabled=section.IsEnabled=false;
             map.Visibility=Visibility.Collapsed;
-            pages.Children.Add(Text(T("Das Lösungsarchiv RIVAHINT.ALF fehlt in dieser Installation. Hier ist stattdessen die Kurzanleitung zum Boronsacker.",
-                "This installation does not include the full Riva hint book. Here is the short guide to Boron's Field instead.")));
-            if (chooseArchive!=null)
+            if(chooseArchive!=null)
             {
-                var choose=new Button { Content=T("L\u00f6sungsarchiv ausw\u00e4hlen\u2026","Choose hint book\u2026"),
+                var choose=new Button { Content=T("Ausführliche Originalhilfe auswählen…","Choose the full original hint book…"),
                     HorizontalAlignment=HorizontalAlignment.Left, Margin=new Thickness(0,8,0,4), Padding=new Thickness(8,3,8,3) };
                 choose.Click+=(_,_)=>chooseArchive();
-                pages.Children.Add(choose);
+                top.Children.Add(choose);
             }
-            foreach(var (title,bodyText) in RivaDungeonGuide.Steps(english))
-            {
-                var heading=Text(title);heading.FontWeight=FontWeights.SemiBold;
-                heading.Margin=new Thickness(0,12,0,2);
-                pages.Children.Add(heading);
-                pages.Children.Add(Text(bodyText));
-            }
-            return;
         }
         var groups=RivaWalkthrough.Chapters.Select(c=>c.Group(english)).Distinct().ToArray();
         category.ItemsSource=groups;
@@ -94,8 +84,9 @@ internal sealed class RivaWalkthroughWindow : Window
         chapter.SelectionChanged+=(_,_)=>SelectChapter();
         section.SelectionChanged+=(_,_)=>{if(!updating)RenderSection();};
         map.Expanded+=(_,_)=>LoadMap();
-        category.SelectedIndex=areaId is 13 or 14 ? 1:0;
-        if(areaId==14)chapter.SelectedIndex=1;
+        var starting=RivaWalkthrough.ChapterForArea(areaId);
+        category.SelectedItem=starting.Group(english);
+        chapter.SelectedIndex=Array.FindIndex(chapter.Items.Cast<ComboBoxItem>().ToArray(),i=>ReferenceEquals(i.Tag,starting));
         ready=true;
     }
 
@@ -120,9 +111,9 @@ internal sealed class RivaWalkthroughWindow : Window
 
     private void SelectChapter()
     {
-        if(updating || (chapter.SelectedItem as ComboBoxItem)?.Tag is not RivaWalkthrough.Chapter item || archive==null)return;
+        if(updating || (chapter.SelectedItem as ComboBoxItem)?.Tag is not RivaWalkthrough.Chapter item)return;
         map.IsExpanded=false;map.Content=null;
-        sections=RivaWalkthrough.ReadChapter(archive,item);
+        sections=archive==null ? [] : RivaWalkthrough.ReadChapter(archive,item);
         if(english && sections.Length>0)
         {
             if(originalText.IsChecked==true)languageNotice.Text="German original.";
@@ -131,10 +122,19 @@ internal sealed class RivaWalkthroughWindow : Window
                 sections=RivaGuideTranslation.ToEnglish(sections,translation,out bool translated);
                 languageNotice.Text=translated
                     ? "Offline machine translation. Map labels remain in the original language."
-                    : "English translation is not installed for this chapter. The original German is shown.";
+                    : "";
+                if(!translated)sections=[];
             }
         }
         else languageNotice.Text="";
+        if(sections.Length==0)
+        {
+            sections=RivaCampaignGuide.Read(item,english);
+            languageNotice.Text=T("Companion-Kurzlösung: die wichtigsten Schritte, ohne nummerierte Originalkarte.",
+                "Companion short guide: key steps, without the numbered original map.");
+            map.Visibility=Visibility.Collapsed;
+        }
+        else map.Visibility=Visibility.Visible;
         updating=true;
         section.ItemsSource=new[]{T("Ganzes Kapitel","Entire chapter")}
             .Concat(sections.Select(s=>s.Title.Length>0?s.Title:T("Überblick","Overview"))).ToArray();

@@ -29,6 +29,9 @@ public sealed partial class MapCanvas
     private static readonly Brush FlameGold = Ink(255,154,54);
     private static readonly Brush FlameWhite = Ink(255,236,154);
     private static readonly Brush TorchBracket = Ink(109,79,60);
+    private static readonly Pen CarriedTorchHandle = Stroke(Ink(175,106,65),1.6);
+    private static readonly Brush CarriedTorchFloorLight = MakeCarriedTorchFloorLight();
+    private static readonly Brush CarriedTorchGlow = MakeCarriedTorchGlow();
     private static readonly Brush[] TorchGlows = Enumerable.Range(0,8).Select(i =>
     {
         var glow = new RadialGradientBrush { Center = new Point(.5,.5), GradientOrigin = new Point(.5,.5) };
@@ -39,6 +42,26 @@ public sealed partial class MapCanvas
         return (Brush)glow;
     }).ToArray();
 
+    private static Brush MakeCarriedTorchGlow()
+    {
+        var glow = new RadialGradientBrush();
+        glow.GradientStops.Add(new GradientStop(Color.FromArgb(101,255,177,82),0));
+        glow.GradientStops.Add(new GradientStop(Color.FromArgb(49,255,143,57),.47));
+        glow.GradientStops.Add(new GradientStop(Color.FromArgb(0,255,143,57),1));
+        glow.Freeze();
+        return glow;
+    }
+
+    private static Brush MakeCarriedTorchFloorLight()
+    {
+        var glow = new RadialGradientBrush { RadiusX=.74, RadiusY=.74 };
+        glow.GradientStops.Add(new GradientStop(Color.FromArgb(53,255,191,110),0));
+        glow.GradientStops.Add(new GradientStop(Color.FromArgb(40,255,184,100),.64));
+        glow.GradientStops.Add(new GradientStop(Color.FromArgb(26,255,173,85),1));
+        glow.Freeze();
+        return glow;
+    }
+
     private static Brush Shade(Color light, Color dark)
     {
         var brush = new LinearGradientBrush(light,dark,55);
@@ -46,7 +69,7 @@ public sealed partial class MapCanvas
         return brush;
     }
 
-    private bool AtmosphereMap(LevelMap map) => !LevelMap.IsOverworld(map.Level) && RivaArtwork == null;
+    private bool AtmosphereMap(LevelMap map) => !LevelMap.IsOverworld(map.Level) && RivaArtwork == null && !UsesThorwalCityPlan(map);
 
     internal void SetAtmosphere(bool figure, bool torches, int dim, bool previewTour)
     {
@@ -260,13 +283,27 @@ public sealed partial class MapCanvas
             if (elapsed < .44)
                 stride = Math.Sin(Stopwatch.GetElapsedTime(walkingSince,now).TotalSeconds * 18) * Math.Clamp((.44-elapsed)/.15,0,1);
         }
-        DrawAdventurer(dc,center,facing,Math.Clamp(size * .69,18,53),stride);
+        double extent = Math.Clamp(size * .69,18,53);
+        bool carriesTorch = Theme == 12;
+        if (carriesTorch)
+        {
+            Point tip = CarriedTorchGrip(stride) + CarriedTorchOffset;
+            var side = new Vector(-facing.Y,facing.X);
+            var lightCenter = center + (side*tip.X - facing*tip.Y) * (extent/30);
+            // The moving party layer lights only this already explored tile, never the fog.
+            var tile = Bounds(displayTile);
+            dc.PushClip(new RectangleGeometry(tile));
+            dc.DrawRectangle(CarriedTorchFloorLight,null,tile);
+            dc.DrawEllipse(CarriedTorchGlow,null,lightCenter,size*.52,size*.52);
+            dc.Pop();
+        }
+        DrawAdventurer(dc,center,facing,extent,stride,carriesTorch);
         return true;
     }
 
     // Top-down 2.5D silhouette. Model joint offsets are projected at draw time;
     // the anchor is the live position, never a delayed tween between tiles.
-    private static void DrawAdventurer(DrawingContext dc,Point center,Vector direction,double extent,double stride)
+    private static void DrawAdventurer(DrawingContext dc,Point center,Vector direction,double extent,double stride,bool carriesTorch)
     {
         double heading = Math.Atan2(direction.X,-direction.Y)*180/Math.PI;
         dc.PushTransform(new TranslateTransform(center.X,center.Y));
@@ -287,10 +324,23 @@ public sealed partial class MapCanvas
             dc.DrawEllipse(FigureArmor,FigureOutline,new Point(side*7.3,-1+armSwing*.46),3.1,3.3);
             dc.DrawEllipse(FigureBoot,FigureOutline,new Point(side*8.15,2+armSwing),1.8,2.7);
         }
+        if (carriesTorch)
+        {
+            var grip = CarriedTorchGrip(stride);
+            var tip = grip + CarriedTorchOffset;
+            dc.DrawLine(CarriedTorchHandle,grip,tip);
+            dc.PushTransform(new TranslateTransform(tip.X,tip.Y));
+            dc.DrawGeometry(FlameGold,null,CarriedTorchFlame);
+            dc.DrawEllipse(FlameWhite,null,new Point(0,-1),.95,1.35);
+            dc.Pop();
+        }
         dc.DrawEllipse(FigureArmor,FigureOutline,new Point(0,-4),4.4,5.1);
         dc.DrawRoundedRectangle(FigureBoot,null,new Rect(-3.2,-7.8,6.4,2.1),1,1);
         dc.Pop(); dc.Pop(); dc.Pop();
     }
 
     private static readonly Geometry FigureDirection = Geometry.Parse("M 0,-15 L -3.4,-12 L 3.4,-12 Z");
+    private static readonly Geometry CarriedTorchFlame = Geometry.Parse("M -1.6,0 Q -3,-1.7 1,-4.8 Q .5,-2.8 2.2,-1 Q 2.1,.9 -1.6,0 Z");
+    private static readonly Vector CarriedTorchOffset = new(3.2,-8.6);
+    private static Point CarriedTorchGrip(double stride) => new(8.15,2+stride*3);
 }

@@ -20,8 +20,7 @@ internal static partial class DungeonSprites
         ["button"]=new("#79654c",
             "M12,6 A6,6 0 1 1 12,18 A6,6 0 1 1 12,6Z","#e2ad4e",
             "M4,8V16 M20,8V16 M9,10 Q10,8 13,8 M10,15 Q13,17 15,14"),
-        ["switch"]=new("#69817d",
-            "M8,6H16V12L14,15H10L8,12Z","#9ec899","M6,5H7 M17,19H18 M10,8H14 M10,18H14"),
+
         ["pit"]=new("#8e8070",
             "M5,9L8,7H16L19,9V16L16,18H8L5,16Z","#263341",
             "M4,7L7,5 M17,20L20,17 M7,9L10,12 M16,9L13,12 M10,15H14"),

@@ -29,13 +29,13 @@ internal static class SchicksalsklingeGuide
             ["Wenn deine Karte gen\u00fcgend Teile hat, reise von Vilnheim Richtung Phexcaer. Die Dracheneiche ist der Wegweiser zu Hyggeliks H\u00f6hle.","Geh ausgeruht in die H\u00f6hle, schlag dich zu Hyggelik durch und nimm Grimring mit. Leg einen separaten Spielstand an, bevor du Richtung Finale aufbrichst."],
             ["Once you have enough fragments, travel from Vilnheim towards Phexcaer. The dragon oak marks the way to Hyggelik's cave.","Enter rested, fight your way to Hyggelik, and take Grimring. Make a separate save before setting out for the finale."]),
         new("9 \u00b7 Finale im Orklager","9 \u00b7 Finale at the orc camp",7,
-            ["Reise mit Grimring von Phexcaer zum Einsiedlersee. Auf dieser Strecke liegt das orkische Heerlager.","W\u00e4hle f\u00fcr den Zweikampf eine gesunde, gut ausger\u00fcstete Figur, die Grimring f\u00fchren kann. Gewinne das Duell, um die Hauptgeschichte abzuschlie\u00dfen."],
-            ["With Grimring in hand, travel from Phexcaer towards Hermit's Lake. The orc army's camp is on this road.","Choose a healthy, well-equipped champion who can wield Grimring. Win the duel to finish the main story."])
+            ["Suche vor dem Finale auf der Strecke Phexcaer–Skelellen die Orkhöhle auf und nimm das Orkdokument mit. An der schweren Tür hilft der Hebel: Teile die Gruppe, damit jemand ihn gedrückt halten kann.","Reise danach mit Grimring von Phexcaer zum Einsiedlersee. Der Hinterhalt unterwegs ist noch nicht das Heerlager. Wenn du vor dem 10. Peraine 17 HAL dort ankommst, lass das Orkdokument lesen, nicht nur mitnehmen, und nimm am Lagerplatz das Angebot zum Warten an. Gib Grimring der gesunden Figur, die das Duell bestreiten soll, und lege das Schwert vor dem Kampf an. Nur diese Figur greift an; setze im Duell keine Zauber ein."],
+            ["Before the finale, visit the orc cave on the road from Phexcaer to Skelellen and take the orc document. At the heavy door, split the party so someone can hold the lever down.","Then carry Grimring from Phexcaer towards Hermit's Lake. The ambush along the way is not the army camp. If you arrive before 10 Peraine 17 HAL, have a hero read the orc document, not just carry it, and accept the offer to wait at the campsite. Give Grimring to the healthy hero who should duel, then equip it before the fight. Only the champion should attack; do not cast spells during the duel."])
     ];
 
     internal static int ChapterFor(int area)=>area>=1000 ? ((area-1000)/16) switch
     {
-        1=>3, 14=>1, _=>0
+        1=>3, 7=>6, 8=>8, 9=>4, 14=>1, 15=>7, _=>0
     } : area switch
     {
         20=>2, 13 or 38 or 46=>3, 43=>4, 28 or 47=>5, 23 or 25=>6, 15 or 18=>7, 21=>8, _=>0

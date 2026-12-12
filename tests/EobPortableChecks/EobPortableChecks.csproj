@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Legacy/Games/Eye_of_the_Beholder/ScummVmLivePosition.cs;../../Legacy/Games/Eye_of_the_Beholder/IEobLiveSession.cs;../../Legacy/Games/Eye_of_the_Beholder/DungeonExploration.cs;../../Legacy/Games/Eye_of_the_Beholder/EobCharacter.cs;../../Legacy/Games/Eye_of_the_Beholder/EobEncounter.cs;../../Legacy/Games/Eye_of_the_Beholder/EobPartyDetails.cs" Link="Adapter/%(Filename)%(Extension)" />
+    <Compile Include="../../WhereAreWe-WPF/DungeonGeometry.cs;../../WhereAreWe-WPF/DarkMoonPublicExits.cs;../../WhereAreWe-WPF/LandsOfLorePlace.cs;../../WhereAreWe-WPF/EobDosLoadMatch.cs" Link="Adapter/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

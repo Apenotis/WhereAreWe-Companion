@@ -39,12 +39,45 @@ namespace WhereAreWe.EyeOfTheBeholder
         private readonly byte[] aesopGogSnapshot;
         private DungeonGeometry aesopGogGeometry;
         private int aesopGogLevel;
+        private int aesopGogMapOffset;
+        private long aesopGogAddress;
+        private long aesopGogMissingSince;
+        private long aesopGogNextSearch;
+        private Task<long> aesopGogSearch;
         private int aesopMap;
         private int aesopObjects;
         private DosEobSnapshot latest;
         private readonly byte[] mm3Snapshot;
         private readonly bool mm3German;
         private readonly byte[] bookOneSnapshot;
+        private BookOnePublicSigns.Sign[] bookOneSigns = [];
+#nullable enable annotations
+        internal string? GatesGameFolder { get; private set; }
+        internal string? GatesProcessKey { get; private set; }
+        internal string? BookOneExecutable { get; private set; }
+        internal string? BookOneProcessKey { get; private set; }
+
+        private static string? ReadBookOneProcessKey(Process candidate)
+        {
+            try { return $"{candidate.Id}:{candidate.StartTime.ToUniversalTime().Ticks}"; }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+            { return null; }
+        }
+
+        private static string? AdjacentGameFolder(Process candidate)
+        {
+            try
+            {
+                string? bin = System.IO.Path.GetDirectoryName(candidate.MainModule?.FileName);
+                if (bin == null || !string.Equals(System.IO.Path.GetFileName(bin), "DOSBOX", StringComparison.OrdinalIgnoreCase))
+                    return null;
+                return System.IO.Path.GetDirectoryName(bin);
+
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+            { return null; }
+        }
+#nullable restore annotations
         private readonly byte[] gatesSnapshot;
 
         private DosBoxEobSession(SafeProcessHandle process, IntPtr window, long dataSegment, DosEobLayout layout, bool mm3 = false, bool mm3German = false, bool bookOne = false, bool gates = false, bool gogAesop = false)
@@ -55,7 +88,10 @@ namespace WhereAreWe.EyeOfTheBeholder
             this.layout = layout;
             this.mm3German = mm3German;
             if (gogAesop)
+            {
                 aesopGogSnapshot = new byte[AesopGogLiveMap.SnapshotSize];
+                aesopGogAddress = dataSegment;
+            }
             else if (gates)
                 gatesSnapshot = new byte[GatesDosMap.SnapshotSize];
             else if (bookOne)
@@ -68,17 +104,43 @@ namespace WhereAreWe.EyeOfTheBeholder
 
         internal static DosBoxEobSession TryConnect(Process candidate) => TryConnectGame(candidate, false);
 
-        internal static DosBoxEobSession TryConnectAesop(Process candidate) => TryConnectGame(candidate, true);
+        internal static DosBoxEobSession TryConnectAesop(Process candidate, string aesopCheckpointRoot = null) => TryConnectGame(candidate, true, aesopCheckpointRoot: aesopCheckpointRoot);
 
         internal static DosBoxEobSession TryConnectDarkMoon(Process candidate) => TryConnectGame(candidate, false, true);
 
+        internal string Mm3ProcessKey { get; private set; }
+        private Mm3SaveObserver mm3SaveObserver;
+        internal Mm3SaveObserver.Receipt PollMm3Checkpoint(DungeonPosition next, bool allowInitial)
+            => mm3Snapshot == null ? null : mm3SaveObserver?.Poll(
+                Mm3DosMap.SavePartyEvidence(mm3Snapshot, mm3German), next, Environment.TickCount64, allowInitial);
         internal static DosBoxEobSession TryConnectMm3(Process candidate) => TryConnectGame(candidate, false, mm3: true);
+        internal TerraPartySpells.Character[] ReadTerraPartySpells() =>
+            mm3Snapshot == null ? [] : TerraPartySpells.Read(mm3Snapshot, mm3German) ?? [];
+
+        private byte[] terraSpellOverlay;
+        private byte[] terraSpellNames;
+        internal TerraSpellContext.Selection ReadTerraSpellContext()
+        {
+            if (mm3Snapshot == null) return null;
+            terraSpellOverlay ??= new byte[TerraSpellContext.OverlaySize];
+            if (!Read(process, dataSegment + TerraSpellContext.OverlayOffset(mm3German), terraSpellOverlay)) return null;
+            if (TerraSpellContext.IsList(terraSpellOverlay, mm3German))
+            {
+                if (terraSpellNames == null)
+                {
+                    var names = new byte[TerraSpellContext.NamesSize];
+                    if (!Read(process, dataSegment + TerraSpellContext.NamesOffset(mm3German), names)) return null;
+                    terraSpellNames = names;
+                }
+            }
+            return TerraSpellContext.Read(mm3Snapshot, terraSpellOverlay, terraSpellNames, mm3German);
+        }
 
         internal static DosBoxEobSession TryConnectBookOne(Process candidate) => TryConnectGame(candidate, false, bookOne: true);
 
         internal static DosBoxEobSession TryConnectGates(Process candidate) => TryConnectGame(candidate, false, gates: true);
 
-        private static DosBoxEobSession TryConnectGame(Process candidate, bool aesop, bool darkMoon = false, bool mm3 = false, bool bookOne = false, bool gates = false)
+        private static DosBoxEobSession TryConnectGame(Process candidate, bool aesop, bool darkMoon = false, bool mm3 = false, bool bookOne = false, bool gates = false, string aesopCheckpointRoot = null)
         {
             if (!Environment.Is64BitProcess)
                 return null;
@@ -88,7 +150,15 @@ namespace WhereAreWe.EyeOfTheBeholder
             catch (System.ComponentModel.Win32Exception) { return null; }
             bool gogAesop = aesop && HasGameCaption(window, true, gogAesop: true);
             if (!gogAesop && !HasGameCaption(window, aesop, darkMoon, mm3, bookOne, gates))
-                return null;
+            {
+                if (darkMoon || mm3 || bookOne || gates) return null;
+                // Ignore auxiliary input-method windows. Keep the existing caption
+                // and guest-layout checks for the verified stock DOSBox editions.
+                window = FindGameWindow(candidate.Id, hwnd => aesop
+                    ? HasGameCaption(hwnd, true, gogAesop: true) : HasGameCaption(hwnd, false));
+                if (window == IntPtr.Zero) return null;
+                gogAesop = aesop;
+            }
 
             var handle = OpenProcess(QueryAndRead, false, candidate.Id);
             try
@@ -101,7 +171,25 @@ namespace WhereAreWe.EyeOfTheBeholder
                     return null;
 
                 var session = new DosBoxEobSession(handle, window, segment, layout, mm3, mm3German, bookOne, gates, gogAesop);
-                if (gogAesop) session.TryInitializeAesopGogTracker(candidate);
+                if (bookOne)
+                {
+                    if (AdjacentGameFolder(candidate) is { } folder) session.BookOneExecutable = System.IO.Path.Combine(folder, "MM.EXE");
+                    session.BookOneProcessKey = ReadBookOneProcessKey(candidate);
+                    session.bookOneSigns = BookOnePublicSigns.Read(session.BookOneExecutable);
+                }
+                if (gates)
+                {
+                    session.GatesGameFolder = AdjacentGameFolder(candidate);
+                    session.GatesProcessKey = ReadBookOneProcessKey(candidate);
+                }
+                if (mm3)
+                {
+                    session.Mm3ProcessKey = ReadBookOneProcessKey(candidate);
+                    if (Mm3SaveObserver.GameSaveFolder(AdjacentGameFolder(candidate)) is { } saveFolder)
+                        try { session.mm3SaveObserver = new Mm3SaveObserver(saveFolder, candidate.StartTime); }
+                        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
+                }
+                if (gogAesop) session.TryInitializeAesopGogTracker(candidate, aesopCheckpointRoot);
                 else if (layout != null && !aesop && !mm3 && !bookOne && !gates &&
                          EobDosSaveObserver.GOGOverlay(candidate, darkMoon) is { } overlay)
                 {
@@ -112,6 +200,19 @@ namespace WhereAreWe.EyeOfTheBeholder
                 return session;
             }
             finally { handle?.Dispose(); }
+        }
+
+        private static IntPtr FindGameWindow(int id, Func<IntPtr, bool> matches)
+        {
+            IntPtr matching = IntPtr.Zero;
+            EnumWindows((window, _) =>
+            {
+                GetWindowThreadProcessId(window, out int owner);
+                if (owner != id || !IsWindowVisible(window) || !matches(window)) return true;
+                matching = window;
+                return false;
+            }, IntPtr.Zero);
+            return matching;
         }
 
         private static bool HasGameCaption(IntPtr window, bool aesop, bool darkMoon = false, bool mm3 = false, bool bookOne = false, bool gates = false, bool gogAesop = false)
@@ -235,9 +336,7 @@ namespace WhereAreWe.EyeOfTheBeholder
         {
             position = null;
             if (aesopGogSnapshot != null)
-                return HasGameCaption(window, true, gogAesop: true)
-                    && Read(process, dataSegment, aesopGogSnapshot)
-                    && AesopGogLiveMap.TryRead(aesopGogSnapshot, out position);
+                return TryReadAesopGog(out position);
             if (gatesSnapshot != null || bookOneSnapshot != null || mm3Snapshot != null)
                 return TryReadMap(out position, out _);
             if (aesopGuest != null)
@@ -254,6 +353,97 @@ namespace WhereAreWe.EyeOfTheBeholder
             return true;
         }
 
+        internal bool HoldingAesopGogMap => aesopGogMissingSince != 0 &&
+            Environment.TickCount64 - aesopGogMissingSince < 4500;
+
+        private bool TryReadAesopGog(out DungeonPosition position)
+        {
+            position = null;
+            if (!HasGameCaption(window, true, gogAesop: true))
+            {
+                aesopGogMissingSince = 0;
+                return false;
+            }
+
+            long now = Environment.TickCount64;
+            if (aesopGogSearch is { IsCompleted: true } search)
+            {
+                long address = search.Status == TaskStatus.RanToCompletion ? search.Result : 0;
+                if (address != 0)
+                    aesopGogAddress = address;
+                aesopGogSearch = null;
+            }
+            if (Read(process, aesopGogAddress, aesopGogSnapshot) &&
+                AesopGogLiveMap.TryRead(aesopGogSnapshot, out position, out aesopGogMapOffset))
+            {
+                aesopGogMissingSince = 0;
+                return true;
+            }
+
+            if (aesopGogMissingSince == 0)
+                aesopGogMissingSince = now;
+            // Do not block WPF or open a fresh save observer when the game relocates its
+            // active state. A short gap holds the existing view; losing the game does not.
+            if (HoldingAesopGogMap && aesopGogSearch == null && now >= aesopGogNextSearch)
+            {
+                aesopGogNextSearch = now + 650;
+                aesopGogSearch = Task.Run(() =>
+                {
+                    try { return FindDataSegment(process, true, false, false, false, false, out _, out _, true); }
+                    catch (ObjectDisposedException) { return 0L; }
+                });
+            }
+            return false;
+        }
+
+        // The native menu overlay is before the map snapshot. Read it separately;
+        // no game state is written or injected.
+        internal (ushort Main, ushort Sub)? ReadGatesNativeMenu()
+        {
+            if (gatesSnapshot == null || !HasGameCaption(window, false, gates: true))
+                return null;
+            var bytes = new byte[8];
+            return Read(process, dataSegment + GatesDosMap.Lead - 33082, bytes)
+                ? ((ushort)(bytes[0] | bytes[1] << 8), (ushort)(bytes[6] | bytes[7] << 8)) : null;
+        }
+
+#nullable enable annotations
+        private byte[]? ReadGatesRosterFile(bool allowOriginalStarter = false)
+        {
+            if (GatesGameFolder == null) return null;
+            try
+            {
+                using var file = new System.IO.FileStream(System.IO.Path.Combine(GatesGameFolder, "ROSTER.DAT"),
+                    System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read);
+                // The untouched GOG starter file is one byte shorter. It can
+                // prove a later write changed the file, never prove a load.
+                if (file.Length != GatesSaveIdentity.FileSize &&
+                    !(allowOriginalStarter && file.Length == GatesSaveIdentity.FileSize - 1))
+                    return null;
+                var bytes = new byte[(int)file.Length];
+                file.ReadExactly(bytes);
+                return bytes;
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { return null; }
+        }
+
+        internal string? ReadGatesRosterHash() => ReadGatesRosterFile(allowOriginalStarter: true) is { } bytes
+            ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)) : null;
+
+        internal string? ReadMatchingGatesSave()
+        {
+            if (ReadGatesRosterFile() is not { } file) return null;
+            var memory = new byte[GatesSaveIdentity.MemorySize];
+            var selection = new byte[17];
+            var rescued = new byte[24];
+            if (!Read(process, dataSegment + GatesDosMap.Lead + 27232, memory) ||
+                !Read(process, dataSegment + GatesDosMap.Lead - 4010, selection) ||
+                !Read(process, dataSegment + GatesDosMap.Lead - 4042, rescued))
+                return null;
+            return GatesSaveIdentity.Match(file, memory, selection, rescued);
+        }
+#nullable restore annotations
+
         public bool TryReadMap(out DungeonPosition position, out DungeonGeometry geometry)
         {
             geometry = null;
@@ -263,7 +453,7 @@ namespace WhereAreWe.EyeOfTheBeholder
                     && GatesDosMap.TryDecode(gatesSnapshot, out position, out geometry);
             if (bookOneSnapshot != null)
                 return HasGameCaption(window, false, bookOne: true) && Read(process, dataSegment, bookOneSnapshot)
-                    && BookOneDosMap.TryDecode(bookOneSnapshot, out position, out geometry);
+                    && BookOneDosMap.TryDecode(bookOneSnapshot, out position, out geometry, bookOneSigns);
             if (mm3Snapshot != null)
                 return HasGameCaption(window, false, mm3: true) && Read(process, dataSegment, mm3Snapshot)
                     && Mm3DosMap.TryDecode(mm3Snapshot, out position, out geometry, german: mm3German);
@@ -271,12 +461,7 @@ namespace WhereAreWe.EyeOfTheBeholder
                 return false;
             if (aesopGogSnapshot != null)
             {
-                if (aesopGogGeometry == null || aesopGogLevel != position.Level)
-                {
-                    aesopGogGeometry = AesopSaveMap.DecodeWalls(
-                        aesopGogSnapshot, AesopGogLiveMap.Anchor.Length + AesopGogLiveMap.MapFromPosition);
-                    aesopGogLevel = position.Level;
-                }
+                ReadAesopFixtureGeometry(position);
                 geometry = aesopGogGeometry;
                 return true;
             }
@@ -335,6 +520,14 @@ namespace WhereAreWe.EyeOfTheBeholder
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool ReadProcessMemory(SafeProcessHandle process, IntPtr address,
             [Out] byte[] buffer, UIntPtr size, out UIntPtr bytesRead);
+
+        private delegate bool WindowVisitor(IntPtr window, IntPtr state);
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(WindowVisitor visitor, IntPtr state);
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr window);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetWindowText(IntPtr window, StringBuilder caption, int capacity);

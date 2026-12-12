@@ -1,0 +1,43 @@
+name: Windows signing preparation
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Private build version; this workflow does not publish releases.
+        required: true
+        default: 1.0.0-rc.1
+  push:
+    branches:
+      - signpath-preflight
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    env:
+      COMPANION_VERSION: ${{ inputs.version || '1.0.0-rc.1' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Compile and run adapter checks
+        shell: pwsh
+        run: |
+          dotnet run --project tests/AdapterChecks -c Release -p:CompanionTargetFramework=net10.0-windows -- book-one-accept
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build unsigned Windows artifact from checked-out source
+        shell: pwsh
+        run: |
+          ./tools/Build-WindowsPackage.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'WhereAreWe-Companion') -Version $env:COMPANION_VERSION
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wherearewe-windows-x64-unsigned
+          path: ${{ runner.temp }}/WhereAreWe-Companion/
+          if-no-files-found: error
+          retention-days: 7

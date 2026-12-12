@@ -1,9 +1,9 @@
 #nullable enable
 namespace WhereAreWe.Wpf;
 
-internal enum LandsOfLorePlaceKind { Person, Fountain, Merchant, RegionExit, Landmark, SpinSquare }
+internal enum LandsOfLorePlaceKind { Person, Fountain, Merchant, RegionExit, Landmark, SpinSquare, SecretPassage }
 
-internal sealed record LandsOfLorePlace(int DiscoveryTile,int LabelTile,LandsOfLorePlaceKind Kind,string? German,string? English,int NativeIcon=-1)
+internal sealed record LandsOfLorePlace(int DiscoveryTile,int LabelTile,LandsOfLorePlaceKind Kind,string? German,string? English,int NativeIcon=-1, int ApproachFace=-1)
 {
     // Named services, people and quest rooms identified in the GOG CD automap.
     // Secret destinations, script flags and existing clue icons are excluded.

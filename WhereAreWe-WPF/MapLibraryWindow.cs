@@ -14,7 +14,7 @@ internal sealed class MapLibraryWindow : Window
 
     internal Entry? SelectedMap => maps.SelectedItem as Entry;
 
-    internal MapLibraryWindow(string gameTitle, Entry[] entries, bool english)
+    internal MapLibraryWindow(string gameTitle, Entry[] entries, bool english, bool hideReferencesByDefault = false)
     {
         string L(string de, string en) => english ? en : de;
         Title = $"{L("Kartenbibliothek", "Map library")} · {gameTitle}";
@@ -42,6 +42,16 @@ internal sealed class MapLibraryWindow : Window
             Content = L("Auch Karten aus früheren Partien zeigen", "Show maps from earlier runs too"),
             Margin = new(0, 0, 0, 8)
         };
+        var referenceToggle = new CheckBox
+        {
+            Name = "ShowReferenceMaps",
+            Content = L("Auch Referenzkarten zeigen (Spoiler)", "Show reference maps too (spoilers)"),
+            Margin = new(0, 0, 0, 8),
+            IsChecked = !hideReferencesByDefault
+        };
+        if (hasReferences && hideReferencesByDefault)
+            filters.Children.Add(referenceToggle);
+
         if (entries.Any(entry => entry.Archived))
             filters.Children.Add(archiveToggle);
         filters.Children.Add(new Label { Content = L("Karte _suchen", "_Find a map"), Target = search });
@@ -63,7 +73,7 @@ internal sealed class MapLibraryWindow : Window
         void Filter()
         {
             string query = search.Text.Trim();
-            var visible = entries.Where(entry => !entry.Archived || archiveToggle.IsChecked == true).ToArray();
+            var visible = entries.Where(entry => (!entry.Archived || archiveToggle.IsChecked == true) && (entry.Explored || referenceToggle.IsChecked == true)).ToArray();
             var matches = visible.Where(entry => entry.Label.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
                 entry.AlternateLabel?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true).ToArray();
             maps.ItemsSource = matches;
@@ -78,6 +88,8 @@ internal sealed class MapLibraryWindow : Window
         search.TextChanged += (_, _) => Filter();
         archiveToggle.Checked += (_, _) => Filter();
         archiveToggle.Unchecked += (_, _) => Filter();
+        referenceToggle.Checked += (_, _) => Filter();
+        referenceToggle.Unchecked += (_, _) => Filter();
         maps.SelectionChanged += (_, _) => open.IsEnabled = SelectedMap != null;
         open.Click += (_, _) => OpenSelection();
         maps.MouseDoubleClick += (_, e) =>

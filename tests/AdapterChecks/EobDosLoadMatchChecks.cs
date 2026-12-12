@@ -49,20 +49,29 @@ internal static class EobDosLoadMatchChecks
 
     internal static void VerifyReloadPipeline()
     {
+        VerifyReloadPipeline(darkMoon: false);
+        VerifyReloadPipeline(darkMoon: true);
+    }
+
+    private static void VerifyReloadPipeline(bool darkMoon)
+    {
+        string slotName = darkMoon ? "EOBDATA0.SAV" : "EOBDATA.SAV";
+        int positionOffset = darkMoon ? 2090 : 1458;
+        int blockOffset = positionOffset + (darkMoon ? 4 : 2);
         string root = Path.Combine(Path.GetTempPath(), "wa-classic-reload-" + Guid.NewGuid());
         string overlay = Path.Combine(root, "cloud_saves");
         Directory.CreateDirectory(overlay);
-        using var obs = new EobDosReloadObserver(overlay, root, watchFiles: false);
+        using var obs = new EobDosReloadObserver(overlay, root, watchFiles: false, darkMoon: darkMoon);
         if (!DungeonPosition.TryDecode(4, 140, 2, out var current))
             throw new InvalidOperationException("Bad test position.");
-        var temp = new byte[36210]; temp[77] = 51;
-        var slot = new byte[46891];
-        temp.CopyTo(slot, 10582);
-        BinaryPrimitives.WriteUInt16LittleEndian(slot.AsSpan(2090), 4);
-        BinaryPrimitives.WriteUInt16LittleEndian(slot.AsSpan(2094), 140);
-        BinaryPrimitives.WriteUInt16LittleEndian(slot.AsSpan(2096), 2);
+        var temp = new byte[darkMoon ? 36210 : 24480]; temp[77] = 51;
+        var slot = new byte[darkMoon ? 46891 : 33101];
+        temp.CopyTo(slot, darkMoon ? 10582 : 8522);
+        BinaryPrimitives.WriteUInt16LittleEndian(slot.AsSpan(positionOffset), 4);
+        BinaryPrimitives.WriteUInt16LittleEndian(slot.AsSpan(blockOffset), 140);
+        BinaryPrimitives.WriteUInt16LittleEndian(slot.AsSpan(blockOffset + 2), 2);
         File.WriteAllBytes(Path.Combine(overlay, "LEVELS.TMP"), temp);
-        var baseSlot = Path.Combine(root, "EOBDATA0.SAV");
+        var baseSlot = Path.Combine(root, slotName);
         File.WriteAllBytes(baseSlot, slot);
         void Replace(long at)
         {
@@ -78,7 +87,7 @@ internal static class EobDosLoadMatchChecks
         if (obs.TakeEvent(1005, false) != null || obs.TakeEvent(1600, true) != null)
             throw new InvalidOperationException("A level change during a burst was not excluded.");
         Replace(2000);
-        obs.Observe("EOBDATA0.SAV", WatcherChangeTypes.Changed, 2040);
+        obs.Observe(slotName, WatcherChangeTypes.Changed, 2040);
         if (obs.TakeEvent(2600, true) != null)
             throw new InvalidOperationException("A concurrent save became a reload.");
         Replace(3000);
@@ -92,12 +101,15 @@ internal static class EobDosLoadMatchChecks
         var second = obs.TakeEvent(4500, true) ?? throw new InvalidOperationException("Repeated load was missed.");
         if (first == second || obs.Resolve(current, first) != null || obs.Resolve(current, second) == null)
             throw new InvalidOperationException("Old event may still be applied or new load was not resolved.");
-        slot[4] = 1;
-        File.WriteAllBytes(Path.Combine(overlay, "EOBDATA1.SAV"), slot);
-        Replace(5000);
-        var third = obs.TakeEvent(5500, true) ?? throw new InvalidOperationException("No event for duplicate probe.");
-        if (obs.Resolve(current, third) != null)
-            throw new InvalidOperationException("An arbitrary slot was selected.");
+        if (darkMoon)
+        {
+            slot[4] = 1;
+            File.WriteAllBytes(Path.Combine(overlay, "EOBDATA1.SAV"), slot);
+            Replace(5000);
+            var third = obs.TakeEvent(5500, true) ?? throw new InvalidOperationException("No event for duplicate probe.");
+            if (obs.Resolve(current, third) != null)
+                throw new InvalidOperationException("An arbitrary slot was selected.");
+        }
         Replace(7000);
         if (obs.TakeEvent(9000, true) != null)
             throw new InvalidOperationException("A stale event was used.");
@@ -106,7 +118,7 @@ internal static class EobDosLoadMatchChecks
         Directory.CreateDirectory(liveOverlay);
         string liveCache = Path.Combine(liveOverlay, "LEVELS.TMP");
         File.WriteAllBytes(liveCache, temp);
-        using var watched = new EobDosReloadObserver(liveOverlay, root);
+        using var watched = new EobDosReloadObserver(liveOverlay, root, darkMoon: darkMoon);
         File.WriteAllBytes(liveCache, temp);
         Thread.Sleep(500);
         if (watched.Poll(current, true) != null)
@@ -123,7 +135,7 @@ internal static class EobDosLoadMatchChecks
         if (watchedResult?.Identity != MainWindow.EobSaveFileIdentity(baseSlot))
             throw new InvalidOperationException("The live watcher did not resolve an actual file recreation.");
 
-        Console.WriteLine("PASS EOB II reload gate: in-place write, movement, concurrent saves, duplicate slots, expiry, repeated same-position reload.");
+        Console.WriteLine($"PASS EOB {(darkMoon ? "II" : "I")} reload gate: in-place write, movement, concurrent saves, expiry, repeated same-position reload.");
     }
 
     internal static void VerifyEob2Duplicate(string cache, string first, string second)

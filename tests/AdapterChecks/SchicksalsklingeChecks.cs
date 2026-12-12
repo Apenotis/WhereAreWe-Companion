@@ -110,6 +110,32 @@ internal static class SchicksalsklingeChecks
         if(error!=null)throw new InvalidOperationException("WPF verification failed.",error);
     }
 
+    internal static void NativeSpells(string german,string english)
+    {
+        foreach(var (folder,isEnglish) in new[]{(german,false),(english,true)})
+        {
+            var names=BladeNativeSpellNames.Load(folder,isEnglish);
+            if(names.Length!=85 || BladeNativeSpellNames.Load(folder,!isEnglish).Length!=0)
+                throw new InvalidOperationException("Native spell list missing or wrong edition accepted.");
+            var guide=SchicksalsklingeSpellHelp.Search("",nativeAliases:names).ToArray();
+            if(!guide.Select(s=>s.NativeName).SequenceEqual(names) ||
+               guide.Any(s=>SchicksalsklingeSpellHelp.Search(s.NativeName!,nativeAliases:names).First().De!=s.De))
+                throw new InvalidOperationException("An exact native menu name did not select its own card first.");
+            string Expected(string name)=>SchicksalsklingeSpellHelp.Search(name,nativeAliases:names).First().De;
+            if(Expected(isEnglish?"FIAT LUX":"FLIM FLAM")!="Flim Flam Funkel" ||
+               Expected(isEnglish?"BALM":"BALSAM")!="Balsam Salabunde" ||
+               Expected(isEnglish?"BAMBALADAM":"BANNBALADIN")!="Bannbaladin" ||
+               Expected("FORAMEN")!="Foramen Foraminor" ||
+               Expected(isEnglish?"PENETRATING":"PENETRIZZEL")!="Penetrizzel Holz und Stein" ||
+               Expected(isEnglish?"BLOOD AND F.":"FUROR BLUT")!="Furor Blut" ||
+               Expected(isEnglish?"CALM THE STORM":"STURMGEBRÜLL")!="Sturmgebrüll")
+                throw new InvalidOperationException("Known identities shifted from the native slot order.");
+        }
+        if(BladeNativeSpellNames.Read(System.Text.Encoding.ASCII.GetBytes("INTUITION\0DOMINATION\0DESTRUCTION\0GARDIANUM\0"),true).Length!=0)
+            throw new InvalidOperationException("Truncated table accepted.");
+        Console.WriteLine("PASS 85 exact Blade DOS spell names per edition, correct search priority and wrong-edition/truncation guards.");
+    }
+
     internal static void SpellHelp()
     {
         if(SchicksalsklingeSpellHelp.Search("").Count!=85 ||
@@ -209,6 +235,7 @@ internal static class SchicksalsklingeChecks
                     if(map.Edge(secret,1)!=DungeonEdge.Door || map.Wall(secret,1)==DungeonWallFeature.SecretDoorSpoiler)
                         throw new InvalidOperationException("An ordinary discovered door acquired a spoiler badge.");
                     Console.WriteLine("PASS WPF contextual menu, opt-in and off, spoiler legend and rendering, fog, unchanged game geometry.");
+                    ArkaniaMapTitleChecks.Run();
                 }
                 finally{window.Close();}
             }
@@ -264,9 +291,30 @@ internal static class SchicksalsklingeChecks
         SchicksalsklingeMap.Apply(dungeon,native);
         if(dungeon.Edge(34,1)!=DungeonEdge.Door || dungeon.Floor(36)!=DungeonTileFeature.Pit)
             throw new InvalidOperationException("Closed door/pit mismatch.");
+        if(dungeon.CenteredTileDoors.Count!=1 || !MapCanvas.TryCenteredLoreDoor(dungeon,35,0,out var spatialDoor) ||
+           spatialDoor!=DungeonEdge.Door || !MapCanvas.IsEdgeToNativeDoorTile(dungeon,34,1))
+            throw new InvalidOperationException("Closed native door did not resolve to one center.");
         native.Tiles[35]=0x20;
         SchicksalsklingeMap.Apply(dungeon,native);
         if(dungeon.Edge(34,1)!=DungeonEdge.DoorOpen) throw new InvalidOperationException("Door state failed to update.");
+        var corridor=native with { Area=1048,Tiles=Enumerable.Repeat((byte)0xf0,256).ToArray(),Visited=new byte[64] };
+        corridor.Tiles[7*16+10]=corridor.Tiles[9*16+10]=corridor.Tiles[11*16+10]=0x01;
+        corridor.Tiles[8*16+10]=0x20;
+        corridor.Tiles[10*16+10]=0x10;
+        foreach(int y in Enumerable.Range(7,5)) corridor.Visited[y*4+1]=0x20;
+        SchicksalsklingeMap.Apply(dungeon,corridor);
+        if(dungeon.CenteredTileDoors.Count!=2 ||
+           !MapCanvas.TryCenteredLoreDoor(dungeon,8*16+10,0,out var corridorOpen) || corridorOpen!=DungeonEdge.DoorOpen ||
+           !MapCanvas.TryCenteredLoreDoor(dungeon,10*16+10,0,out var corridorClosed) || corridorClosed!=DungeonEdge.Door ||
+           !MapCanvas.EdgeReportsCenteredLoreDoor(dungeon,7*16+10,2) ||
+           !MapCanvas.EdgeReportsCenteredLoreDoor(dungeon,9*16+10,0) ||
+           !MapCanvas.EdgeReportsCenteredLoreDoor(dungeon,9*16+10,2))
+            throw new InvalidOperationException("Through-tile doors doubled or two distinct doors merged.");
+        corridor.Visited[8*4+1]=0;
+        SchicksalsklingeMap.Apply(dungeon,corridor);
+        if(dungeon.CenteredTileDoors.Count!=1 || MapCanvas.TryCenteredLoreDoor(dungeon,8*16+10,0,out _))
+            throw new InvalidOperationException("Unexplored door exposed.");
+        Console.WriteLine("PASS one centered symbol per native door tile; distinct doors and native fog preserved.");
         var fortress=native with {Area=1224, Tiles=new byte[256],Visited=new byte[64],LockTiles=new HashSet<int>{35}};
         void Seen(SchicksalsklingeDosLive.Snapshot f,int x,int y)=>f.Visited[y*4+(x>>3)]|=(byte)(128>>(x&7));
         foreach(var (x,y) in new[]{(2,2),(3,2),(4,2),(5,2),(4,11),(7,6),(6,11)})
