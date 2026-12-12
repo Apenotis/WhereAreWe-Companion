@@ -39,3 +39,7 @@ Stand: Noch kein vertrauenswürdiges Herausgeberzertifikat eingerichtet. Der uns
 - Beide Archive erst danach aus demselben signierten Build erzeugen. Das Hauptarchiv enthält den Starter und Programm im App-Ordner, das Alt-Update-Archiv den flachen Inhalt von Programm. SHA-256 und Freigabeinformationen erst aus den endgültigen ZIP-Dateien erzeugen.
 - Vor der Freigabe Test-WindowsReleaseSignatures.ps1 mit beiden ZIPs und dem vollständigen, zuvor bestätigten Zertifikatssubjekt aufrufen. Das Werkzeug verlangt gültige Signaturen und Zeitstempel und prüft, dass EXE und DLL in beiden Paketen bytegleich sind. Gilt als lokales Freigabekriterium, nicht als Behauptung über eine neue Prüfung im bereits ausgelieferten Updater.
 - Dieselbe Herausgeberidentität für Folgereleases beibehalten, auch bei regulärer Zertifikatserneuerung. Bei einem tatsächlich anderen Herausgeber zuerst einen dokumentierten Übergang prüfen. Der Release- und SmartScreen-Test wird nach der ersten Signierung wiederholt.
+
+## Freigabe 1.0.0
+
+1.0.0 wird mit Zustimmung des Maintainers ohne Signatur und mit SmartScreen-Hinweis veröffentlicht. Die obigen Signaturprüfungen gelten für eine spätere signierte Ausgabe, nicht für dieses Paket.
