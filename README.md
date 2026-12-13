@@ -105,6 +105,7 @@ Das Verhalten beim Neuladen hängt davon ab, welche Erkundungsdaten das Spiel sp
 
 ## Build & Credits
 
+- **Minerva 🦉**: KI-Assistentin für die technische Umsetzung, die Spieltests und die Vorbereitung der Veröffentlichung von WhereAreWe Companion. / AI assistant for implementation, game testing, and release preparation for WhereAreWe Companion.
 - Windows package / Windows-Paket: [Build instructions](docs/Windows-Paket.md) (.NET 10 SDK and Windows Build Tools).
 - [Adapter-Wartung / Adapter maintenance](docs/adapter-wartung.md) · [MIT License](LICENSE)
 - **Danke, Eric VanHeest, für das ursprüngliche WhereAreWe und die Inspiration für diesen Mapper.** / **Thank you, Eric VanHeest, for creating WhereAreWe and inspiring this mapper.**
