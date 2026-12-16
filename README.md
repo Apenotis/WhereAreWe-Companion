@@ -10,7 +10,7 @@
 
 *„Das alte Gewölbe“: Die eingebaute Beispielkarte lässt sich ohne installiertes Spiel ausprobieren. / Try the built-in sample dungeon without installing a game.*
 
-**Aktueller Download / Current download: v1.0.0.** [Änderungen / Release notes](https://github.com/Apenotis/WhereAreWe-Companion/releases/tag/v1.0.0) · [35-Sekunden-Showcase / 35-second showcase](https://youtu.be/xx5lcUubQ3c)
+**Aktueller Download / Current download: v1.1.0.** [Änderungen / Release notes](https://github.com/Apenotis/WhereAreWe-Companion/releases/tag/v1.1.0) · [35-Sekunden-Showcase / 35-second showcase](https://youtu.be/xx5lcUubQ3c)
 
 <details>
 <summary><strong>Entwicklungsstand nach Spiel · Development status by game</strong></summary>
