@@ -23,7 +23,29 @@ public partial class App : Application
                 return;
             }
             MainWindow = new MainWindow(Path.Combine(e.Args[profile + 1], "settings.json"), isolatedProfile: true,
-                thorwalDebug: Array.IndexOf(e.Args, "--debug-thorwal") >= 0);
+                thorwalDebug: Array.IndexOf(e.Args, "--debug-thorwal") >= 0,
+                enableFirstStart: Array.IndexOf(e.Args, "--skip-welcome") < 0);
+            int overlay = Array.IndexOf(e.Args, "--dosbox-overlay");
+            if (overlay >= 0)
+            {
+                if (overlay + 1 >= e.Args.Length || !int.TryParse(e.Args[overlay + 1], out int dosPid) ||
+                    MainWindow is not MainWindow companion || !companion.StartDosboxOverlay(dosPid))
+                {
+                    Shutdown(3);
+                    return;
+                }
+            }
+            else
+                MainWindow.Show();
+            return;
+        }
+
+        if (CompanionBuild.IsLocalTest)
+        {
+            // A direct launch of a test executable must never use the public profile or updater.
+            string testSettings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "WhereAreWe.Wpf.Test", "settings.json");
+            MainWindow = new MainWindow(testSettings, isolatedProfile: true, enableFirstStart: true);
             MainWindow.Show();
             return;
         }

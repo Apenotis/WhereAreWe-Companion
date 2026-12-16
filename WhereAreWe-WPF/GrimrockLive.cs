@@ -77,6 +77,11 @@ internal sealed class GrimrockLive(SafeProcessHandle handle, uint partySlot, boo
         return null;
     }
 
+    // The verified process handle binds the live map to this exact instance.
+    internal bool OwnsProcess(uint pid) => pid != 0 && !handle.IsClosed && !handle.IsInvalid && GetProcessId(handle) == pid;
+
+    [DllImport("kernel32.dll")] private static extern uint GetProcessId(SafeProcessHandle process);
+
     internal Sample? Read()
     {
         var slot = ReadBytes(partySlot, 16);

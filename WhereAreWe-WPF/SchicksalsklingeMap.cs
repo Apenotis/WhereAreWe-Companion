@@ -21,6 +21,7 @@ internal static class SchicksalsklingeMap
         map.ThorwalTerrain.Clear();
 
         int width=frame.Width;
+        var informerHouses=new HashSet<int>();
         var places=new Dictionary<int,string>();
         var buildingSites=new Dictionary<int,byte>();
         var marketSites=new Dictionary<int,byte>();
@@ -38,6 +39,7 @@ internal static class SchicksalsklingeMap
             int block=y*width+x;
             if(glyph!=null) places.TryAdd(block,glyph);
             byte kind=frame.Locations[p+2];
+            if(kind==13)informerHouses.Add(block);
             if(map.ThorwalBuildings!=null && kind==9)
                 marketSites.TryAdd(block,frame.Locations[p+3]);
             // Only native establishment records prove a building site. The
@@ -48,6 +50,10 @@ internal static class SchicksalsklingeMap
 
         bool Valid(int x,int y)=>x>=0 && x<width && y>=0 && y<16;
         bool Seen(int x,int y)=>Valid(x,y) && (frame.Visited[y*4+(x>>3)]&(0x80>>(x&7)))!=0;
+        // The DOS location table identifies the house but not whether tavern directions
+        // were shown. Keep the coordinate only for an explicitly requested, explored pin.
+        map.BladeInformerTile=informerHouses.Count==1 && informerHouses.First() is int house &&
+            Seen(house%width,house/width) ? house : null;
         int At(int x,int y)=>Valid(x,y)?frame.Tiles[y*width+x]:255;
         int CityClass(int raw)=>raw<=15 ? 0 : raw<=31 ? 1 : raw<=63 ? 2 : raw<=95 ? 3 :
             raw<=127 ? 4 : raw<=159 ? 5 : raw<=175 ? 6 : raw<=191 ? 7 : raw<=207 ? 8 : 9;

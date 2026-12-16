@@ -129,12 +129,21 @@
   <StackPanel DockPanel.Dock="Top">
    <TextBlock x:Name="GameHeading" Visibility="Collapsed" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,6"/>
    <WrapPanel>
-    <Button x:Name="MapAppearanceButton" Click="ToggleMapAppearance" Content="Darstellung ▾" ToolTip="Kartenstil, Farben und Notizdarstellung"/>
+    <Button x:Name="OverlayBackButton" Click="CloseIntegratedOverlay" Visibility="Collapsed"/>
+    <Button x:Name="MapAppearanceButton" Click="ToggleMapAppearance" Content="Einstellungen ▾" ToolTip="Sprache, Fenster und Notizleiste"/>
     <Button x:Name="LibraryButton" Click="OpenMapLibrary" Content="Kartenbibliothek"/>
     <Button Click="ToggleDemo" x:Name="DemoButton" Content="Beispielkarte"/>
     <Button x:Name="GameOptionsButton" Click="ToggleGameOptions" Content="Spieloptionen" Visibility="Collapsed"/>
-    <Button x:Name="MoreToolbarButton" Click="ToggleMoreToolbar" Content="Mehr ▾" ToolTip="Weitere Bedienelemente"/>
+    <Button x:Name="MoreToolbarButton" Click="ToggleMoreToolbar" Content="Hilfe &amp; Extras ▾" ToolTip="Hilfe, Updates und Lands of Lore verbinden"/>
    </WrapPanel>
+   <Border x:Name="OverlayControlHint" Visibility="Collapsed" Background="#263744"
+           BorderBrush="#536E7D" BorderThickness="1" CornerRadius="5" Padding="10,4" Margin="0,1,0,6">
+    <DockPanel>
+     <Button x:Name="OverlayHintDone" DockPanel.Dock="Right" Click="DismissOverlayControls"
+             Margin="8,1,0,1" VerticalAlignment="Center"/>
+     <TextBlock x:Name="OverlayHintText" Foreground="#EEF5F8" VerticalAlignment="Center" TextWrapping="Wrap"/>
+    </DockPanel>
+   </Border>
    <local:VerticalDrawer x:Name="GameOptionsDrawer">
    <Border x:Name="GameOptionsPanel" Background="#1B2A32"
            BorderBrush="#526773" BorderThickness="1" CornerRadius="5" Padding="12,9" Margin="0,2,0,6">
@@ -223,20 +232,13 @@
    <local:VerticalDrawer x:Name="MoreToolbarDrawer">
    <Border x:Name="MoreToolbarPanel" BorderBrush="#425865" BorderThickness="0,0,0,1" Margin="0,0,0,5">
     <WrapPanel>
-     <Button Click="ToggleNotes" x:Name="NotesButton" Content="Notizleiste" ToolTip="Notizleiste ein- oder ausblenden"/>
-     <Button x:Name="LayoutButton" Click="ToggleLayout" Content="Kompakt"/>
-     <Button x:Name="PinButton" Click="TogglePin" Content="Vordergrund"/>
      <Button x:Name="LandsOfLoreScummLiveButton" Click="OpenLandsOfLoreLive" Content="Lands of Lore live: ScummVM"/>
      <Button x:Name="LandsOfLoreDosLiveButton" Click="OpenLandsOfLoreLive" Content="Lands of Lore live: DOSBox"/>
      <Button x:Name="LandsOfLoreImportButton" Click="OpenLandsOfLoreSave" Content="Lands of Lore: Spielstand öffnen…"/>
      <Button x:Name="MapperInfoButton" Click="OpenMapperInfo" Content="_Info"/>
      <Button x:Name="MapperUpdateButton" Click="OnMapperUpdateClick" Content="Updates"/>
      <Button x:Name="HelpButton" Click="OpenMapHelp" Content="_Hilfe" ToolTip="Bedienungsanleitung öffnen"/>
-     <ComboBox x:Name="UiLanguagePicker" Width="92" Margin="0,0,7,5"
-              VerticalAlignment="Top" AutomationProperties.Name="Sprache der Oberfläche / Interface language"
-              SelectionChanged="ChangeUiLanguage">
-     <ComboBoxItem Content="Deutsch"/><ComboBoxItem Content="English"/>
-    </ComboBox>
+
     </WrapPanel>
    </Border>
    </local:VerticalDrawer>
@@ -246,20 +248,50 @@
            Margin="0,2,0,6">
     <ScrollViewer x:Name="AppearanceScroll" MaxHeight="330" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
      <StackPanel>
-      <TextBlock x:Name="PresetHeading" Text="Kartenpreset" Foreground="#E5EDF1" FontWeight="SemiBold" Margin="0,0,0,4"/>
+      <TextBlock x:Name="GeneralSettingsHeading" Text="Allgemein" Foreground="#E5EDF1" FontWeight="SemiBold" Margin="0,0,0,4"/>
       <WrapPanel>
-      <ComboBox x:Name="PalettePicker" Width="155" Margin="0,0,7,5" SelectionChanged="SelectPalette" AutomationProperties.Name="Kartenstil">
+     <ComboBox x:Name="UiLanguagePicker" Width="92" Margin="0,0,7,5"
+              VerticalAlignment="Top" AutomationProperties.Name="Sprache der Oberfläche / Interface language"
+              SelectionChanged="ChangeUiLanguage">
+     <ComboBoxItem Content="Deutsch"/><ComboBoxItem Content="English"/>
+    </ComboBox>
+     <Button Click="ToggleNotes" x:Name="NotesButton" Content="Notizleiste" ToolTip="Notizleiste ein- oder ausblenden"/>
+     <Button x:Name="LayoutButton" Click="ToggleLayout" Content="Kompakt"/>
+     <Button x:Name="PinButton" Click="TogglePin" Content="Vordergrund"/>
+      </WrapPanel>
+      <TextBlock x:Name="OverlaySettingsHeading" Text="Spiel-Overlay" FontWeight="SemiBold" Margin="0,6,0,4"/>
+      <CheckBox x:Name="OverlayEnabledOption" Click="ToggleOverlayOption" Foreground="#E5EDF1" Margin="0,0,0,5"/>
+      <Button x:Name="OverlayKeyButton" Click="BeginOverlayShortcutEdit" PreviewKeyDown="CaptureOverlayShortcut"
+              LostKeyboardFocus="EndOverlayShortcutEdit" HorizontalAlignment="Left"/>
+      <TextBlock x:Name="OverlaySettingsMessage" Foreground="#BDD0DA" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,3"/>
+      <TextBlock x:Name="DosBoxDisplayStatus" Foreground="#BDD0DA" TextWrapping="Wrap" FontSize="12" Visibility="Collapsed"/>
+      <StackPanel x:Name="LoreOverlayConfigPanel" Visibility="Collapsed" Margin="0,7,0,0">
+       <TextBlock x:Name="LoreOverlayConfigHeading" Foreground="#E5EDF1" FontWeight="SemiBold" TextWrapping="Wrap"/>
+       <TextBlock x:Name="LoreOverlayConfigHint" Foreground="#BDD0DA" TextWrapping="Wrap" FontSize="12"
+                  Margin="0,3,0,4" AutomationProperties.LiveSetting="Polite"/>
+       <Button x:Name="LoreOverlayConfigButton" Click="ConfigureLoreOverlay"
+               HorizontalAlignment="Left" ToolTipService.ShowOnDisabled="True"/>
+      </StackPanel>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+   </local:VerticalDrawer>
+  </StackPanel>
+  <StackPanel x:Name="MapSettingsParking" DockPanel.Dock="Top" Visibility="Collapsed">
+     <StackPanel x:Name="MapSettingsContent">
+      <TextBlock x:Name="PresetHeading" Text="Kartenthema" Visibility="Collapsed"/>
+      <ComboBox x:Name="PalettePicker" Visibility="Collapsed" Width="155" Margin="0,0,7,5" SelectionChanged="SelectPalette" AutomationProperties.Name="Kartenstil">
        <ComboBoxItem Content="Dunkel · Klassisch"/><ComboBoxItem Content="Pergament"/>
-       <ComboBoxItem Content="Silbergravur · Klassisch"/><ComboBoxItem Content="Kalkstein"/><ComboBoxItem Content="Sandsteingewölbe"/><ComboBoxItem Content="Silbergravur · Relief"/><ComboBoxItem Content="Federstein"/><ComboBoxItem Content="Pergament · Prägung"/><ComboBoxItem Content="Kalkstein · Meißelrelief"/><ComboBoxItem Content="Obsidian"/>
+       <ComboBoxItem Content="Silbergravur · Klassisch"/><ComboBoxItem Content="Kalkstein"/><ComboBoxItem Content="Sandsteingewölbe"/><ComboBoxItem Content="Silbergravur · Relief"/><ComboBoxItem Content="Federstein"/><ComboBoxItem Content="Pergament · Prägung"/><ComboBoxItem Content="Kalkstein · Meißelrelief"/><ComboBoxItem Content="Obsidian"/><ComboBoxItem Content="Meißelbronze"/>
       </ComboBox>
+      <Expander x:Name="AdvancedMapSettings" Header="Kartendetails anpassen" Foreground="#E5EDF1" Margin="0,3,0,4">
+       <StackPanel Margin="12,7,0,0">
+      <WrapPanel>
       <Button x:Name="SavePresetButton" Click="SaveMapPreset" Content="Preset speichern" ToolTip="Aktuelle Wände, Boden und Hintergrund in diesem Preset speichern"/>
-       <Button x:Name="ApplyDefaultPresetButton" Click="ApplyDefaultPreset" Content="Preset anwenden"/>
+       <Button x:Name="ApplyDefaultPresetButton" Click="ApplyDefaultPreset" Content="Standard wiederherstellen"/>
        <Button x:Name="LoadPersonalPresetButton" Click="LoadPersonalPreset" Content="Eigene Variante laden" Visibility="Collapsed"/>
       </WrapPanel>
       <TextBlock x:Name="PresetStatus" Foreground="#A9C2CC" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,7"/>
-      <Border BorderBrush="#425865" BorderThickness="0,1,0,0" Padding="0,7,0,0">
-       <StackPanel>
-        <TextBlock x:Name="MapAdjustmentsHeading" Text="Einzelanpassung" Foreground="#E5EDF1" FontWeight="SemiBold" Margin="0,0,0,4"/>
         <WrapPanel>
         <StackPanel Margin="0,0,4,0">
          <TextBlock x:Name="WallSectionHeading" Text="Wände" Foreground="#A9C2CC" FontSize="12" Margin="0,0,0,3"/>
@@ -289,6 +321,8 @@
        <ComboBoxItem Content="Wandstil · Papierprägung"/>
        <ComboBoxItem Content="Wandstil · Gemeißelter Kalkstein"/>
        <ComboBoxItem Content="Wandstil · Obsidian"/>
+       <ComboBoxItem Content="Wandstil · Meißelbronze"/>
+       <ComboBoxItem Content="Wandstil · Kalksteinbruch"/>
        <ComboBoxItem Content="Wandstil · Preset"/>
       </ComboBox>
          </WrapPanel>
@@ -314,6 +348,8 @@
        <ComboBoxItem Content="Boden · Pergament-Punktraster"/>
        <ComboBoxItem Content="Boden · Kalksteinplatten mit Fossilien"/>
        <ComboBoxItem Content="Boden · Dunkler Schiefer"/>
+       <ComboBoxItem Content="Boden · Basaltplatten"/>
+       <ComboBoxItem Content="Boden · Verwitterter Kalkstein"/>
       </ComboBox>
         </StackPanel>
         <StackPanel Margin="0,0,4,0">
@@ -352,8 +388,6 @@
          </WrapPanel>
         </StackPanel>
         </WrapPanel>
-       </StackPanel>
-      </Border>
       <WrapPanel Margin="0,7,0,0">
        <CheckBox x:Name="DungeonFogToggle" Click="ToggleDungeonFog" Content="Dungeon-Nebel"
                  Foreground="#E5EDF1" Margin="0,0,12,5" Padding="4,1"/>
@@ -387,10 +421,9 @@
                      Foreground="#A9C2CC" TextWrapping="Wrap" MaxWidth="400" HorizontalAlignment="Left" Visibility="Collapsed"/>
           </WrapPanel>
          </StackPanel>
+       </StackPanel>
+      </Expander>
      </StackPanel>
-    </ScrollViewer>
-   </Border>
-   </local:VerticalDrawer>
   </StackPanel>
   <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
    <local:VerticalDrawer x:Name="LegendDrawer">
@@ -442,7 +475,7 @@
     </StackPanel>
     <Grid>
      <StackPanel x:Name="MarkerToolsRail" ClipToBounds="True" Panel.ZIndex="1"
-                 HorizontalAlignment="Right" VerticalAlignment="Top" Width="43" Visibility="Collapsed">
+                 HorizontalAlignment="Right" VerticalAlignment="Top" Width="55" Visibility="Collapsed">
       <Button x:Name="MarkerToolsToggle" Content="›" Click="ToggleMarkerTools" Padding="6,3" Margin="0,0,0,5"
               FontSize="18" ToolTip="Markerleiste zuklappen" AutomationProperties.Name="Markerleiste zuklappen"/>
       <Border x:Name="MarkerToolsPanel" Background="#1B2A32" BorderBrush="#526773"

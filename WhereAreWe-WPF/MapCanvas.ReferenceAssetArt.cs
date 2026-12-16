@@ -15,19 +15,28 @@ public sealed partial class MapCanvas
     private Geometry? SandstoneWallClip(LevelMap map,int block,Rect bounds) =>
         UsesSandstoneWalls && size>=10 ? ReferenceFloorClip(map,block,bounds) : null;
     private double DoorSpriteSize(double tileSize,double scale) => DoorSpriteExtent(tileSize,scale,ObjectStyle("door"));
-    private static bool UsesLargerMapSymbols(int? style) => style is 3 or 5 or 7 or 9 or 11 or 12;
+    private static bool UsesLargerMapSymbols(int? style) => style is 3 or 5 or 7 or 9 or 11 or 12 or DungeonSprites.ChiseledBronze;
     internal static double DoorSpriteExtent(double tileSize,double scale,int? style)
     {
-        if (style is 6 or 8)
-            // This illustration occupies almost its entire sprite frame. Do
-            // not let large symbol settings turn it into a multi-tile wall.
-            return Math.Min(Math.Clamp(tileSize*.70,10,52)*scale,tileSize*.86);
-        if (UsesLargerMapSymbols(style))
-            // Fine engraving needs more room at high zoom; leave space for the frame control.
-            return Math.Min(Math.Clamp(tileSize*.56,12,52)*scale,tileSize*.78);
-        if (style is null or 0 or 1)
-            return Math.Min(Math.Clamp(tileSize*.60,10,38)*scale,tileSize*.78);
-        return Math.Clamp(tileSize*.56,10,20)*scale;
+        var (native, limit) = style switch
+        {
+            6 or 8 => (Math.Clamp(tileSize * .70, 10, 52), tileSize * .86),
+            _ when UsesLargerMapSymbols(style) =>
+                (Math.Clamp(tileSize * .56, 12, 52), tileSize * .78),
+            null or 0 or 1 => (Math.Clamp(tileSize * .60, 10, 38), tileSize * .78),
+            _ => (Math.Clamp(tileSize * .56, 10, 20), tileSize * .78)
+        };
+        return BoundedSymbolExtent(native, limit, scale);
+    }
+
+    private static double BoundedSymbolExtent(double native, double limit, double scale)
+    {
+        // Keep clearance for adjacent cells and jambs, without reaching a flat
+        // cap halfway through the slider. Reserve headroom even at tiny zooms.
+        double standard = Math.Min(native, limit * .85);
+        if (scale <= 1) return standard * scale;
+        double fraction = (scale - 1) / (MapSymbolSize.Maximum / 100.0 - 1);
+        return standard + (limit - standard) * fraction * (1.5 - .5 * fraction);
     }
 
     private void DrawReferenceAssetFloor(DrawingContext dc,LevelMap map,int[] tiles)

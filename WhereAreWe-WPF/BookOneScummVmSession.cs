@@ -48,8 +48,14 @@ internal sealed class BookOneScummVmSession : IEobLiveSession
     internal string? TakeLoadedKey() { string? key = loadedKey; loadedKey = null; return key; }
     internal string? TakeSavedKey() { string? key = savedKey; savedKey = null; return key; }
 
-    private BookOneScummVmSession(SafeProcessHandle handle, long image, string processKey) =>
-        (this.handle, this.image, ProcessKey) = (handle, image, processKey);
+    internal IntPtr OverlayWindow { get; }
+    internal uint OverlayProcessId => handle.IsClosed || handle.IsInvalid ? 0 : GetProcessId(handle);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetProcessId(SafeProcessHandle process);
+
+    private BookOneScummVmSession(SafeProcessHandle handle, long image, string processKey, IntPtr window) =>
+        (this.handle, this.image, ProcessKey, OverlayWindow) = (handle, image, processKey, window);
 
     internal static BookOneScummVmSession? TryConnect(Process p)
     {
@@ -68,7 +74,7 @@ internal sealed class BookOneScummVmSession : IEobLiveSession
             })) return null;
             var h = OpenProcess(0x410, false, p.Id);
             if (h.IsInvalid) { h.Dispose(); return null; }
-            var connection = new BookOneScummVmSession(h, m.BaseAddress.ToInt64(), $"scumm-mm1:{p.Id}:{p.StartTime.ToUniversalTime().Ticks}");
+            var connection = new BookOneScummVmSession(h, m.BaseAddress.ToInt64(), $"scumm-mm1:{p.Id}:{p.StartTime.ToUniversalTime().Ticks}", p.MainWindowHandle);
             connection.startedAt = p.StartTime.ToUniversalTime();
             if (connection.TargetName() is { } target)
                 connection.GameData = BookOneScummGameData.Resolve(h, target);

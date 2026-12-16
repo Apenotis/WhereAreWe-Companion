@@ -8,7 +8,9 @@ namespace WhereAreWe.Wpf;
 public sealed partial class MapCanvas
 {
     // One small immutable texture, no timer or compositing work while the map is idle.
-    private static readonly Lazy<ImageBrush> DungeonFogInk = new(CreateDungeonFogInk);
+    private static readonly Lazy<ImageBrush> DungeonFogInk = new(() => CreateDungeonFogInk(false));
+    private static readonly Lazy<ImageBrush> KarstFogInk = new(() => CreateDungeonFogInk(true));
+    private Brush ActiveDungeonFogInk => Theme == 5 && UsesKarstFloor ? KarstFogInk.Value : DungeonFogInk.Value;
     private bool dungeonFog;
     private (Rect Area, Rect Backdrop, Point Origin, Rect View, double Scale, int Width) fogMaskKey;
     private int[]? fogMaskTiles;
@@ -70,7 +72,7 @@ public sealed partial class MapCanvas
             fogMaskKey = key;
             fogMaskTiles = visibleTiles;
         }
-        dc.DrawGeometry(DungeonFogInk.Value, null, fogMask);
+        dc.DrawGeometry(ActiveDungeonFogInk, null, fogMask);
     }
 
     private static void AddFogRectangle(StreamGeometryContext ctx, Rect rect)
@@ -81,7 +83,7 @@ public sealed partial class MapCanvas
         ctx.LineTo(rect.BottomLeft, isStroked: false, isSmoothJoin: false);
     }
 
-    private static ImageBrush CreateDungeonFogInk()
+    private static ImageBrush CreateDungeonFogInk(bool karst)
     {
         const int width = 512, height = 320;
         byte[] pixels = new byte[width * height * 4];
@@ -100,9 +102,9 @@ public sealed partial class MapCanvas
             double glow = Math.Clamp((veil - .24) * 2.15, 0, 1) * (1 - .63 * edge);
             double warmth = FogNoise(u * 3 + 5, v * 5 + 4, 75) * glow;
             int pixel = 4 * (y * width + x);
-            pixels[pixel] = (byte)Math.Clamp(21 + 46 * glow + grain - 8 * edge - 10 * warmth, 0, 255);
-            pixels[pixel + 1] = (byte)Math.Clamp(18 + 37 * glow + grain - 7 * edge + 2 * warmth, 0, 255);
-            pixels[pixel + 2] = (byte)Math.Clamp(17 + 32 * glow + grain - 7 * edge + 11 * warmth, 0, 255);
+            pixels[pixel] = (byte)Math.Clamp((karst ? 16 + 23 * glow : 21 + 46 * glow) + grain - 8 * edge - 10 * warmth, 0, 255);
+            pixels[pixel + 1] = (byte)Math.Clamp((karst ? 23 + 31 * glow : 18 + 37 * glow) + grain - 7 * edge + 2 * warmth, 0, 255);
+            pixels[pixel + 2] = (byte)Math.Clamp((karst ? 21 + 27 * glow : 17 + 32 * glow) + grain - 7 * edge + 11 * warmth, 0, 255);
             pixels[pixel + 3] = 255;
         }
 

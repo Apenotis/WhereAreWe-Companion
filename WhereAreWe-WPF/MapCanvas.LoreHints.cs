@@ -118,12 +118,12 @@ public sealed partial class MapCanvas
         else Erase(loreHintVisual);
     }
 
-    private (LevelMap Map,int Tile,int Side)? arkaniaHint;
+    private (LevelMap Map,int Tile,int Side,bool BladeInformer)? arkaniaHint;
 
-    internal bool MarkArkaniaHint(LevelMap map,int tile,int side=-1)
+    internal bool MarkArkaniaHint(LevelMap map,int tile,int side=-1,bool allowBladeInformer=false)
     {
-        if(Map!=map || !map.Tiles.Contains(tile) || side is < -1 or > 3)return false;
-        arkaniaHint=(map,tile,side);
+        if(Map!=map || (allowBladeInformer ? map.BladeInformerTile!=tile : !map.Tiles.Contains(tile)) || side is < -1 or > 3)return false;
+        arkaniaHint=(map,tile,side,allowBladeInformer);
         RedrawLoreHintFocus(map);
         return true;
     }
@@ -140,7 +140,7 @@ public sealed partial class MapCanvas
     {
         if(arkaniaHint is {} hint)
         {
-            if(hint.Map!=map || !map.Tiles.Contains(hint.Tile))arkaniaHint=null;
+            if(hint.Map!=map || (hint.BladeInformer ? map.BladeInformerTile!=hint.Tile : !map.Tiles.Contains(hint.Tile)))arkaniaHint=null;
             else if(size>0 && !mapInkArea.IsEmpty)
             {
                 using var marker=loreHintVisual.RenderOpen();

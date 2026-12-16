@@ -8,8 +8,8 @@ using WhereAreWe.EyeOfTheBeholder;
 
 namespace WhereAreWe.Wpf;
 
-internal enum WallPattern { Line, DoubleLine, Hatched, Masonry, Rock, Stipple, Engraving, Ashlar, SandstoneRelief, SilverRelief, QuillStoneRelief, EmbossedPaper, ChiseledLimestone, Obsidian }
-internal enum FloorPattern { Grid, Plain, Rounded, Slabs, Cobble, Crosses, Limestone, SandstoneSlabs, SilverEngravedSlabs, QuillStoneSlabs, EmbossedPaperGrid, FossilLimestone, DarkSlate }
+internal enum WallPattern { Line, DoubleLine, Hatched, Masonry, Rock, Stipple, Engraving, Ashlar, SandstoneRelief, SilverRelief, QuillStoneRelief, EmbossedPaper, ChiseledLimestone, Obsidian, ChiseledBronze, KarstLimestone }
+internal enum FloorPattern { Grid, Plain, Rounded, Slabs, Cobble, Crosses, Limestone, SandstoneSlabs, SilverEngravedSlabs, QuillStoneSlabs, EmbossedPaperGrid, FossilLimestone, DarkSlate, BasaltSlabs, KarstPaving }
 
 public sealed partial class MapCanvas : FrameworkElement
 {
@@ -98,8 +98,9 @@ public sealed partial class MapCanvas : FrameworkElement
         8 => Color.FromRgb(192, 139, 86),
         9 => Color.FromRgb(179, 173, 162),
         4 => Color.FromRgb(103, 90, 67),
-        5 => Color.FromRgb(231, 226, 216),
+        5 => Color.FromRgb(27, 31, 26),
         6 => Color.FromRgb(225, 224, 219),
+        DungeonSprites.ChiseledBronze => Color.FromRgb(22, 27, 30),
         _ => Color.FromRgb(24, 37, 45)
     };
 
@@ -130,7 +131,7 @@ public sealed partial class MapCanvas : FrameworkElement
     {
         wallWidth = double.IsFinite(width) ? Math.Clamp(width, 1, 7) : 2.5;
         Brush ink = color is Color custom ? Ink(custom.R, custom.G, custom.B)
-            : ReferenceStyle is { } style ? style.Wall : Parchment ? PaperWallInk : Theme == 2 ? BlueprintWallInk : DarkWallInk;
+            : ReferenceStyle is { } style ? style.Wall : Parchment ? PaperWallInk : Theme == 2 ? BlueprintWallInk : Theme == 5 && wallPattern == WallPattern.KarstLimestone ? KarstDistantStone : DarkWallInk;
         wallPen = Stroke(ink, wallWidth);
         InvalidateVisual();
     }
@@ -152,6 +153,7 @@ public sealed partial class MapCanvas : FrameworkElement
     private double size;
     private double zoom = 1;
     internal double FitInset { get; set; } = 12;
+    internal bool UseOverlayStartScale { get; set; }
     private bool detailView;
     private static readonly Brush ForestAccent = Tint(50, 92, 130, 62);
     private static readonly Brush MineAccent = Tint(55, 94, 130, 153);
@@ -246,21 +248,24 @@ public sealed partial class MapCanvas : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
-        dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
+        var backdrop = new Rect(RenderSize);
+        dc.DrawRectangle(Brushes.Transparent, null, backdrop);
         var reference = ReferenceStyle;
         noteWidth = NotePaneWidth;
         var paperArea = new Rect(noteWidth, 0, Math.Max(0, ActualWidth - noteWidth), ActualHeight);
         bool plainVertigo = UsesPlainVertigoBackdrop(Map);
         mapInkArea = plainVertigo ? paperArea : PaperSheetEdge.ContentArea(paperArea, paperSheet);
+        // The note rail reserves room for map ink and hit targets, not a
+        // different full-height strip of backdrop under the short note card.
         if (plainVertigo || TownArt(Map) != null)
-            dc.DrawRectangle(TownPaper,null,paperArea);
+            dc.DrawRectangle(TownPaper,null,backdrop);
         else if (Map is { } preview && UsesThorwalCityPlan(preview))
-            dc.DrawRectangle(ThorwalAtlasPreview ? (ThorwalAtlasPaving ? ThorwalPavedExterior : ThorwalAtlasFog) : ThorwalFog,null,paperArea);
+            dc.DrawRectangle(ThorwalAtlasPreview ? (ThorwalAtlasPaving ? ThorwalPavedExterior : ThorwalAtlasFog) : ThorwalFog,null,backdrop);
         else if (paperSheet != 0 && customBackground != null)
-            PaperSheetEdge.Draw(dc, paperArea, paperSheet, paperSheetColor, customBackground);
+            PaperSheetEdge.Draw(dc, backdrop, paperSheet, paperSheetColor, customBackground);
         else
-            dc.DrawRectangle(customBackground ?? (UsesSandstoneIcons ? Brushes.Black : Theme==7 ? SilverMapBackground.Value : Theme==8 ? QuillMapBackground.Value : Theme==9 ? EmbossMapBackground.Value : Theme==11 ? ChalkMapBackground.Value : Theme==12 ? ObsidianMapBackground.Value : reference?.Background)
-                ?? (Parchment ? ParchmentPaper : Brushes.Transparent), null, paperArea);
+            dc.DrawRectangle(customBackground ?? (UsesSandstoneIcons ? Brushes.Black : Theme==7 ? SilverMapBackground.Value : Theme==8 ? QuillMapBackground.Value : Theme==9 ? EmbossMapBackground.Value : Theme==11 ? ChalkMapBackground.Value : Theme==12 ? ObsidianMapBackground.Value : Theme==DungeonSprites.ChiseledBronze ? BronzeMapBackground.Value : Theme==5 ? KarstMapBackground.Value : reference?.Background)
+                ?? (Parchment ? ParchmentPaper : Brushes.Transparent), null, backdrop);
 
         size = 0;
         var map = Map;
@@ -368,6 +373,8 @@ public sealed partial class MapCanvas : FrameworkElement
             DrawReferenceAssetFloor(dc, map, visibleTiles);
         else if (!surface && FloorIllustration is { } floorArt && size >= 8)
             DrawIllustratedFloor(dc,visibleTiles,floorArt);
+        else if (!surface && UsesKarstFloor)
+            foreach (int block in visibleTiles) dc.DrawRectangle(KarstDistantStone, null, Bounds(block));
         else if (!surface && floorPattern == FloorPattern.Limestone)
         {
             PaintLimestoneFloor(dc, map, visibleTiles);
@@ -1026,9 +1033,9 @@ public sealed partial class MapCanvas : FrameworkElement
         double rowsHeight=rows.Sum(row=>row.Height);
         double panelHeight=Math.Min(Math.Max(0,ActualHeight-2),top+rowsHeight+8);
         ShowNotePane(panelHeight);
-        // The same animated clip limits the background and contents, including during shrink.
-        dc.DrawRectangle(Parchment ? NoteCardPaper : NoteCardDark, null,
-            new Rect(0,0,noteWidth-4,ActualHeight));
+        // Paint the animated card itself, not a canvas-height rectangle that
+        // only looks short when the contents' animation clip is applied.
+        dc.DrawGeometry(Parchment ? NoteCardPaper : NoteCardDark, null, notePaneShape);
         DrawNotePaneOrnaments(dc);
         double headingLeft=noteWidth>=140 ? 29 : 16;
         dc.DrawText(NoteText(EnglishUi ? $"Notes ({rows.Length})" : $"Notizen ({rows.Length})",
@@ -1974,13 +1981,20 @@ public sealed partial class MapCanvas : FrameworkElement
         return detail ? Math.Max(fit, Math.Min(width / 20, height / 14)) : fit;
     }
 
+    // Keep a useful amount of context around the party, even on a single explored tile.
+    // Only the fit scale is bounded. The wheel still adjusts the scale from this baseline.
+    internal static double OverlayFitTileSize(double width, double height, double columns, double rows) =>
+        Math.Min(64, FitTileSize(width, height, Math.Max(8, columns), Math.Max(6, rows), false));
+
     private double BaseTileSize()
     {
         double width = mapInkArea.Width - FitInset, height = mapInkArea.Height - FitInset;
         // Room for the town banner and quick actions at fit-to-map zoom.
         if(Map is { } city && UsesThorwalCityPlan(city))
             height-=Math.Clamp(height*.23,0,84);
-        double fit = FitTileSize(width, height, view.Width, view.Height, detailView && Map?.Underkeep == true);
+        double fit = UseOverlayStartScale
+            ? OverlayFitTileSize(width, height, view.Width, view.Height)
+            : FitTileSize(width, height, view.Width, view.Height, detailView && Map?.Underkeep == true);
         if (!IsRivaCity || !FollowParty) return fit;
         // A city cell is a small fraction of a street. Follow at a local scale,
         // not at a scale that shrinks every time the party discovers a district.
@@ -2323,6 +2337,7 @@ internal sealed class LevelMap
     internal string? MarkerAt(int block) => Markers.GetValueOrDefault(block) ?? Reference?.Markers.GetValueOrDefault(block);
     internal Dictionary<int, Brush> Fills { get; } = new();
     internal Dictionary<int, string> Markers { get; } = new();
+    internal int? BladeInformerTile { get; set; }
     internal Dictionary<int,byte>? ThorwalBuildings { get; set; }
     internal Dictionary<int,byte> ThorwalMarketSites { get; } = new();
     internal Dictionary<int,ThorwalGround> ThorwalTerrain { get; } = new();

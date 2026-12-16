@@ -12,6 +12,10 @@
 
 **Aktueller Download / Current download: v1.1.0.** [Änderungen / Release notes](https://github.com/Apenotis/WhereAreWe-Companion/releases/tag/v1.1.0) · [35-Sekunden-Showcase / 35-second showcase](https://youtu.be/xx5lcUubQ3c)
 
+**Neu in 1.1.0:** Zentraler Werkzeugkasten mit Themenvorschau, neue Symbolgrafiken und ein Karten-Overlay mit frei belegbarem Hotkey. Der Hotkey wurde in allen 16 unterstützten Spielen und Varianten im randlosen Fenster-Vollbild live geprüft. [Overlay und DOSBox-Einrichtung](docs/overlay-dosbox-profile.md).
+
+**New in 1.1.0:** One toolbox for themes and previews, new icon art, and a live-map overlay with a configurable hotkey. The hotkey was checked live across all 16 supported games and variants in borderless fullscreen. [Overlay and DOSBox setup](docs/overlay-dosbox-profile.md).
+
 <details>
 <summary><strong>Entwicklungsstand nach Spiel · Development status by game</strong></summary>
 

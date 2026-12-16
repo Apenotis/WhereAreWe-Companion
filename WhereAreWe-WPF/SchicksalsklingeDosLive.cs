@@ -25,6 +25,10 @@ internal sealed class SchicksalsklingeDosLive : IDisposable
     private readonly SafeProcessHandle handle;
     private readonly Lazy<IReadOnlyDictionary<int,HashSet<int>>> doorTables;
     private readonly IntPtr window;
+    internal IntPtr OverlayWindow => window;
+    internal uint OverlayProcessId => handle.IsClosed || handle.IsInvalid ? 0 : GetProcessId(handle);
+    [DllImport("kernel32.dll")]
+    private static extern uint GetProcessId(SafeProcessHandle process);
     private readonly long segment;
     private readonly bool english;
     internal string? InstallFolder { get; }

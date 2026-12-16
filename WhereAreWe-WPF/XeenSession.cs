@@ -16,6 +16,10 @@ internal sealed class XeenSession(SafeProcessHandle handle, long imageBase, IntP
     internal Edition GameEdition => edition;
     internal bool IsCombined => edition == Edition.World;
     internal string ProcessKey => processKey;
+    internal IntPtr OverlayWindow => window;
+    internal uint OverlayProcessId => handle.IsClosed || handle.IsInvalid ? 0 : GetProcessId(handle);
+    [DllImport("kernel32.dll")]
+    private static extern uint GetProcessId(SafeProcessHandle process);
     private XeenScummSaveObserver.Pose nativePose;
     private uint? nativeClock;
     internal bool CanObserveSaves => checkpoints != null;

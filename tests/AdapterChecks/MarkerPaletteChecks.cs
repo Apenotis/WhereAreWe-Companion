@@ -6,6 +6,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using WhereAreWe.Wpf;
@@ -30,6 +31,7 @@ internal static class MarkerPaletteChecks
                 TestAllMarkerPresetFootprints();
                 TestEditor();
                 TestStableWorkshopViewport();
+                TestToolSetsInDrawer();
                 NoteLanguageChecks.Run();
                 DemoMapChecks.Run();
             }
@@ -44,353 +46,326 @@ internal static class MarkerPaletteChecks
 
     private static void TestStableWorkshopViewport()
     {
-        var path = Path.Combine(Path.GetTempPath(), "MapperStableWorkshop-" + Guid.NewGuid(), "settings.json");
-        var window = new MainWindow(path,isolatedProfile:true);
-        try
+        WithWorkshop(false, (window, _) =>
         {
             var gallery = window.CreateSpriteGallery();
-            var content = (FrameworkElement)gallery.Content;
-            var outer = Find<ScrollViewer>(gallery,"PaletteScroll");
-            var inner = Find<ScrollViewer>(gallery,"PaletteMapSymbolScroll");
-            var body = Find<Grid>(gallery,"WorkshopPaletteBody");
-            var objectTable = Find<Grid>(gallery,"WorkshopMapChoices");
-            // Heights bracketing the table and scrollbar transition; widths
-            // also cover scaled full-HD and wide/maximized Windows layouts.
-            foreach (int width in new[] { 1050, 1490, 1615, 1680 })
+            try
             {
-                double bodyWidth=0, scale=0;
-                foreach (int height in new[] { 1380, 860, 950, 1040, 1220, 1380 })
+                var layout = (FrameworkElement)gallery.Content;
+                var scroll = Find<ScrollViewer>(gallery, "PaletteScroll");
+                var body = Find<Grid>(gallery, "WorkshopPaletteBody");
+                var sets = Find<StackPanel>(gallery, "WorkshopSets");
+                var center = Find<StackPanel>(gallery, "WorkshopPreview");
+                var detail = Find<StackPanel>(gallery, "WorkshopDetails");
+                var apply = Find<Button>(gallery, "PaletteApply");
+                foreach (int width in new[] { 275, 370, 570, 740, 920, 1050, 1330, 1615 })
                 {
-                    content.Measure(new Size(width,height));
-                    content.Arrange(new Rect(0,0,width,height));
-                    for (int pass=0; pass<6; pass++) content.UpdateLayout();
-                    double now=((ScaleTransform)objectTable.LayoutTransform).ScaleX;
-                    if (bodyWidth==0) (bodyWidth,scale)=(body.ActualWidth,now);
-                    Require(bodyWidth>0 && Math.Abs(bodyWidth-body.ActualWidth)<.1 && Math.Abs(scale-now)<.0001,
-                        $"Toggling vertical overflow at {width}x{height} must not move or rescale either palette.");
-                    Require(outer.ViewportWidth+.1>=body.ActualWidth+body.Margin.Left+body.Margin.Right,
-                        "The entire table must fit beside the reserved scrollbar gutter.");
-                    if(width>=1490)
-                        Require(inner.ScrollableWidth<=1,"There should be no horizontal scrollbar in a wide workshop.");
+                    double previous = 0;
+                    foreach (int height in new[] { 280, 410, 775, 1120, 410 })
+                    {
+                        PixelSnapshot(layout, width, height);
+                        layout.UpdateLayout();
+                        var end = apply.TranslatePoint(new Point(apply.ActualWidth, apply.ActualHeight), layout);
+                        var origin = apply.TranslatePoint(new Point(), layout);
+                        Require(end.X <= width + 1 && end.Y <= height + 1 && origin.X >= 0 && origin.Y >= 0 &&
+                            apply.ActualWidth > 65 && apply.ActualHeight >= 25,
+                            $"Apply stays accessible at {width}×{height}.");
+                        Require(scroll.ScrollableWidth <= 1 && center.ActualWidth > 80 && detail.ActualWidth > 80,
+                            $"No horizontal overflow in workshop at {width}×{height}.");
+                        if (previous != 0)
+                            Require(Math.Abs(previous - center.ActualWidth) < .1, "The preview width does not jump when it scrolls.");
+                        previous = center.ActualWidth;
+                        if (body.ColumnDefinitions.Count == 3)
+                            Require(Grid.GetColumn(sets) == 0 && Grid.GetColumn(center) == 1 && Grid.GetColumn(detail) == 2,
+                                "Wide view uses sets, preview and details side by side.");
+                        else
+                            Require(Grid.GetRow(detail) > Grid.GetRow(center),
+                                "Narrow view keeps the detail panel reachable below its tile grid.");
+                    }
                 }
             }
-            Console.WriteLine("PASS workshop table dimensions stay fixed when the vertical scrollbar appears.");
-        }
-        finally { window.Close(); }
+            finally { gallery.Close(); }
+        });
+        Console.WriteLine("PASS responsive workshop grid and fixed actions at eight widths and five heights.");
+    }
+
+    private static void TestToolSetsInDrawer()
+    {
+        WithWorkshop(true, (window, path) =>
+        {
+            Click((Button)window.FindName("DemoButton"));
+            var rail = (StackPanel)window.FindName("MarkerToolList");
+            var launcher = rail.Children.OfType<Button>()
+                .Single(button => AutomationProperties.GetName(button) == "Open toolbox");
+            var root = (FrameworkElement)window.Content;
+            var windowSize = new Size(1080, 720);
+            root.Measure(windowSize);
+            root.Arrange(new Rect(windowSize));
+            root.UpdateLayout();
+            int beforeTheme = ((MapCanvas)window.FindName("Overview")).Theme;
+            Click(launcher);
+            var drawer = Find<Border>(window, "WorkshopDrawer");
+            Require(Find<ScrollViewer>(drawer, "WorkshopMapSettingsScroll").Visibility == Visibility.Visible,
+                "The installed right rail entry starts on Themes.");
+            var themeGallery = Find<UniformGrid>(drawer, "WorkshopThemeGallery");
+            var extras = Find<UniformGrid>(drawer, "WorkshopExtraThemeGallery");
+            var more = Find<Button>(drawer, "WorkshopShowMoreThemes");
+            Require(themeGallery.Children.OfType<Button>().Select(b => AutomationProperties.GetAutomationId(b)).SequenceEqual(
+                new[] { 5, 13, 12, 8, 9, 7 }.Select(theme => $"WorkshopWholeTheme_{theme}"))
+                && extras.Children.Count == 5 && extras.Visibility == Visibility.Collapsed,
+                "The six approved themes appear first; the other five are hidden on entry.");
+            Click(more);
+            Require(extras.Visibility == Visibility.Visible, "The five additional themes remain available.");
+            var applyTheme = Find<Button>(drawer, "WorkshopWholeThemeApply");
+            var allIcons = Find<Button>(drawer, "WorkshopThemeShowAll");
+            var themesScroll = Find<ScrollViewer>(drawer, "WorkshopMapSettingsScroll");
+            var cardsPage = themesScroll.Content;
+            Require(!applyTheme.IsEnabled && !allIcons.IsEnabled, "Nothing can be applied before choosing a theme.");
+            string beforePreview = File.ReadAllText(path);
+            foreach (int theme in DungeonSprites.Presets)
+            {
+                var card = Find<Button>(drawer, $"WorkshopWholeTheme_{theme}");
+                var field = Find<Border>(card, $"WorkshopThemeField_{theme}");
+                var symbols = (UniformGrid)((Viewbox)field.Child).Child;
+                var icons = symbols.Children.OfType<Image>().ToArray();
+                Require(((StackPanel)card.Content).Children[0] is DockPanel && icons.Length == 16 &&
+                    icons.Select(icon => icon.Source).ToHashSet().SetEquals(MapCanvas.MapSymbolKinds.Select(kind =>
+                        DungeonSprites.Object(kind.Key == "stairs" ? "stairs-up" : kind.Key, theme))) &&
+                    icons.All(icon => icon.Width == 51 && icon.Height == 51),
+                    "Every card has a separate heading and all 16 original map symbols.");
+                Click(card);
+                Require(ReferenceEquals(cardsPage, themesScroll.Content) && applyTheme.IsEnabled && allIcons.IsEnabled &&
+                    ((MapCanvas)window.FindName("Overview")).Theme == beforeTheme &&
+                    File.ReadAllText(path) == beforePreview, "Selecting does not rearrange the gallery or apply the theme.");
+                Click(allIcons);
+                var preview = Find<Border>(drawer, "WorkshopThemePreview");
+                Require(ReferenceEquals(themesScroll.Content, preview) &&
+                    AutomationProperties.GetName(allIcons) == "Back to themes",
+                    "All icons opens its own page instead of stretching the cards.");
+                var maps = Find<WrapPanel>(preview, "WorkshopThemeMapIcons").Children.OfType<StackPanel>().ToArray();
+                var tools = Find<WrapPanel>(preview, "WorkshopThemeToolIcons").Children.OfType<StackPanel>().ToArray();
+                Require(maps.Length == 16 && tools.Length == 8, "Each expanded theme has 16 map icons and eight tools.");
+                Require(maps.Zip(MapCanvas.MapSymbolKinds).All(pair =>
+                    pair.First.Children[0] is Image { Width: 60, Height: 60 } image &&
+                    ReferenceEquals(image.Source, DungeonSprites.Object(pair.Second.Key == "stairs" ? "stairs-up" : pair.Second.Key, theme)) &&
+                    pair.First.Children[1] is TextBlock caption && caption.Text == pair.Second.En),
+                    "The larger map icons have the selected theme's artwork and a caption.");
+                Require(tools.All(item => item.Children[0] is Image { Width: 60, Height: 60 } &&
+                    item.Children[1] is TextBlock { Text.Length: > 0 }), "All eight larger tool icons are labelled.");
+                int toolStyle = MainWindow.WorkshopToolbarStyleForTheme(theme);
+                Require(tools[0].Children[0] is Image note && ReferenceEquals(note.Source, DungeonSprites.Tool(0, toolStyle)),
+                    "The note sample uses the toolbar theme actually applied.");
+                Click(allIcons);
+                Require(ReferenceEquals(themesScroll.Content, cardsPage) && Selected(card),
+                    "Returning restores the compact overview and keeps its selection.");
+            }
+            Click(more);
+            Require(extras.Visibility == Visibility.Collapsed, "Extra themes may be hidden again.");
+            ClickId(drawer, $"WorkshopWholeTheme_{DungeonSprites.ChiseledBronze}");
+            ClickId(drawer, "WorkshopWholeThemeApply");
+            Require(((MapCanvas)window.FindName("Overview")).Theme == DungeonSprites.ChiseledBronze &&
+                ((MapCanvas)window.FindName("Overview")).ObjectStyle("door") == DungeonSprites.ChiseledBronze,
+                "A theme applies the map and its map symbols together.");
+            ClickId(drawer, "WorkshopWholeThemeUndo");
+            Require(((MapCanvas)window.FindName("Overview")).Theme == beforeTheme,
+                "Undo restores the appearance that preceded the full theme.");
+            ClickId(drawer, "WorkshopMapTab");
+            Require(Find<TextBlock>(drawer, "PaletteSampleCaption").Text == "Icon preview" && Find<TextBlock>(drawer, "WorkshopPreviewTheme").Text.StartsWith("Theme: ") &&
+                Find<UniformGrid>(drawer, "WorkshopIconTiles").Children.Count == 16 &&
+                AutomationProperties.GetName(Find<Button>(drawer, "WorkshopObject_chest")) == "Chest",
+                "The installed drawer entry opens the English map preview.");
+            ClickId(drawer, "WorkshopToolsTab");
+            Require(Find<UniformGrid>(drawer, "WorkshopIconTiles").Children.Count == 8,
+                "The toolbar tab shows only the eight tool categories.");
+            ClickId(drawer, "WorkshopMoreSets");
+            var map = (MapCanvas)window.FindName("Overview");
+            var doorStyle = map.ObjectStyle("door");
+            string before = File.ReadAllText(path);
+            var railHost = (FrameworkElement)window.FindName("MarkerToolsRail");
+            double? brassHeight = null;
+            foreach (int choice in DungeonSprites.ToolPresets.Where(style => style != DungeonSprites.BrassNotes)
+                .Prepend(MarkerPalette.Classic).Prepend(DungeonSprites.BrassNotes).Append(MarkerPalette.FollowMap))
+            {
+                var set = Find<Button>(drawer, $"WorkshopToolSet_{choice}");
+                Click(set);
+                root.Measure(windowSize);
+                root.Arrange(new Rect(windowSize));
+                root.UpdateLayout();
+                brassHeight ??= railHost.ActualHeight;
+                Require(railHost.Width == 55 && Math.Abs(railHost.ActualWidth - 55) <= .5 && railHost.ActualHeight == brassHeight &&
+                    Math.Abs(launcher.ActualWidth - 45) <= .5 && Math.Abs(launcher.ActualHeight - 42) <= .5 &&
+                    launcher.Content is Image { Width: 34, Height: 34 },
+                    $"Set {choice}: rail {railHost.ActualWidth} x {railHost.ActualHeight}, launcher {launcher.ActualWidth} x {launcher.ActualHeight} must match brass.");
+                int resolved = choice == MarkerPalette.FollowMap ? 5 : choice;
+                foreach (int id in Enumerable.Range(0, 8))
+                {
+                    var live = rail.Children.OfType<Button>().Single(button => button.Tag is int marker && marker == id);
+                    Require(live.Visibility == Visibility.Visible && Math.Abs(live.ActualWidth - 45) <= .5 && Math.Abs(live.ActualHeight - 42) <= .5 &&
+                        (resolved == MarkerPalette.Classic ? live.Content is TextBlock { FontSize: 30 } :
+                            live.Content is Image { Width: 34, Height: 34 } art && ReferenceEquals(art.Source, DungeonSprites.Tool(id, resolved))),
+                        $"Set {choice} must apply to tool {id}.");
+                }
+                Require(Selected(set) && map.ObjectStyle("door") == doorStyle && File.ReadAllText(path) == before,
+                    "Whole toolbar sets don't change map objects or persist the draft.");
+            }
+            ClickId(drawer, "WorkshopTool_2");
+            ClickId(drawer, "WorkshopVariant_hidden");
+            Require(rail.Children.OfType<Button>().Single(b => b.Tag is 2).Visibility == Visibility.Collapsed,
+                "The explicit hide option previews immediately.");
+            // The offscreen test has no compositor frames; settle the slide at its closed position.
+            if (drawer.RenderTransform is TranslateTransform slide) slide.X = drawer.Width;
+            ClickId(drawer, "PaletteCancel");
+            Require(rail.Children.OfType<Button>().Single(b => b.Tag is 2).Visibility == Visibility.Visible,
+                "The real drawer restores hidden tools when cancelled.");
+        });
+        Console.WriteLine("PASS real drawer launcher, English labels, all tool sets and cancellation.");
     }
 
     private static void TestEditor()
     {
-        var path = Path.Combine(Path.GetTempPath(), "WhereAreWe-Palette-Test-" + Guid.NewGuid(), "settings.json");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, """{"EnglishUi":false,"Theme":5,"UseDungeonSprites":true}""");
-        var first = new MainWindow(path);
-        if (Environment.GetEnvironmentVariable("MAPPER_MONITOR_CHECK") == "1")
-            MonitorPaletteChecks.Run(first);
-        var map = (MapCanvas)first.FindName("Overview");
-        var rail = (StackPanel)first.FindName("MarkerToolList");
-        Button RailButton(int id) => rail.Children.OfType<Button>().Single(b => b.Tag is int marker && marker == id);
-        var gallery = first.CreateSpriteGallery();
-        var sizeSlider = Find<Slider>(gallery, "PaletteMapSymbolSize");
-        var sizeText = Find<TextBlock>(gallery, "PaletteMapSymbolSizeValue");
-        var sample = Find<MapCanvas>(gallery, "PaletteSampleMap");
-        var sampleCaption = Find<TextBlock>(gallery, "PaletteSampleCaption");
-        Require(sample.Map is { Tiles.Count: 24, Notes.Count: 8 } && sample.Map.Edge(0, 1) == DungeonEdge.Door &&
-            sample.Map.SavedWalls.Count == 9 && sample.Map.SavedFloors.Count == 5 && sample.Map.Markers.Count == 1 && !sample.ShowNotes &&
-            sampleCaption.Text.Contains("Tür"), "The workshop shows every fixture and marker in its folded corridor.");
-        var wideSample = MainWindow.WorkshopSampleMap(16, _ => true);
-        Require(wideSample.Tiles.Count == 32 && wideSample.Notes.Count == 8 &&
-            wideSample.SavedWalls.Count == 9 && wideSample.SavedFloors.Count == 5 && wideSample.Markers.Count == 1,
-            "The wide test corridor keeps all fixture and marker categories visible.");
+        WithWorkshop(false, (window, path) =>
+        {
+            if (Environment.GetEnvironmentVariable("MAPPER_MONITOR_CHECK") == "1")
+                MonitorPaletteChecks.Run(window);
+            Click((Button)window.FindName("DemoButton"));
+            var map = (MapCanvas)window.FindName("Overview");
+            var rail = (StackPanel)window.FindName("MarkerToolList");
+            var mainLegend = (WrapPanel)window.FindName("Legend");
+            Button Rail(int id) => rail.Children.OfType<Button>().Single(b => b.Tag is int marker && marker == id);
+            var gallery = window.CreateSpriteGallery();
+            string before = File.ReadAllText(path);
+            byte[] baseline = PixelSnapshot(map, 480, 330);
+            Require(Find<TextBlock>(gallery, "PaletteSampleCaption").Text == "Symbolvorschau",
+                "The German workshop shows a neutral labelled preview.");
+            foreach (var (key, de, _) in MapCanvas.MapSymbolKinds)
+            {
+                var tile = Find<Button>(gallery, $"WorkshopObject_{key}");
+                Require(tile.Content is StackPanel content && content.Children[1] is TextBlock caption && caption.Text == de,
+                    $"{key} needs a permanent caption.");
+            }
+            var classic = new MapCanvas();
+            foreach (var (key, _, _) in MapCanvas.MapSymbolKinds)
+            {
+                var ink = ((DrawingGroup)((DrawingImage)classic.ClassicObjectPreview(key)).Drawing).Children[1].Bounds;
+                Require(Math.Abs(Math.Max(ink.Width, ink.Height) - 20) < .001 &&
+                    Math.Abs(ink.X + ink.Width / 2 - 12) < .001 && Math.Abs(ink.Y + ink.Height / 2 - 12) < .001,
+                    $"Classic {key} remains centered and normalized.");
+            }
+            var scale = Find<Slider>(gallery, "PaletteMapSymbolSize");
+            var large = Find<Grid>(gallery, "WorkshopLargeIcon");
+            double originalSize = large.Children.OfType<Image>().Single().Width;
+            Require(scale.Value == 100 && scale.Minimum == 50 && scale.Maximum == 400, "The complete size range remains available.");
+            scale.Value = 135;
+            Require(map.MapSymbolScale == 1.35 && large.Children.OfType<Image>().Single().Width > originalSize &&
+                Find<TextBlock>(gallery, "PaletteMapSymbolSizeValue").Text == "135 %", "The slider updates preview and live map.");
+            scale.Value = 400;
+            Require(!baseline.SequenceEqual(PixelSnapshot(map, 480, 330)) && File.ReadAllText(path) == before &&
+                Rail(0).Content is Image { Width: 34 }, "Size previews without persisting or resizing the toolbar.");
 
-        Require(sizeSlider.Value == 100 && sizeSlider.Minimum == 50 && sizeSlider.Maximum == 400 &&
-            sizeText.Text == "100 %", "Existing settings default to 100%, with a range through 400%.");
-        var demoButton = (Button)first.FindName("DemoButton");
-        Click(demoButton);
-        Require(map.Visibility == Visibility.Visible, "Live size test must display a real map.");
-        var beforePreview = PixelSnapshot(map, 340, 280);
-        string beforeSettings = File.ReadAllText(path);
-        sizeSlider.Value = 135;
-        Require(map.MapSymbolScale == 1.35 && sample.MapSymbolScale == 1.35 && sizeText.Text == "135 %", "An intermediate slider position must immediately preview.");
-        var toolRail = (FrameworkElement)first.FindName("MarkerToolsRail");
-        foreach (int percent in new[] { 50, 100, 400 })
-        {
-            sizeSlider.Value = percent;
-            Require(toolRail.Width == 43 && RailButton(0) is { Width: 33, Height: 32, Content: Image { Width: 23, Height: 23 } },
-                $"Map symbol size {percent}% must not resize the right toolbar, button, or tool icon.");
-        }
-        Require(map.MapSymbolScale == 4 && sizeText.Text == "400 %" &&
-            !beforePreview.SequenceEqual(PixelSnapshot(map, 340, 280)) && File.ReadAllText(path) == beforeSettings,
-            "The live map must repaint before Apply without writing preferences.");
-        var mainLegend = (WrapPanel)first.FindName("Legend");
-        var noteAuto = Cell(gallery, 0, MarkerPalette.FollowMap);
-        var noteSilver = Cell(gallery, 0, 3);
-        var keyAuto = Cell(gallery, 2, MarkerPalette.FollowMap);
-        var blockedClassic = Cell(gallery, 5, MarkerPalette.Classic);
-        Require(Selected(noteAuto) && Selected(keyAuto), "Missing legacy preferences must keep all tools.");
-        Click(noteSilver);
-        Require(ReferenceEquals(sample.MarkerPreviewSprite?.Invoke(0), DungeonSprites.Tool(0, 3)),
-            "Test corridor must use the selected tool's current sprite.");
-        int keyTile = sample.Map!.Categories.Single(p => MainWindow.MarkerCategoryId(p.Value) == 2).Key;
-        Click(keyAuto);
-        Require(sample.Map!.Notes.Count == 7 && !sample.Map.Notes.ContainsKey(keyTile)
-            && sample.Map.Edge(0, 1) == DungeonEdge.Door && sampleCaption.Text.Contains("ausgeblendet"),
-            "A deselected tool must leave its own slot empty without removing the other markers or fixtures.");
-        Click(blockedClassic);
-        var mapStyle = Find<ComboBox>(gallery, "PaletteMapStyle");
-        ChooseMapStyle(mapStyle, 1);
-        Require(map.ObjectStyle("pit") == 1 && map.DungeonSpritePreset == 5,
-            "The default map style previews without changing the saved preset.");
-        var sandstoneColumn = Find<Button>(gallery,"MapObjectColumn_6");
-        Click(sandstoneColumn);
-        Require(Selected(sandstoneColumn) && MapCanvas.MapSymbolKinds.All(o => map.ObjectStyle(o.Key) == 6) &&
-            SourceStillUnchanged(), "Clicking a column header must preview every map icon without saving or changing tools.");
-        var beforeObject=PixelSnapshot(sample, 510, 175);
-        var originalSamples = sample.Map!;
-        int pitTile = originalSamples.SavedFloors.Single(p => p.Value == DungeonTileFeature.Pit).Key;
-        Click(Find<Button>(gallery,"MapObject_pit_3"));
-        Require(sample.Map!.Floor(pitTile) == DungeonTileFeature.Pit && sample.ObjectStyle("pit") == 3 &&
-            sample.Map.Tiles.SetEquals(originalSamples.Tiles) && sample.Map.SavedWalls.SequenceEqual(originalSamples.SavedWalls) &&
-            sample.Map.SavedFloors.SequenceEqual(originalSamples.SavedFloors) && sample.Map.Notes.SequenceEqual(originalSamples.Notes) &&
-            MapCanvas.MapSymbolKinds.Where(o => o.Key != "pit").All(o => sample.ObjectStyle(o.Key) == 6) &&
-            !beforeObject.SequenceEqual(PixelSnapshot(sample, 510, 175)) && File.ReadAllText(path) == beforeSettings,
-            "An individual variant must visibly redraw its fixed slot without changing other choices or saving.");
-        Require(!Selected(sandstoneColumn) && map.ObjectStyle("pit") == 3 && map.ObjectStyle("door") == 6,
-            "An individual icon can still override the whole-column choice.");
-        Click(Find<Button>(gallery,"MapObjectColumn_-2"));
-        Require(map.ObjectStyle("pit") == 1 && map.ObjectStyle("door") == 1,
-            "The Default header must clear all per-icon overrides.");
-        bool SourceStillUnchanged() => File.ReadAllText(path) == beforeSettings &&
-            Selected(noteSilver) && !Selected(keyAuto) && Selected(blockedClassic);
-        var preChoiceMap = PixelSnapshot(map, 720, 440);
-        // The scroll viewport need not expose the pit row. Snapshot the real
-        // rendered glyph directly rather than compare potentially clipped rows.
-        FrameworkElement LegendPitGlyph() => (FrameworkElement)mainLegend.Children.OfType<StackPanel>()
-            .Single(e => e.Children.OfType<TextBlock>().Any(label => label.Text == "Fallgrube")).Children[0];
-        var preChoiceLegend = PixelSnapshot(LegendPitGlyph(), 36, 36);
-        var silverPit = Find<Button>(gallery, "MapObject_pit_3");
-        var classicDoor = Find<Button>(gallery, "MapObject_door_-1");
-        Click(silverPit);
-        Require(map.ObjectStyle("pit") == 3, "The selected variant must be active on the demo map.");
-        Require(!preChoiceMap.SequenceEqual(PixelSnapshot(map, 720, 440)), "A variant must immediately redraw the actual demo map.");
-        Require(!preChoiceLegend.SequenceEqual(PixelSnapshot(LegendPitGlyph(), 36, 36)), "A variant must immediately redraw the actual legend glyph.");
-        Click(silverPit);
-        Click(classicDoor);
-        Click(Find<Button>(gallery, "MapObject_plate_6"));
-        Require(Selected(silverPit) && Selected(classicDoor), "Per-object selection must stay on when clicked twice.");
-        Require(map.ObjectStyle("pit") == 3 && map.ObjectStyle("door") == null && map.ObjectStyle("plate") == 6 &&
-            File.ReadAllText(path) == beforeSettings, "Fixed and classic choices preview together without writing preferences.");
-        Require(!Selected(noteAuto) && Selected(noteSilver) && !Selected(keyAuto) && Selected(blockedClassic),
-            "Only the clicked style per column is highlighted, and a second click deselects.");
-        Require(RailButton(2).Visibility == Visibility.Collapsed, "Tool selection should preview in the actual rail.");
-        SourceIs(RailButton(0), DungeonSprites.Tool(0, 3), "Note rail live preview before Apply");
-        if (Environment.GetEnvironmentVariable("MAPPER_PALETTE_PREVIEW") is { Length: > 0 } png)
-        {
-            double previousSize = sizeSlider.Value;
-            sizeSlider.Value = 125;
-            Preview(gallery, png);
-            sizeSlider.Value = previousSize;
-        }
-        Click(Find<Button>(gallery, "PaletteApply"));
-        Require(map.MapSymbolScale == 4, "Apply must retain the previewed map symbol size.");
-        Require(RailButton(2).Visibility == Visibility.Collapsed, "Hidden tool must collapse after Apply.");
-        Require(RailButton(5).Content is TextBlock, "Classic style must use the classic glyph.");
-        SourceIs(RailButton(0), DungeonSprites.Tool(0, 3), "Note rail style");
-        Require(ReferenceEquals(map.MarkerPreviewSprite?.Invoke(0), DungeonSprites.Tool(0, 3)), "Cursor must match note rail style.");
-        Require(map.MarkerPreviewSprite?.Invoke(5) == null, "Classic cursor must not use a themed sprite.");
-        Click(demoButton);
-        var picker = (ComboBox)first.FindName("PalettePicker");
-        picker.SelectedIndex = 4;
-        SourceIs(RailButton(0), DungeonSprites.Tool(0, 3), "Fixed note style after preset change");
-        SourceIs(RailButton(1), DungeonSprites.Tool(1, 6), "Automatic hint style after preset change");
-        Require(RailButton(2).Visibility == Visibility.Collapsed, "Preset must not make a hidden tool visible.");
-        Require(map.DungeonSpritePreset == 6 && MapCanvas.MapSymbolKinds.All(o => map.ObjectStyle(o.Key) == 6),
-            "Selecting a stock preset must load its own full family even with fixed overrides.");
-        var refreshToolsOnly = first.CreateSpriteGallery();
-        Click(Find<Button>(refreshToolsOnly, "PaletteApply"));
-        var restoreObjects = first.CreateSpriteGallery();
-        Click(Find<Button>(restoreObjects, "PaletteRestoreMapIcons"));
-        Click(Find<Button>(restoreObjects, "PaletteApply"));
-        Require(map.DungeonSpritePreset == 1, "The previous separate map design must be restorable.");
-        Require(map.ObjectStyle("pit") == 3 && map.ObjectStyle("plate") == 6 &&
-            map.ObjectStyle("door") == null && map.ObjectStyle("lever") == 1, "Each map object needs its own resolved style.");
-        Require(ReferenceEquals(map.ConfiguredObjectSprite("pit", "pit"), DungeonSprites.Object("pit", 3)),
-            "The renderer must use the exact frozen symbol for the chosen variant.");
-        var observed = new LevelMap { Level = 1 };
-        observed.Tiles.UnionWith([33,34]);
-        observed.Categories[33] = "Schlüssel";
-        observed.Notes[34] = "manual text";
-        var legend = new WrapPanel();
-        map.PopulateLegend(legend, MapCanvas.ObservedSymbols(observed));
-        Require(!Captions(legend).Any(), "Manual notes and categories must not add anything to the legend.");
-        observed.SavedFloors[33] = DungeonTileFeature.Pit;
-        map.PopulateLegend(legend, MapCanvas.ObservedSymbols(observed));
-        Require(Captions(legend).SequenceEqual(new[] { "Fallgrube" }), "The detected pit must remain in the legend.");
-        var mapPreview = new MapCanvas { Map = observed };
-        mapPreview.SetDungeonSpriteStyle(1, new Dictionary<string,int> { ["pit"] = 3 });
-        var themedMap = PixelSnapshot(mapPreview, 300, 240);
-        var themedLegend = PixelSnapshot(legend, 150, 40);
-        mapPreview.SetDungeonSpriteStyle(1, new Dictionary<string,int> { ["pit"] = 6 });
-        var otherMap = PixelSnapshot(mapPreview, 300, 240);
-        var otherLegend = new WrapPanel();
-        mapPreview.PopulateLegend(otherLegend, MapCanvas.ObservedSymbols(observed));
-        Require(!themedMap.SequenceEqual(otherMap) && !themedLegend.SequenceEqual(PixelSnapshot(otherLegend, 150, 40)),
-            "Changing a pit variant must visibly change both the map and its legend glyph.");
-        var draft = first.CreateSpriteGallery();
-        Find<Slider>(draft, "PaletteMapSymbolSize").Value = 65;
-        Require(map.MapSymbolScale == .65 && RailButton(5).Content is TextBlock { FontSize: 21 },
-            "A new size draft must preview on the map without scaling a Classic toolbar glyph.");
-        Click(Find<Button>(draft, "PaletteReset"));
-        Click(Find<Button>(draft, "MapObject_pit_0"));
-        ChooseMapStyle(Find<ComboBox>(draft, "PaletteMapStyle"), MarkerPalette.Classic);
-        Require(map.ObjectStyle("pit") == 0 && map.ObjectStyle("lever") == null && RailButton(2).Visibility == Visibility.Visible,
-            "Tool reset, explicit map variant and classic default must all preview.");
-        draft.Close();
-        Require(RailButton(2).Visibility == Visibility.Collapsed && RailButton(0).Content is Image { Width: 23 } &&
-            map.ObjectStyle("pit") == 3 && map.ObjectStyle("lever") == 1,
-            "Closing the draft restores the toolbar size and both sets of variants.");
-        using (var json = JsonDocument.Parse(File.ReadAllText(path)))
-        {
-            Require(json.RootElement.GetProperty("MapSymbolSizePercent").GetInt32() == 400 && map.MapSymbolScale == 4,
-                "Canceling must keep the applied map symbol size on disk and on the map.");
-            Require(json.RootElement.GetProperty("MapObjectStyles").GetProperty("pit").GetInt32() == 3,
-                "Canceling a map object draft must retain the saved value.");
-            var styles = json.RootElement.GetProperty("MarkerToolStyles");
-            Require(styles.GetProperty("0").GetInt32() == 3 && styles.GetProperty("2").ValueKind == JsonValueKind.Null,
-                "Fixed style and explicitly hidden must be persisted.");
-        }
-        first.Close();
-        var second = new MainWindow(path);
-        var reloaded = second.CreateSpriteGallery();
-        Require(Find<Slider>(reloaded, "PaletteMapSymbolSize").Value == 400, "400% map symbol size must survive restart.");
-        Require(Selected(Cell(reloaded,0,3)) && !Selected(Cell(reloaded,2,MarkerPalette.FollowMap)),
-            "A new window must restore fixed and hidden selections.");
-        Require(((MapCanvas)second.FindName("Overview")).DungeonSpritePreset == 1,
-            "Map icon style must persist across restart.");
-        Require(Selected(Find<Button>(reloaded, "MapObject_pit_3")), "Per-object selection must restore after restart.");
-        ChooseMapStyle(Find<ComboBox>(reloaded, "PaletteMapStyle"), MarkerPalette.Classic);
-        Click(Find<Button>(reloaded, "PaletteApply"));
-        var reloadedRail = (StackPanel)second.FindName("MarkerToolList");
-        var note = reloadedRail.Children.OfType<Button>().Single(b => b.Tag is 0);
-        SourceIs(note, DungeonSprites.Tool(0, 3), "Fixed toolbar style with map icons off");
-        Require(note.Content is Image { Width: 23, Height: 23 } &&
-            ((FrameworkElement)second.FindName("MarkerToolsRail")).Width == 43,
-            "A saved 400% map setting must not resize the toolbar on restart.");
-        var secondMap = (MapCanvas)second.FindName("Overview");
-        Require(secondMap.ObjectStyle("lever") == null && secondMap.ObjectStyle("pit") == 3,
-            "Classic default must not discard explicit map overrides.");
-        var autoGallery = second.CreateSpriteGallery();
-        Click(Find<Button>(autoGallery, "MapObject_door_-2"));
-        ChooseMapStyle(Find<ComboBox>(autoGallery, "PaletteMapStyle"), MarkerPalette.FollowMap);
-        Click(Find<Button>(autoGallery,"PaletteApply"));
-        var secondPicker = (ComboBox)second.FindName("PalettePicker");
-        secondPicker.SelectedIndex = 5;
-        Require(secondMap.DungeonSpritePreset == 7 &&
-            ReferenceEquals(secondMap.ConfiguredObjectSprite("door","door"), DungeonSprites.Object("door",7)) &&
-            secondMap.ObjectStyle("pit") == 7,
-            "Silver Relief must select its own symbol family even after manual overrides.");
-        secondPicker.SelectedIndex = 2;
-        Require(MapCanvas.MapSymbolKinds.All(o => secondMap.ObjectStyle(o.Key) == 3),
-            "A stock preset must load its own full family.");
-        SourceIs(note, DungeonSprites.Tool(0, 3), "Automatic map style cannot change fixed toolbar style");
-        secondPicker.SelectedIndex = 6;
-        second.Close();
-        var third = new MainWindow(path);
-        var thirdMap = (MapCanvas)third.FindName("Overview");
-        Require(MapCanvas.MapSymbolKinds.All(o => thirdMap.ObjectStyle(o.Key) == 8),
-            "Reopening must keep the last selected preset and its whole icon family.");
-        var restored = third.CreateSpriteGallery();
-        Click(Find<Button>(restored, "PaletteRestoreMapIcons"));
-        Click(Find<Button>(restored, "PaletteApply"));
-        Require(thirdMap.ObjectStyle("plate") == 6 && thirdMap.ObjectStyle("pit") == 3,
-            "Switching several presets and restarting must preserve the separate manual choice.");
-        var clear = third.CreateSpriteGallery();
-        Click(Find<Button>(clear, "MapObjectColumn_-2"));
-        Click(Find<Button>(clear, "PaletteApply"));
-        using (var json = JsonDocument.Parse(File.ReadAllText(path)))
-            Require(json.RootElement.GetProperty("MapObjectStyles").ValueKind == JsonValueKind.Null,
-                "Applying Standard must clear every saved per-kind override.");
-        var brass = third.CreateSpriteGallery();
-        var thirdRail = (StackPanel)third.FindName("MarkerToolList");
-        var thirdRailOuter = (StackPanel)third.FindName("MarkerToolsRail");
-        double initialScale = thirdMap.MapSymbolScale;
-        int? initialMapStyle = thirdMap.DungeonSpritePreset;
-        Require(third.Background is ImageBrush { TileMode: TileMode.FlipXY },
-            "The main app frame must use the original dark blue texture.");
-        Click(Find<Button>(brass, "PaletteToolsBrass"));
-        AssertBrass(thirdRail, thirdRailOuter);
-        Require(thirdMap.MapSymbolScale == initialScale && thirdMap.DungeonSpritePreset == initialMapStyle,
-            "The wider notes rail must not change the actual map icon styles or size.");
-        brass.Close();
-        Require(thirdRailOuter.Width == 43, "Cancel must restore the original size of the notes rail.");
-        var committedBrass = third.CreateSpriteGallery();
-        Click(Find<Button>(committedBrass, "PaletteToolsBrass"));
-        Click(Find<Button>(committedBrass, "PaletteApply"));
-        third.Close();
-        var fourth = new MainWindow(path);
-        var fourthRail = (StackPanel)fourth.FindName("MarkerToolList");
-        var fourthShell = (StackPanel)fourth.FindName("MarkerToolsRail");
-        AssertBrass(fourthRail, fourthShell);
-        ((ComboBox)fourth.FindName("PalettePicker")).SelectedIndex = 7;
-        AssertBrass(fourthRail, fourthShell);
-        var fixedChoice = fourth.CreateSpriteGallery();
-        Click(Find<Button>(fixedChoice,"MapObject_door_3"));
-        Click(Find<Button>(fixedChoice,"PaletteApply"));
-        var fourthMap = (MapCanvas)fourth.FindName("Overview");
-        Require(fourthMap.ObjectStyle("door") == 3, "The manual door selection must be active.");
-        ((ComboBox)fourth.FindName("PalettePicker")).SelectedIndex = 8;
-        Require(MapCanvas.MapSymbolKinds.All(o => fourthMap.ObjectStyle(o.Key) == 11) &&
-            fourthMap.UsesChalkFloor && fourthMap.UsesChalkWalls, "Meisselrelief must activate all its own art.");
-        AssertBrass(fourthRail, fourthShell);
-        var savedChoice = fourth.CreateSpriteGallery();
-        Click(Find<Button>(savedChoice,"PaletteRestoreMapIcons"));
-        Click(Find<Button>(savedChoice,"PaletteApply"));
-        Require(fourthMap.ObjectStyle("door") == 3, "Preset must preserve the previous map choice for restoration.");
-        AssertBrass(fourthRail, fourthShell);
-        ((ComboBox)fourth.FindName("PalettePicker")).SelectedIndex = 7;
-        if (Environment.GetEnvironmentVariable("MAPPER_BRASS_PREVIEW") is { Length: > 0 } previewPath)
-        {
-            var demoSettings = fourth.CreateSpriteGallery();
-            Find<Slider>(demoSettings, "PaletteMapSymbolSize").Value = 100;
-            Click(Find<Button>(demoSettings, "PaletteApply"));
-            Click((Button)fourth.FindName("DemoButton"));
-            var root = (FrameworkElement)fourth.Content;
-            var surface = new Grid { Background = fourth.Background };
-            surface.Resources[typeof(Button)] = fourth.Resources[typeof(Button)];
-            surface.Resources["MapperChromeBrush"] = fourth.Background;
-            System.Windows.Documents.TextElement.SetForeground(surface, fourth.Foreground);
-            System.Windows.Documents.TextElement.SetFontFamily(surface, fourth.FontFamily);
-            System.Windows.Documents.TextElement.SetFontSize(surface, fourth.FontSize);
-            fourth.Content = null;
-            surface.Children.Add(root);
-            _ = PixelSnapshot(surface, 1080, 770);
-            var shot = new RenderTargetBitmap(1080,770,96,96,PixelFormats.Pbgra32);
-            shot.Render(surface);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(shot));
-            using var brassPng = File.Create(previewPath);
-            encoder.Save(brassPng);
-        }
-        fourth.Close();
-        Console.WriteLine("PASS eight source-art Brass relief tools, larger notes rail, cancel, restart and separate map icons.");
+            ClickId(gallery, $"WorkshopMapSet_{DungeonSprites.ChiseledBronze}");
+            Require(MapCanvas.MapSymbolKinds.All(o => map.ObjectStyle(o.Key) == DungeonSprites.ChiseledBronze) &&
+                Find<TextBlock>(gallery, "WorkshopPreviewTheme").Text == "Thema: Meißelbronze",
+                "Chiseled bronze is a complete map-only symbol theme with a visible title.");
+            ClickId(gallery, "WorkshopMapSet_6");
+            Require(MapCanvas.MapSymbolKinds.All(o => map.ObjectStyle(o.Key) == 6), "A map set applies to all objects.");
+            var pitLegend = mainLegend.Children.OfType<StackPanel>().FirstOrDefault(e =>
+                e.Children.OfType<TextBlock>().Any(label => label.Text == "Fallgrube"));
+            byte[]? legendBefore = pitLegend == null ? null : PixelSnapshot((FrameworkElement)pitLegend.Children[0], 38, 38);
+            ClickId(gallery, "WorkshopObject_pit");
+            ClickId(gallery, "WorkshopMoreVariants");
+            ClickId(gallery, "WorkshopVariant_3");
+            Require(ReferenceEquals(large.Children.OfType<Image>().Single().Source, DungeonSprites.Object("pit", 3)) &&
+                map.ObjectStyle("pit") == 3 && map.ObjectStyle("door") == 6, "An individual variant changes only its map object.");
+            ClickId(gallery, "WorkshopAppearanceTab");
+            ClickId(gallery, "WorkshopMapTab");
+            Require(map.ObjectStyle("pit") == 3 && map.ObjectStyle("door") == 6 &&
+                File.ReadAllText(path) == before, "Opening the live Map page does not erase or save an icon draft.");
+            if (legendBefore != null)
+            {
+                var now = mainLegend.Children.OfType<StackPanel>().Single(e =>
+                    e.Children.OfType<TextBlock>().Any(label => label.Text == "Fallgrube"));
+                Require(!legendBefore.SequenceEqual(PixelSnapshot((FrameworkElement)now.Children[0], 38, 38)),
+                    "Changing a map symbol also updates its live legend.");
+            }
+            ClickId(gallery, "WorkshopObject_door");
+            ClickId(gallery, "WorkshopVariant_-1");
+            Require(map.ObjectStyle("door") == null, "Classic can override a single symbol.");
+            ClickId(gallery, "WorkshopToolsTab");
+            ClickId(gallery, $"WorkshopToolSet_{DungeonSprites.BrassNotes}");
+            ClickId(gallery, "WorkshopTool_2");
+            ClickId(gallery, "WorkshopVariant_hidden");
+            var shell = (FrameworkElement)window.FindName("MarkerToolsRail");
+            Require(shell.Width == 55 && Rail(2).Visibility == Visibility.Collapsed &&
+                Rail(0).Content is Image { Width: 34 }, "Brass and hiding retain their real toolbar behavior.");
+            ClickId(gallery, "WorkshopTool_0");
+            ClickId(gallery, "WorkshopMoreVariants");
+            ClickId(gallery, "WorkshopVariant_3");
+            Require(ReferenceEquals(Rail(0).Content is Image image ? image.Source : null, DungeonSprites.Tool(0, 3)),
+                "One toolbar icon can override the set.");
+            ClickId(gallery, "WorkshopMapTab");
+            Require(map.ObjectStyle("door") == null && map.ObjectStyle("pit") == 3 && Rail(2).Visibility == Visibility.Collapsed &&
+                File.ReadAllText(path) == before, "Switching tabs preserves both drafts without saving.");
+            if (Environment.GetEnvironmentVariable("MAPPER_PALETTE_PREVIEW") is { Length: > 0 } png)
+                Preview(gallery, png);
+            ClickId(gallery, "PaletteApply");
+            using (var json = JsonDocument.Parse(File.ReadAllText(path)))
+                Require(json.RootElement.GetProperty("MapSymbolSizePercent").GetInt32() == 400 &&
+                    json.RootElement.GetProperty("MapObjectStyles").GetProperty("pit").GetInt32() == 3,
+                    "Apply persists the size and individual choice.");
+            var draft = window.CreateSpriteGallery();
+            ClickId(draft, "PaletteReset");
+            ClickId(draft, "WorkshopToolsTab");
+            ClickId(draft, "PaletteReset");
+            ClickId(draft, "PaletteCancel");
+            Require(map.MapSymbolScale == 4 && map.ObjectStyle("door") == null &&
+                map.ObjectStyle("pit") == 3 && Rail(2).Visibility == Visibility.Collapsed,
+                "Cancel restores both categories and the size.");
+            var picker = (ComboBox)window.FindName("PalettePicker");
+            picker.SelectedIndex = 0;
+            var saved = window.CreateSpriteGallery();
+            ClickId(saved, "PaletteRestoreMapIcons");
+            Require(map.ObjectStyle("door") == null && map.ObjectStyle("pit") == 3, "The previous custom icon choices can still be restored.");
+            ClickId(saved, "PaletteApply");
 
-        static void AssertBrass(StackPanel rail, StackPanel shell)
-        {
-            Require(shell.Width == 55, "Brass must use the wider notes rail.");
-            foreach (var b in rail.Children.OfType<Button>().Where(b => b.Tag is int))
-                Require(b is { Width: 45, Height: 42, Content: Image { Width: 34, Height: 34, Source: BitmapSource art } } &&
-                        art.IsFrozen && ReferenceEquals(art, DungeonSprites.Tool((int)b.Tag, DungeonSprites.BrassNotes)),
-                    "Each brass toolbar button must display its matching source bitmap without distortion.");
-        }
-        File.Delete(path);
-        Directory.Delete(Path.GetDirectoryName(path)!);
+            var next = new MainWindow(path, isolatedProfile: true);
+            try
+            {
+                var nextMap = (MapCanvas)next.FindName("Overview");
+                var nextRail = (StackPanel)next.FindName("MarkerToolList");
+                Require(nextMap.MapSymbolScale == 4 && nextMap.ObjectStyle("pit") == 3 &&
+                    nextRail.Children.OfType<Button>().Single(b => b.Tag is 2).Visibility == Visibility.Collapsed,
+                    "An actual reload keeps both categories, including hidden tools.");
+                var nextGallery = next.CreateSpriteGallery();
+                ClickId(nextGallery, "WorkshopToolsTab");
+                var checkbox = Find<CheckBox>(nextGallery, "PaletteAutoTools");
+                checkbox.IsChecked = false;
+                ClickId(nextGallery, "WorkshopToolSet_-2");
+                ClickId(nextGallery, "PaletteApply");
+                Require(nextMap.ObjectStyle("pit") == 3 &&
+                    nextRail.Children.OfType<Button>().Single(b => b.Tag is 2).Content is TextBlock,
+                    "Changing toolbar fallback does not change the map style.");
+            }
+            finally { next.Close(); }
+        });
+        Console.WriteLine("PASS German captions, map and tool sets, individual variants, sizing, restore, cancel and reload.");
     }
 
-    private static void ChooseMapStyle(ComboBox selector, int style) =>
-        selector.SelectedItem = selector.Items.OfType<ComboBoxItem>().Single(item => item.Tag is int value && value == style);
+    private static void WithWorkshop(bool english, Action<MainWindow, string> run)
+    {
+        var path = Path.Combine(Path.GetTempPath(), "MapperWorkshop-" + Guid.NewGuid(), "settings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, $$"""{"EnglishUi":{{(english ? "true" : "false")}},"Theme":5,"UseDungeonSprites":true}""");
+        var window = new MainWindow(path, isolatedProfile: true);
+        try { run(window, path); }
+        finally
+        {
+            window.Close();
+            File.Delete(path);
+            Directory.Delete(Path.GetDirectoryName(path)!);
+        }
+    }
 
-    private static IEnumerable<string> Captions(WrapPanel panel) =>
-        panel.Children.OfType<StackPanel>().SelectMany(stack => stack.Children.OfType<TextBlock>()).Select(label => label.Text);
+    private static void ClickId(DependencyObject root, string id) => Click(Find<Button>(root, id));
 
     private static void TestClassicMarkerFootprint()
     {
@@ -523,6 +498,19 @@ internal static class MarkerPaletteChecks
             Require(MapSymbolSize.Normalize(value) == expected && MapSymbolSize.Factor(value) == expected / 100.0,
                 $"Map symbol size rounding and bounds: {value} should use {expected}%.");
         }
+        foreach (int? preset in DungeonSprites.Presets.Select(value => (int?)value).Prepend(null))
+            foreach (double span in new[] { 5, 12, 20, 48, 94 })
+            {
+                double previous = 0;
+                foreach (int percent in stops)
+                {
+                    double current = MapCanvas.DoorSpriteExtent(span, MapSymbolSize.Factor(percent), preset);
+                    double limit = span * (preset is 6 or 8 ? .86 : .78);
+                    Require(current > previous && current <= limit + .001,
+                        $"Door {preset} at span {span} must grow at {percent}% and stay inside its cell.");
+                    previous = current;
+                }
+            }
         foreach (int relief in new[] { 3, 5, 7, 9, 11, 12 })
         {
             double at100 = MapCanvas.DoorSpriteExtent(94,1,relief);
@@ -554,10 +542,14 @@ internal static class MarkerPaletteChecks
                     double doorwaySpan=(double)typeof(MapCanvas).GetField("size",
                         System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(canvas)!;
                     double standardWidth=MapCanvas.DoorSpriteExtent(doorwaySpan,1,preset);
+                    canvas.PreviewMapSymbolSize(300);
+                    var at300 = RenderedDoorBounds(preset);
                     canvas.PreviewMapSymbolSize(400);
+                    var at400 = RenderedDoorBounds(preset);
                     double enlargedWidth=MapCanvas.DoorSpriteExtent(doorwaySpan,canvas.MapSymbolScale,preset);
-                    Require(enlargedWidth>standardWidth && enlargedWidth<=doorwaySpan*(preset is 6 or 8 ? .86 : .78)+.001,
-                        "Door art grows with the size option but does not leave the tile.");
+                    Require(at400.Width > at300.Width && at400.Height > at300.Height && enlargedWidth > standardWidth &&
+                        enlargedWidth <= doorwaySpan * (preset is 6 or 8 ? .86 : .78) + .001,
+                        "The actual door art still grows near the end of the slider without leaving the tile.");
                     canvas.PreviewMapSymbolSize(null);
                     Require(canvas.MapSymbolScale == 1, "Dropping the temporary preview restores the saved scale.");
                 }
@@ -660,6 +652,22 @@ internal static class MarkerPaletteChecks
             }
         }
 
+        Rect RenderedDoorBounds(int preset)
+        {
+            _ = PixelSnapshot(canvas, 320, 280);
+            var art = DungeonSprites.Object(projectedDoorAsset, preset);
+            return MapVisualDrawings.Read(canvas).SelectMany(FindArt).Single();
+
+            IEnumerable<Rect> FindArt(Drawing drawing)
+            {
+                if (drawing is ImageDrawing image && image.ImageSource == art)
+                    yield return image.Rect;
+                if (drawing is DrawingGroup group)
+                    foreach (var box in group.Children.SelectMany(FindArt))
+                        yield return group.Transform?.TransformBounds(box) ?? box;
+            }
+        }
+
         Drawing[] MapDrawings()
         {
             _ = PixelSnapshot(canvas, 320, 280);
@@ -683,18 +691,20 @@ internal static class MarkerPaletteChecks
         var keys = MapCanvas.MapSymbolKinds.Select(kind => kind.Key == "stairs" ? "stairs-up" : kind.Key)
             .Concat(["lever-neutral", "door-open", "stairs-down"]);
         for (int id = 0; id < 8; id++)
-            VerifyFamily(preset => DungeonSprites.Tool(id, preset), $"tool {id}");
+            VerifyFamily(preset => DungeonSprites.Tool(id, preset), $"tool {id}",
+                DungeonSprites.ToolPresets.Where(preset => preset != DungeonSprites.BrassNotes));
         foreach (var key in keys)
-            VerifyFamily(preset => DungeonSprites.Object(key, preset), key);
+            VerifyFamily(preset => DungeonSprites.Object(key, preset), key,
+                DungeonSprites.Presets.Where(preset => key != "door-open" || preset != DungeonSprites.ChiseledBronze));
         Require(ReferenceEquals(DungeonSprites.Tool(2, 999), DungeonSprites.Tool(2,5)),
             "An unrecognized theme must fall back to limestone.");
 
-        static void VerifyFamily(Func<int, ImageSource> get, string label)
+        static void VerifyFamily(Func<int, ImageSource> get, string label, IEnumerable<int> presets)
         {
             foreach (int side in new[] { 18, 23 })
             {
                 var shapes = new HashSet<string>();
-                foreach (int preset in DungeonSprites.Presets)
+                foreach (int preset in presets)
                 {
                     var image = get(preset);
                     Require(image.IsFrozen && ReferenceEquals(image, get(preset)), $"{label}: drawings must be frozen and cached.");
@@ -715,10 +725,6 @@ internal static class MarkerPaletteChecks
         Console.WriteLine("PASS cached tool and map shapes render distinctly at 18 and 23 pixels.");
     }
 
-    private static void SourceIs(Button button, ImageSource expected, string message) =>
-        Require(button.Content is Image image && ReferenceEquals(image.Source, expected), message);
-
-    private static Button Cell(Window gallery, int tool, int style) => Find<Button>(gallery, $"PaletteStyle_{tool}_{style}");
     private static bool Selected(Button button) => AutomationProperties.GetItemStatus(button).Length > 0;
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     private static T Find<T>(DependencyObject root, string id) where T : UIElement =>

@@ -79,6 +79,10 @@ internal sealed class SternenschweifDosLive : IDisposable
     internal RivaSaveObserver.Receipt? ObserveCheckpoint(Snapshot frame)=>checkpoints?.Poll(frame,Environment.TickCount64);
     private readonly SafeProcessHandle handle;
     private readonly IntPtr window;
+    internal IntPtr OverlayWindow => window;
+    internal uint OverlayProcessId => handle.IsClosed || handle.IsInvalid ? 0 : GetProcessId(handle);
+    [DllImport("kernel32.dll")]
+    private static extern uint GetProcessId(SafeProcessHandle process);
     private readonly long ds;
     private readonly byte[] state=new byte[End-Base], check=new byte[End-Base];
     private readonly byte[] code=new byte[7];

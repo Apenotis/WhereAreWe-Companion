@@ -27,13 +27,20 @@ public partial class MainWindow
             Margin=new Thickness(0,0,0,1) };
         var close=new Button { Content="×", FontSize=20, Padding=new Thickness(10,0,10,2),
             Margin=new Thickness(0,6,9,6), VerticalAlignment=VerticalAlignment.Center };
-        AutomationProperties.SetName(close,Ui("Symbolwerkstatt schließen","Close icon workshop"));
+        AutomationProperties.SetName(close,Ui("Werkzeugkasten schließen","Close toolbox"));
         close.Click += (_,_) => DismissWorkshopDrawer();
         DockPanel.SetDock(close,Dock.Right);
         heading.Children.Add(close);
-        heading.Children.Add(new TextBlock { Text=Ui("Symbolwerkstatt","Icon workshop"),
-            Margin=new Thickness(17,0,10,0), VerticalAlignment=VerticalAlignment.Center,
-            FontSize=16, FontWeight=FontWeights.SemiBold, Foreground=new SolidColorBrush(Color.FromRgb(239,216,169)) });
+        var titles = new StackPanel { Margin = new Thickness(17, 7, 10, 7), VerticalAlignment = VerticalAlignment.Center };
+        titles.Children.Add(new TextBlock { Text=Ui("Werkzeugkasten","Toolbox"),
+            FontSize=20, FontWeight=FontWeights.SemiBold, Foreground=new SolidColorBrush(Color.FromRgb(239,216,169)),
+            TextWrapping=TextWrapping.Wrap });
+        titles.Children.Add(new TextBlock
+        {
+            Text=Ui("Ein Thema für Karte und Werkzeuge", "One theme for map and tools"),
+            FontSize=12, Foreground=Brushes.LightSteelBlue, TextWrapping=TextWrapping.Wrap
+        });
+        heading.Children.Add(titles);
         DockPanel.SetDock(heading,Dock.Top);
         layout.Children.Add(heading);
         layout.Children.Add(content);
@@ -51,7 +58,7 @@ public partial class MainWindow
             // Reveal from just beside the toolbox button, not from the screen edge.
             var origin=spriteGalleryButton is { IsVisible:true } launcher
                 ? launcher.TranslatePoint(new Point(),WorkshopHost)
-                : new Point(WorkshopHost.ActualWidth-43,48);
+                : new Point(WorkshopHost.ActualWidth-MarkerToolsRail.Width,48);
             double right=Math.Clamp(WorkshopHost.ActualWidth-origin.X+6,20,84);
             double top=Math.Clamp(origin.Y,36,Math.Max(36,WorkshopHost.ActualHeight*.18));
             track.Margin=new Thickness(12,top,right,20);

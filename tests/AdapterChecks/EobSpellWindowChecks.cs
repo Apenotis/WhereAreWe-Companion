@@ -49,12 +49,13 @@ internal static class EobSpellWindowChecks
             Need(options.Visibility == Visibility.Collapsed, "No EOB options at startup.");
             var more = (Button)window.FindName("MoreToolbarButton");
             var morePanel = (Border)window.FindName("MoreToolbarPanel");
+            var moreDrawer = (VerticalDrawer)window.FindName("MoreToolbarDrawer");
             var moreActions = (WrapPanel)morePanel.Child;
             var info = (Button)window.FindName("MapperInfoButton");
             var updates = (Button)window.FindName("MapperUpdateButton");
             var hint = (Button)window.FindName("MapperUpdateHint");
             var version = (TextBlock)window.FindName("MapperVersionLabel");
-            Need(more.Visibility == Visibility.Visible && morePanel.Visibility == Visibility.Collapsed &&
+            Need(more.Visibility == Visibility.Visible && !moreDrawer.Expanded &&
                 moreActions.Children.Contains(info) && moreActions.Children.Contains(updates) &&
                 hint.Parent == version.Parent && hint.Visibility == Visibility.Collapsed,
                 "Startup must expose only More, with info and updates inside, and a quiet footer.");
@@ -63,19 +64,19 @@ internal static class EobSpellWindowChecks
                 language.SetValue(settings, english);
                 Call("UpdateMoreToolbarButton");
                 Call("UpdateMapperUpdateButton");
-                Need(((string)more.Content).StartsWith(english ? "More" : "Mehr"), "Wrong More label.");
+                Need(((string)more.Content).StartsWith(english ? "Help & extras" : "Hilfe & Extras"), "Wrong More label.");
                 more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Need(morePanel.Visibility == Visibility.Visible && info.Visibility == Visibility.Visible &&
+                Need(moreDrawer.Expanded && info.Visibility == Visibility.Visible &&
                     updates.Visibility == Visibility.Visible && updates.IsEnabled,
                     "Both actions must be available even without a running game.");
                 more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Need(morePanel.Visibility == Visibility.Collapsed, "Closing More must hide its actions again.");
+                Need(!moreDrawer.Expanded, "Closing More must hide its actions again.");
             }
             Flag("mapperOffer", new MapperUpdates.Offer(new Version(9, 0, 0),
                 new Uri("https://example.invalid/release"), new Uri("https://example.invalid/package"), "", 0));
             Call("UpdateMapperUpdateButton");
             Need(hint.Visibility == Visibility.Visible && (string)hint.Content == "Update 9.0.0" &&
-                morePanel.Visibility == Visibility.Collapsed, "The update cue beside the version must survive closing More.");
+                !moreDrawer.Expanded, "The update cue beside the version must survive closing More.");
             Flag("mapperOffer", null);
             language.SetValue(settings, false);
             Call("UpdateMapperUpdateButton");
@@ -108,7 +109,7 @@ internal static class EobSpellWindowChecks
                 advanced.IsExpanded = true;
                 Call("UpdateGameOptions");
                 Need(advanced.IsExpanded, "A normal refresh must not close note management.");
-                Call("CloseGameOptions");
+                type.GetMethod("CloseGameOptions", Hidden)!.Invoke(window, new object[] { false });
                 Need(!advanced.IsExpanded, "Closing game options must reset note management.");
                 language.SetValue(settings, true);
                 Call("UpdateGameOptions");

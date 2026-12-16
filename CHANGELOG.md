@@ -1,5 +1,25 @@
 # Changelog / Änderungen
 
+## 1.1.0 – 2026-12-17
+
+### Deutsch
+
+- **Neuer Werkzeugkasten:** Themen zentral auswählen und in einer größeren Vorschau ansehen. Ein Thema übernimmt die passende Kartengestaltung samt Symbolen. Einzelne Kartensymbole und die Werkzeugleiste bleiben anpassbar.
+- **Neue Grafiken:** Eigenständige Symbolsets und ein überarbeitetes Kalkstein-Thema.
+- **Karten-Overlay:** Live-Karte per frei belegbarem Hotkey ein- und ausblenden. Der Hotkey wurde in allen 16 unterstützten Spielen und Varianten live geprüft. Das Overlay funktioniert im **randlosen Fenster-Vollbild**, nicht im exklusiven Vollbild.
+- **DOSBox:** Erst das Spiel wie gewohnt starten. Ist eine Änderung nötig, zeigt **Einstellungen → Spiel-Overlay** die Einrichtung für das erkannte Spiel an. Die alte Konfiguration wird gesichert und kann wiederhergestellt werden. Danach das Spiel über denselben Link neu starten.
+
+**Windows-Download:** ZIP vollständig in einen eigenen Ordner entpacken und dort `WhereAreWe Companion.exe` starten. Den Ordner `Programm` neben der EXE lassen. .NET ist enthalten, Spiele und Emulatoren nicht. 1.1.0 wird über dieses ZIP installiert, nicht über den automatischen Updater. Das Paket ist nicht digital signiert; Windows kann deshalb eine SmartScreen-Warnung anzeigen.
+
+### English
+
+- **Redesigned toolbox:** Choose a theme in one place and see it in a larger preview. Themes apply matching map visuals and icons together. Individual map icons and the toolbar remain customizable.
+- **New artwork:** Distinct icon sets and a redesigned Limestone theme.
+- **Map overlay:** Show or hide the live map with a configurable hotkey, tested live across all 16 supported games and variants. Use **borderless fullscreen**; exclusive fullscreen is not supported.
+- **DOSBox:** Launch the game normally first. If setup is needed, **Settings → In-game overlay** shows the option for the detected game. The previous configuration is backed up and can be restored. Relaunch the game using the same shortcut.
+
+**Windows download:** Extract the full ZIP to a separate folder and run `WhereAreWe Companion.exe`. Keep the `Programm` folder next to the executable. .NET is included; games and emulators are not. Install 1.1.0 from this ZIP, not the automatic updater. The package is unsigned, so Windows may show a SmartScreen warning.
+
 ## 1.0.0 · 2026-12-12
 
 ## Deutsch

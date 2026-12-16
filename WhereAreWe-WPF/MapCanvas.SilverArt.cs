@@ -20,11 +20,12 @@ public sealed partial class MapCanvas
     internal bool UsesChalkFloor => !DisablePresetRelief && floorPattern == FloorPattern.FossilLimestone;
     internal bool UsesObsidianWalls => !DisablePresetRelief && wallPattern == WallPattern.Obsidian;
     internal bool UsesSlateFloor => !DisablePresetRelief && floorPattern == FloorPattern.DarkSlate;
-    private enum Illustration { Silver, Quill, Emboss, Chalk, Obsidian }
+    private bool UsesKarstFloor => !DisablePresetRelief && floorPattern == FloorPattern.KarstPaving;
+    private enum Illustration { Silver, Quill, Emboss, Chalk, Obsidian, Bronze, Karst }
     private Illustration? WallIllustration => UsesSilverWalls ? Illustration.Silver :
-        UsesQuillWalls ? Illustration.Quill : UsesEmbossWalls ? Illustration.Emboss : UsesChalkWalls ? Illustration.Chalk : UsesObsidianWalls ? Illustration.Obsidian : null;
+        UsesQuillWalls ? Illustration.Quill : UsesEmbossWalls ? Illustration.Emboss : UsesChalkWalls ? Illustration.Chalk : UsesObsidianWalls ? Illustration.Obsidian : !DisablePresetRelief && wallPattern == WallPattern.ChiseledBronze ? Illustration.Bronze : !DisablePresetRelief && wallPattern == WallPattern.KarstLimestone ? Illustration.Karst : null;
     private Illustration? FloorIllustration => UsesSilverFloor ? Illustration.Silver :
-        UsesQuillFloor ? Illustration.Quill : UsesEmbossFloor ? Illustration.Emboss : UsesChalkFloor ? Illustration.Chalk : UsesSlateFloor ? Illustration.Obsidian : null;
+        UsesQuillFloor ? Illustration.Quill : UsesEmbossFloor ? Illustration.Emboss : UsesChalkFloor ? Illustration.Chalk : UsesSlateFloor ? Illustration.Obsidian : !DisablePresetRelief && floorPattern == FloorPattern.BasaltSlabs ? Illustration.Bronze : UsesKarstFloor ? Illustration.Karst : null;
 
     private static readonly Lazy<Brush> SilverMapBackground = new(() => IllustratedBackground("silver",192,192));
     private static readonly Lazy<Brush> QuillMapBackground = new(() => IllustratedBackground("quill",208,168));
@@ -72,7 +73,7 @@ public sealed partial class MapCanvas
 
     private void DrawIllustratedFloor(DrawingContext dc,int[] tiles,Illustration material)
     {
-        var slabs=material switch { Illustration.Quill=>QuillSlabs.Value, Illustration.Emboss=>EmbossSlabs.Value, Illustration.Chalk=>ChalkSlabs.Value, Illustration.Obsidian=>SlateSlabs.Value, _=>SilverSlabs.Value };
+        var slabs=material switch { Illustration.Quill=>QuillSlabs.Value, Illustration.Emboss=>EmbossSlabs.Value, Illustration.Chalk=>ChalkSlabs.Value, Illustration.Obsidian=>SlateSlabs.Value, Illustration.Bronze=>BasaltSlabs.Value, Illustration.Karst=>KarstSlabs.Value, _=>SilverSlabs.Value };
         foreach(int block in tiles)
         {
             uint variation=TileVariation(block);
@@ -84,7 +85,7 @@ public sealed partial class MapCanvas
 
     private void DrawIllustratedShadows(DrawingContext dc,LevelMap map,int[] tiles,Illustration material)
     {
-        dc.PushOpacity(material==Illustration.Emboss?.32:.70);
+        dc.PushOpacity(material switch { Illustration.Emboss=>.32, Illustration.Bronze=>.51, Illustration.Karst=>.45, _=>.70 });
         foreach (int block in tiles)
         {
             int mask=ReferenceFloorBoundary(map,block)&15;
@@ -111,7 +112,7 @@ public sealed partial class MapCanvas
                 Joint((x+(vertical?0:1),y+(vertical?1:0)),vertical?8:2);
             }
 
-        double depth=size*(material switch { Illustration.Quill=>.55, Illustration.Emboss=>.39, Illustration.Chalk=>.34, Illustration.Obsidian=>.36, _=>.46 });
+        double depth=size*(material switch { Illustration.Quill=>.55, Illustration.Emboss=>.39, Illustration.Chalk=>.34, Illustration.Obsidian=>.36, Illustration.Bronze=>BronzeWallDepth, Illustration.Karst=>KarstWallDepth, _=>.46 });
         var art=material switch { Illustration.Quill=>QuillFaces.Value, Illustration.Emboss=>EmbossFaces.Value, Illustration.Chalk=>ChalkFaces.Value, Illustration.Obsidian=>ObsidianFaces.Value, _=>SilverFaces.Value };
         if (material == Illustration.Emboss)
         {
@@ -127,18 +128,21 @@ public sealed partial class MapCanvas
                 ? ChalkWallAccents.Value[edge.side,ChalkWallVariant(key.x,key.y,vertical)]
                 : material==Illustration.Obsidian
                     ? ObsidianWallAccents.Value[edge.side,ObsidianWallVariant(key.x,key.y,vertical)]
-                    : (ImageSource)art[edge.side];
+                    : material==Illustration.Bronze ? BronzeWallFaces.Value[edge.side][BronzeWallVariant(key.x,key.y,vertical)]
+                    : material==Illustration.Karst ? KarstWallFaces.Value[edge.side][KarstWallVariant(key.x,key.y,vertical)] : (ImageSource)art[edge.side];
             dc.DrawImage(face,vertical
                 ? new Rect(point.X-depth/2,point.Y,depth,size)
                 : new Rect(point.X,point.Y-depth/2,size,depth));
         }
-        if(material is Illustration.Chalk or Illustration.Quill or Illustration.Obsidian)
+        if(material is Illustration.Chalk or Illustration.Quill or Illustration.Obsidian or Illustration.Bronze or Illustration.Karst)
         {
             DrawMiteredJoints(dc,physical,joints,depth,
                 material switch
                 {
                     Illustration.Chalk=>ChalkJointFaces.Value,
                     Illustration.Quill=>QuillJointFaces.Value,
+                    Illustration.Bronze=>BronzeJointFaces.Value,
+                    Illustration.Karst=>KarstJointFaces.Value,
                     _=>ObsidianJointFaces.Value
                 });
             return covered;

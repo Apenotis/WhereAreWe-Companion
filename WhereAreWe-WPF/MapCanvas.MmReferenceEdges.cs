@@ -70,7 +70,7 @@ public sealed partial class MapCanvas
         var center = Between(start, end, .5);
         var span = end - start;
         if (span.Length < 1) return;
-        double r = Math.Min(Math.Max(span.Length * .27 * scale, 2), span.Length * .44);
+        double r = BoundedSymbolExtent(Math.Max(span.Length * .27, 2), span.Length * .44, scale);
         span.Normalize();
         var normal = new Vector(-span.Y, span.X);
         var line = Stroke(DarkSymbols ? PaperWallInk : Brushes.AliceBlue, Math.Clamp(r * .17, .9, 2.4));

@@ -14,14 +14,16 @@ public partial class MainWindow
     private void StartMapperUpdateCheck()
     {
         // Real UI only: isolated adapter checks raise Loaded on a window they never show.
-        if (IsVisible && string.Equals(preferencesPath, SettingsPath, StringComparison.OrdinalIgnoreCase))
+        if (!CompanionBuild.IsLocalTest && IsVisible && string.Equals(preferencesPath, SettingsPath, StringComparison.OrdinalIgnoreCase))
             _ = CheckMapperUpdateAsync(false);
     }
 
     private void UpdateMapperUpdateButton()
     {
-        MapperVersionLabel.Text = "v" + MapperUpdates.CurrentVersion.ToString(3);
-        MapperVersionLabel.ToolTip = Ui("Installierte Mapper-Version", "Installed Mapper version");
+        MapperVersionLabel.Text = "v" + MapperUpdates.CurrentVersion.ToString(3) +
+            (CompanionBuild.IsLocalTest ? Ui(" · Testbuild", " · Test build") : "");
+        MapperVersionLabel.ToolTip = Ui("Installierte Companion-Version: ", "Installed Companion version: ") +
+            CompanionBuild.DisplayVersion;
         MapperUpdateButton.Content = Ui("Updates", "Updates");
         MapperUpdateHint.Visibility = mapperOffer == null ? Visibility.Collapsed : Visibility.Visible;
         if (mapperOffer != null)

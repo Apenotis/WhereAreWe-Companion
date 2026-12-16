@@ -68,7 +68,7 @@ internal static class ClassicHelpAndToolsChecks
                         ((FrameworkElement)window.FindName("StarPasswordButton")).Visibility!=Visibility.Collapsed)
                         throw new InvalidOperationException("Schicksalsklinge game-specific controls were not scoped correctly.");
                     options.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    if(((FrameworkElement)window.FindName("GameOptionsPanel")).Visibility!=Visibility.Visible)
+                    if(!((VerticalDrawer)window.FindName("GameOptionsDrawer")).Expanded)
                         throw new InvalidOperationException("Schicksalsklinge game options did not open.");
                     // A brief read gap in the same game is harmless. A closed emulator
                     // during that same grace period must unblock the next game's scan.
@@ -91,10 +91,18 @@ internal static class ClassicHelpAndToolsChecks
                     var flags=new byte[1024]; flags[64]=7;
                     Invoke(window,"ApplyLandsOfLoreFrame",new LandsOfLoreLiveFrame(1,64,DungeonFacing.North,new byte[4096],flags));
                     CheckMarker(window,rail,canvas,64,"Lands of Lore");
+                    // Lands of Lore stores markers with a native save digest, not in general preferences.
+                    var loreNotes=(MainWindow.Exploration)Get(window,"loreSessionNotes")!;
+                    var digest=new string('A',64);
+                    Invoke(window,"SaveLoreNotes",digest,loreNotes);
+                    var savedLoreNotes=new LandsOfLoreNoteCheckpoints(Path.Combine(folder,"preferences.json")).Load(digest);
+                    if(!savedLoreNotes.Categories.TryGetValue("1:64",out var savedMarker) ||
+                        !loreNotes.Categories.TryGetValue("1:64",out var placedMarker) || savedMarker!=placedMarker)
+                        throw new InvalidOperationException("The Lands of Lore save checkpoint lost its marker.");
                     if(options.Visibility!=Visibility.Visible ||
                         ((FrameworkElement)window.FindName("LoreItemHelpButton")).Visibility!=Visibility.Visible ||
                         ((FrameworkElement)window.FindName("SchickGameOptions")).Visibility!=Visibility.Collapsed ||
-                        ((FrameworkElement)window.FindName("GameOptionsPanel")).Visibility!=Visibility.Collapsed)
+                        ((VerticalDrawer)window.FindName("GameOptionsDrawer")).Expanded)
                         throw new InvalidOperationException("Switching to Lands of Lore left a foreign game option open.");
                     var beforeLoad=new LandsOfLoreLiveFrame(1,64,DungeonFacing.North,new byte[4096],new byte[1024],12);
                     Invoke(window,"ApplyLandsOfLoreFrame",beforeLoad);
@@ -122,7 +130,7 @@ internal static class ClassicHelpAndToolsChecks
                     window.HandleLandsOfLoreNoFrame(false,timestamp.AddSeconds(15));
                     if(Get(window,"imported")!=null) throw new InvalidOperationException("A closed game must release its live maps.");
                     string persisted=File.ReadAllText(Path.Combine(folder,"preferences.json"));
-                    if(!persisted.Contains("Schicksalsklinge") || !persisted.Contains("LandsOfLore"))
+                    if(!persisted.Contains("Schicksalsklinge") || persisted.Contains("LandsOfLore"))
                         throw new InvalidOperationException("Game-specific marker records were not saved.");
                     Console.WriteLine("PASS WPF classic marker rail, marker placement and per-game save for both game adapters; properly scoped game menus, password help context, and localized library labels and notices, and return to the current map.");
                 }
@@ -138,15 +146,16 @@ internal static class ClassicHelpAndToolsChecks
     private static void AssertGenericMore(MainWindow window, Button options)
     {
         var more = (Button)window.FindName("MoreToolbarButton");
+        var drawer = (VerticalDrawer)window.FindName("MoreToolbarDrawer");
         var panel = (Border)window.FindName("MoreToolbarPanel");
-        if(panel.Visibility != Visibility.Visible)
+        if(!drawer.Expanded)
             more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var buttons = ((WrapPanel)panel.Child).Children.OfType<Button>()
             .Where(button => button.Visibility == Visibility.Visible).Select(button => button.Name).ToArray();
-        if(panel.Visibility != Visibility.Visible || options.Visibility != Visibility.Collapsed ||
-            !new[] { "HelpButton", "LayoutButton", "PinButton" }.All(buttons.Contains) ||
-            buttons.Any(name => name is not ("HelpButton" or "LayoutButton" or "NotesButton" or "PinButton")))
-            throw new InvalidOperationException($"Unexpected More: panel={panel.Visibility}, options={options.Visibility}, buttons={string.Join(",",buttons)}.");
+        if(!drawer.Expanded || options.Visibility != Visibility.Collapsed ||
+            !new[] { "HelpButton", "MapperInfoButton", "MapperUpdateButton" }.All(buttons.Contains) ||
+            buttons.Any(name => name is not ("HelpButton" or "MapperInfoButton" or "MapperUpdateButton" or "LandsOfLoreScummLiveButton" or "LandsOfLoreDosLiveButton" or "LandsOfLoreImportButton")))
+            throw new InvalidOperationException($"Unexpected More: expanded={drawer.Expanded}, options={options.Visibility}, buttons={string.Join(",",buttons)}.");
         more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 

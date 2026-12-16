@@ -173,7 +173,7 @@ public sealed partial class MapCanvas
         // outlines even at an unchanged zoom. Large symbols on world maps are
         // equally sensitive; ordinary world maps can still use the raster cache.
         if (DisableSoftwareBake || !LevelMap.IsOverworld(scene.Map.Level) || MapSymbolScale > 1 ||
-            WallIllustration.HasValue || FloorIllustration.HasValue || Theme is (7 or 8 or 9 or 11 or 12) ||
+            WallIllustration.HasValue || FloorIllustration.HasValue || Theme is (7 or 8 or 9 or 11 or 12 or DungeonSprites.ChiseledBronze) ||
             (scene.Map.NoteProfile == RivaDosLive.Profile && RivaArtwork != null))
         {
             activeRaster?.Cancel();
@@ -430,7 +430,7 @@ public sealed partial class MapCanvas
             (floorPattern == FloorPattern.Limestone && RivaArtwork == null) ||
             // Silver and Cave already retain textured layers; scale those directly
             // during a large-map gesture, then rebuild only once.
-            (PresetRelief && Theme is (3 or 6 or 7 or 8 or 9 or 11 or 12) && RivaArtwork == null &&
+            (PresetRelief && Theme is (3 or 6 or 7 or 8 or 9 or 11 or 12 or DungeonSprites.ChiseledBronze) && RivaArtwork == null &&
              Map is { Tiles.Count: >= 400 } && ActualWidth >= 1600);
         if (!usePreview || worldScene is not { } scene ||
             scene.Map != Map || worldDirty || scene.TileCount != scene.Map.Tiles.Count ||
@@ -450,7 +450,7 @@ public sealed partial class MapCanvas
                 // covers the viewport even when zooming out, without rebuilding
                 // the settled fog mask or flashing the background color.
                 using var fog = fogVisual.RenderOpen();
-                fog.DrawRectangle(DungeonFogInk.Value, null, DungeonFogBackdrop);
+                fog.DrawRectangle(ActiveDungeonFogInk, null, DungeonFogBackdrop);
             }
         }
         size = nextSize;

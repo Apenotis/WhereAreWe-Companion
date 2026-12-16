@@ -125,9 +125,9 @@ public partial class MainWindow : Window
 
     static MainWindow() => System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
 
-    public MainWindow() : this(SettingsPath) { }
+    public MainWindow() : this(SettingsPath, enableFirstStart: true) { }
 
-    internal MainWindow(string preferencesPath, bool isolatedProfile = false, bool thorwalDebug = false)
+    internal MainWindow(string preferencesPath, bool isolatedProfile = false, bool thorwalDebug = false, bool enableFirstStart = false)
     {
 #if THORWAL_QA
         thorwalDebugEnabled=isolatedProfile && thorwalDebug;
@@ -141,9 +141,21 @@ public partial class MainWindow : Window
         ConfigurePresetPicker();
         ConfigureLandsOfLoreTools();
         InitSchicksalsklinge();
-        try { if (File.Exists(preferencesPath)) settings = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(preferencesPath)) ?? new(); }
+        bool hasProfile = File.Exists(preferencesPath);
+        try { if (hasProfile) settings = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(preferencesPath)) ?? new(); }
         catch (IOException) { }
         catch (JsonException) { }
+        if (!hasProfile && enableFirstStart) settings.WelcomeCompleted = false;
+        if (enableFirstStart && settings.WelcomeCompleted == false)
+        {
+            EventHandler? firstRender = null;
+            firstRender = (_, _) =>
+            {
+                ContentRendered -= firstRender;
+                RunFirstStart();
+            };
+            ContentRendered += firstRender;
+        }
         LoadExploration();
         foreach (string category in NoteCategories)
             NoteCategory.Items.Add(new ComboBoxItem { Content = category });
@@ -196,6 +208,7 @@ public partial class MainWindow : Window
         if (settings.ManualWallPattern is null && settings.Theme == 5 && settings.FloorPattern == (int)FloorPattern.Grid)
             settings.FloorPattern = (int)FloorPattern.Limestone;
         settings.ManualWallPattern ??= settings.WallPattern != (int)WallPattern.Line && settings.WallPattern != (int)WallPattern.SandstoneRelief;
+        UpgradeLegacyLimestoneAppearance();
         SyncMapAppearanceControls();
         DungeonFogToggle.IsChecked = settings.ShowDungeonFog;
         Overview.SetDungeonFog(settings.ShowDungeonFog);
@@ -204,12 +217,19 @@ public partial class MainWindow : Window
         ApplyNoteFontSize(NoteSizeSlider.Value);
         ApplyPalette();
         UiLanguagePicker.SelectedIndex = settings.EnglishUi ? 1 : 0;
+        UpdateOverlaySettingsText();
+        if (isolatedProfile && Environment.GetCommandLineArgs().Contains("--overlay-trace", StringComparer.Ordinal))
+            overlayTrace = Path.Combine(Path.GetDirectoryName(preferencesPath)!, "overlay.log");
         timer.Tick += Poll;
         SourceInitialized += (_, _) => RegisterMapHotkey();
         Loaded += (_, _) => { Refresh(); timer.Start(); StartMapperUpdateCheck(); };
         Closed += (_, _) =>
         {
             closed = true;
+            var normalOverlayWindow = formerOverlayWindow;
+            var normalTopmost = Topmost || settings.Topmost;
+            ReleaseIntegratedShortcut();
+            StopOverlayForegroundMonitor();
             updateLifetime.Cancel();
             StopLandsOfLoreLive();
             StopSchicksalsklinge();
@@ -226,7 +246,7 @@ public partial class MainWindow : Window
                 windowSource.RemoveHook(ProcessWindowMessage);
             }
             session?.Dispose();
-            var b = RestoreBounds;
+            var b = normalOverlayWindow?.Bounds ?? RestoreBounds;
             if (double.IsFinite(b.Left) && double.IsFinite(b.Top))
             {
                 settings.Left = b.Left;
@@ -237,7 +257,7 @@ public partial class MainWindow : Window
                 settings.Width = b.Width;
                 settings.Height = b.Height;
             }
-            settings.Compact = compact; settings.Topmost = Topmost;
+            settings.Compact = compact; settings.Topmost = normalOverlayWindow?.Topmost ?? normalTopmost;
             SaveExploration();
             Persist();
         };
@@ -417,22 +437,42 @@ public partial class MainWindow : Window
 
     private void RegisterMapHotkey()
     {
-        windowSource = (HwndSource)PresentationSource.FromVisual(this);
+        if (windowSource != null) return;
+        windowSource = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
         if (windowSource == null)
             return;
         windowSource.AddHook(ProcessWindowMessage);
-        hotkeyRegistered = RegisterHotKey(windowSource.Handle, MapHotkey, CtrlAltNoRepeat, (uint)KeyInterop.VirtualKeyFromKey(Key.M));
-        LayoutButton.ToolTip = hotkeyRegistered
+        StartOverlayForegroundMonitor();
+        hotkeyRegistered = RegisterHotKey(windowSource.Handle, MapHotkey, CtrlAltNoRepeat, (uint)KeyInterop.VirtualKeyFromKey(overlayTarget == null ? Key.M : Key.O));
+        LayoutButton.ToolTip = overlayTarget != null
+            ? "Strg+Alt+O blendet die Karte über DOSBox ein oder aus."
+            : hotkeyRegistered
             ? "Strg+Alt+M blendet die Karte ein oder aus."
             : "Strg+Alt+M ist bereits belegt oder konnte nicht registriert werden.";
     }
 
     private IntPtr ProcessWindowMessage(IntPtr window, int message, IntPtr key, IntPtr data, ref bool handled)
     {
-        if (message != HotkeyMessage || key.ToInt32() != MapHotkey)
+        if (message != HotkeyMessage) return IntPtr.Zero;
+        if (key.ToInt32() == InGameOverlayHotkey)
+        {
+            handled = true;
+            ToggleIntegratedOverlay();
             return IntPtr.Zero;
+        }
+        if (key.ToInt32() != MapHotkey) return IntPtr.Zero;
 
         handled = true;
+        if (overlayTarget != null)
+        {
+            ToggleDosboxOverlay();
+            return IntPtr.Zero;
+        }
+        if (shownOverGame != IntPtr.Zero)
+        {
+            EndIntegratedOverlay(returnFocus: true);
+            return IntPtr.Zero;
+        }
         if (IsVisible && WindowState != WindowState.Minimized)
             Hide();
         else
@@ -457,6 +497,13 @@ public partial class MainWindow : Window
 
     private async void Poll(object? sender, EventArgs args)
     {
+        if (overlayTarget != null)
+        {
+            PollDosboxOverlay();
+            return;
+        }
+        PollInGameOverlay();
+        PollDosBoxDisplay();
         // Leave the dispatcher to the wheel gesture; read the latest live state on the next normal tick.
         if (IsGrimrockViewBusy)
             return;
@@ -604,6 +651,13 @@ public partial class MainWindow : Window
         bookOneTransitionGuard.Reset();
         if (live && session is (ScummVmLivePosition { HoldPreviousMap: true } or DosBoxEobSession { HoldingAesopGogMap: true }
             or BookOneScummVmSession { HoldPreviousMap: true }))
+            return;
+        // Xeen can temporarily stop exposing a complete position when the overlay takes focus.
+        // Keep the last accepted map only for the already-open, still verified DOSBox guest.
+        if (live && position != null && shownOverGame != IntPtr.Zero &&
+            session is DosBoxEobSession.XeenDosSession { CurrentProgramIsXeen: true } overlayXeen &&
+            VerifiedOverlayWindow(overlayXeen.OverlayWindow, overlayXeen.OverlayProcessId) == shownOverGame &&
+            IsAdditionalDosBoxOverlayReady(shownOverGame))
             return;
         if (live)
         {
@@ -1752,7 +1806,7 @@ public partial class MainWindow : Window
     private string Ui(string german, string english) => settings.EnglishUi ? english : german;
 
     private void UpdateAppearanceButton() => MapAppearanceButton.Content =
-        Ui("Darstellung", "Appearance") + (MapAppearanceDrawer.Expanded ? " ▴" : " ▾");
+        Ui("Einstellungen", "Settings") + (MapAppearanceDrawer.Expanded ? " ▴" : " ▾");
 
     private void ChangeUiLanguage(object sender, SelectionChangedEventArgs e)
     {
@@ -1779,13 +1833,16 @@ public partial class MainWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(EricNote, Ui("Hinweis aus Erics Kartenbuch", "Hint from Eric's map book"));
         System.Windows.Automation.AutomationProperties.SetName(NoteQuery, Ui("Suchtext", "Search text"));
         UpdateAppearanceButton();
-        MapAppearanceButton.ToolTip = Ui("Kartenpreset und Einzelanpassungen", "Map preset and individual adjustments");
+        MapAppearanceButton.ToolTip = Ui("Sprache, Fenster und Notizleiste", "Language, window and note list");
+        GeneralSettingsHeading.Text = Ui("Allgemein", "General");
+        UpdateOverlaySettingsText();
+        if (shownOverGame != IntPtr.Zero || overlayTarget != null) ShowOverlayControls();
         UpdateMoreToolbarButton();
         UpdateMarkerToolLabels();
-        PresetHeading.Text = Ui("Kartenpreset", "Map preset");
-        ApplyDefaultPresetButton.Content = Ui("Preset anwenden", "Apply preset");
+        PresetHeading.Text = Ui("Kartenthema", "Map theme");
+        ApplyDefaultPresetButton.Content = Ui("Standard wiederherstellen", "Restore defaults");
         LoadPersonalPresetButton.Content = Ui("Eigene Variante laden", "Load personal variant");
-        MapAdjustmentsHeading.Text = Ui("Einzelanpassung", "Individual adjustments");
+        AdvancedMapSettings.Header = Ui("Kartendetails anpassen", "Customize map details");
         WallSectionHeading.Text = Ui("Wände", "Walls");
         FloorSectionHeading.Text = Ui("Boden", "Floor");
         BackgroundSectionHeading.Text = Ui("Hintergrund", "Background");
@@ -1854,7 +1911,7 @@ public partial class MainWindow : Window
 
         SetOptions(PalettePicker, Ui("Kartenstil", "Map style"),
             Ui("Dunkel · Klassisch", "Dark · Classic"), Ui("Pergament", "Parchment"), Ui("Silbergravur · Klassisch", "Silver engraving · Classic"),
-            Ui("Kalkstein", "Limestone"), Ui("Sandsteingewölbe", "Sandstone vault"), Ui("Silbergravur · Relief", "Silver engraving · Relief"), Ui("Federstein", "Quillstone"), Ui("Pergament · Prägung", "Parchment · Embossed"), Ui("Kalkstein · Meißelrelief", "Limestone · Chiseled relief"), Ui("Obsidian","Obsidian"));
+            Ui("Kalkstein", "Limestone"), Ui("Sandsteingewölbe", "Sandstone vault"), Ui("Silbergravur · Relief", "Silver engraving · Relief"), Ui("Federstein", "Quillstone"), Ui("Pergament · Prägung", "Parchment · Embossed"), Ui("Kalkstein · Meißelrelief", "Limestone · Chiseled relief"), Ui("Obsidian","Obsidian"), Ui("Meißelbronze", "Chiseled bronze"));
         string thickness = Ui("Wandstärke", "Wall thickness");
         SetOptions(WallWidthPicker, thickness, Ui("Wände · Fein", "Walls · Thin"), Ui("Wände · Normal", "Walls · Normal"),
             Ui("Wände · Kräftig", "Walls · Thick"), Ui("Wände · Sehr kräftig", "Walls · Extra thick"), Ui("Wände · Individuell", "Walls · Custom"));
@@ -1868,7 +1925,9 @@ public partial class MainWindow : Window
             Ui("Wandstil · Papierprägung", "Walls · Embossed paper"),
             Ui("Wandstil · Gemeißelter Kalkstein", "Walls · Chiseled limestone"),
             Ui("Wandstil · Obsidian", "Walls · Obsidian"),
-            Ui("Wandstil · Preset", "Walls · Preset"));
+            Ui("Wandstil · Meißelbronze", "Walls · Chiseled bronze"),
+            Ui("Wandstil · Kalksteinbruch", "Walls · Weathered limestone"),
+            Ui("Wandstil · Wie Kartenthema", "Walls · Follow map theme"));
         SetOptions(BackgroundTexturePicker, Ui("Hintergrund / Papier", "Background / paper"),
             Ui("Standard", "Default"), Ui("Papyrus", "Papyrus"), Ui("Gealtertes Papier", "Aged paper"),
             Ui("Leinenpapier", "Linen paper"), Ui("Schriftrolle", "Scroll"),
@@ -1876,12 +1935,14 @@ public partial class MainWindow : Window
         SetOptions(FloorPatternPicker, Ui("Bodendarstellung", "Floor style"),
             Ui("Boden · Raster", "Floor · Grid"), Ui("Boden · Ohne Raster", "Floor · No grid"), Ui("Boden · Rundkacheln", "Floor · Rounded tiles"),
             Ui("Boden · Steinplatten", "Floor · Stone slabs"), Ui("Boden · Kopfstein", "Floor · Cobblestone"), Ui("Boden · Rasterkreuze", "Floor · Grid crosses"),
-            Ui("Boden · Kalkstein", "Floor · Limestone"), Ui("Boden · Sandsteinplatten", "Floor · Sandstone slabs"),
+            Ui("Boden · Kalkstein (klassisch)", "Floor · Limestone (classic)"), Ui("Boden · Sandsteinplatten", "Floor · Sandstone slabs"),
             Ui("Boden · Gravierte Silberplatten", "Floor · Engraved silver slabs"),
             Ui("Boden · Federsteinplatten", "Floor · Quillstone slabs"),
             Ui("Boden · Pergament-Punktraster", "Floor · Parchment dot grid"),
             Ui("Boden · Kalksteinplatten mit Fossilien", "Floor · Fossil limestone slabs"),
-            Ui("Boden · Dunkler Schiefer", "Floor · Dark slate"));
+            Ui("Boden · Dunkler Schiefer", "Floor · Dark slate"),
+            Ui("Boden · Basaltplatten", "Floor · Basalt slabs"),
+            Ui("Boden · Verwitterter Kalkstein", "Floor · Weathered limestone"));
         System.Windows.Automation.AutomationProperties.SetName(NoteLanguage, Ui("Sprache der Kartenhinweise", "Map hint language"));
         System.Windows.Automation.AutomationProperties.SetName(NoteSizeSlider, Ui("Schriftgröße der Notizen", "Note font size"));
         UpdateLevels(SelectedMap());
@@ -1896,7 +1957,7 @@ public partial class MainWindow : Window
     }
 
     // Keep saved style IDs stable when hiding entries from the picker.
-    private static readonly int[] VisibleMapStyles = [0, 1, 3, 5, 6, 7, 8, 9, 11, 12];
+    private static readonly int[] VisibleMapStyles = [0, 1, 3, 5, 6, 7, 8, 9, 11, 12, DungeonSprites.ChiseledBronze];
 
     private void SelectPalette(object sender, SelectionChangedEventArgs e)
     {
@@ -2752,6 +2813,7 @@ public partial class MainWindow : Window
         public double Height { get; set; }
         public bool Compact { get; set; }
         public int Theme { get; set; }
+        public int LimestoneThemeVersion { get; set; }
         public double WallWidth { get; set; } = 2.5;
         public bool ShowParchmentRelief { get; set; }
         public bool ShowLoreDoorControls { get; set; } = true;
@@ -2779,6 +2841,12 @@ public partial class MainWindow : Window
         public string? LastMapperUpdateReminderVersion { get; set; }
         public DateTimeOffset? LastMapperUpdateReminderUtc { get; set; }
         public bool EnglishUi { get; set; } = true;
+        // Null denotes a profile that predates the introduction.
+        public bool? WelcomeCompleted { get; set; }
+        public bool OverlayControlsSeen { get; set; }
+        public bool InGameOverlayEnabled { get; set; } = true;
+        public Key OverlayKey { get; set; } = Key.O;
+        public ModifierKeys OverlayModifiers { get; set; } = ModifierKeys.Control | ModifierKeys.Alt;
         public bool RivaCompanionDungeonMap { get; set; }
         public bool ThorwalCityPlan { get; set; }
         public bool MmTownPlan { get; set; }

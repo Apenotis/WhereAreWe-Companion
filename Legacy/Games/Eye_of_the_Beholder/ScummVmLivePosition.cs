@@ -52,12 +52,19 @@ namespace WhereAreWe.EyeOfTheBeholder
         public bool MapPlayTimeRewound { get; private set; }
         internal bool MapSaveReloaded { get; private set; }
 
-        private ScummVmLivePosition(SafeProcessHandle handle, long imageBase, bool darkMoon)
+        private ScummVmLivePosition(SafeProcessHandle handle, long imageBase, bool darkMoon, IntPtr window)
         {
             this.handle = handle;
             this.imageBase = imageBase;
             this.darkMoon = darkMoon;
+            OverlayWindow = window;
         }
+
+        internal IntPtr OverlayWindow { get; }
+        internal uint OverlayProcessId => handle.IsClosed || handle.IsInvalid ? 0 : GetProcessId(handle);
+
+        [DllImport("kernel32.dll")]
+        private static extern uint GetProcessId(SafeProcessHandle process);
 
         internal static ScummVmLivePosition TryConnect(Process process) => TryConnectGame(process, false);
 
@@ -86,7 +93,7 @@ namespace WhereAreWe.EyeOfTheBeholder
                         return null;
                     }
 
-                    return new ScummVmLivePosition(handle, module.BaseAddress.ToInt64(), darkMoon);
+                    return new ScummVmLivePosition(handle, module.BaseAddress.ToInt64(), darkMoon, process.MainWindowHandle);
                 }
             }
             catch (IOException) { return null; }

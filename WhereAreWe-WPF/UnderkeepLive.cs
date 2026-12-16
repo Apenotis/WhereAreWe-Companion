@@ -66,6 +66,11 @@ internal sealed class UnderkeepLive(SafeProcessHandle handle, long address, Unde
         return null;
     }
 
+    // The verified process handle binds the live map to this exact instance.
+    internal bool OwnsProcess(uint pid) => pid != 0 && !handle.IsClosed && !handle.IsInvalid && GetProcessId(handle) == pid;
+
+    [DllImport("kernel32.dll")] private static extern uint GetProcessId(SafeProcessHandle process);
+
     internal Sample? Read()
     {
         if (!ReadBytes(address + profile.LevelNameRva, level, level.Length)

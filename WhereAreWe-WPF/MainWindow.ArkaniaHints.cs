@@ -25,7 +25,8 @@ public partial class MainWindow
         if(arkaniaHints!=null && arkaniaHintProfile==profile){RestoreHelpWindow(arkaniaHints);return;}
         arkaniaHints?.Close();
         var window=new ArkaniaHintsWindow(profile,settings.EnglishUi,area,
-            topic=>MarkArkaniaHint(profile,topic),Overview.ClearArkaniaHint){Owner=this};
+            topic=>MarkArkaniaHint(profile,topic),Overview.ClearArkaniaHint,
+            profile==RivaDosLive.Profile ? ShowRivaMazeRoute : null){Owner=this};
         arkaniaHintProfile=profile;
         arkaniaHints=window;
         window.Closed+=(_,_)=>{arkaniaHints=null;arkaniaHintProfile=null;Overview.ClearArkaniaHint();};
@@ -47,6 +48,13 @@ public partial class MainWindow
     private static int[] MatchMarker(LevelMap map,string marker)=>map.Markers
         .Where(p=>p.Value==marker && map.Tiles.Contains(p.Key)).Select(p=>p.Key).ToArray();
 
+    private bool ShowRivaMazeRoute()
+    {
+        if(ActiveGameOptionsProfile!=RivaDosLive.Profile || rivaLast?.AreaId!=27)return false;
+        OpenRivaWalkthrough(this,new RoutedEventArgs());
+        return rivaWalkthrough?.ShowMazeRoute()==true;
+    }
+
     private bool MarkArkaniaHint(string profile,ArkaniaHintsWindow.Topic topic)
     {
         if(profile==UnderkeepGuide.Profile)return MarkUnderkeepHint(topic);
@@ -55,6 +63,15 @@ public partial class MainWindow
         if(ActiveGameOptionsProfile!=profile || ArkaniaArea(profile) is not int area || !topic.Areas.Contains(area) ||
             imported==null || !imported.TryGetValue(profile==RivaDosLive.Profile?area+1:area,out var map) ||
             Overview.Map!=map || map.NoteProfile!=profile)return false;
+
+        if(profile==SchicksalsklingeDosLive.Profile && topic.Landmark=="BladeInformer")
+        {
+            if(map.BladeInformerTile is not int house || !Overview.MarkArkaniaHint(map,house,allowBladeInformer:true))
+                return false;
+            StopFollowing();
+            Overview.CenterTile(house);
+            return true;
+        }
         int[] candidates=profile switch
         {
             SchicksalsklingeDosLive.Profile when area==1 && topic.Landmark=="Zw" => MatchMarker(map,"Zw"),

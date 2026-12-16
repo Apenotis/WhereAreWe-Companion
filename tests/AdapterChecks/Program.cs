@@ -6,9 +6,31 @@ if (args is ["eob-spell-ui"]) { EobSpellWindowChecks.Run(); return; }
 if (args is ["eob1-fixtures"]) { EobOneFixtureChecks.Run(); return; }
 if (args is ["wall-fixture-art"]) { WallFixtureArtChecks.Run(); return; }
 if (args is ["workshop-palette"]) { MarkerPaletteChecks.Run(); return; }
+if (args is ["theme-artwork"]) { ThemeArtworkChecks.Run(); return; }
+if (args is ["overlay-start"]) { OverlayStartChecks.Run(); return; }
+if (args is ["dosbox-display"]) { DosBoxDisplayChecks.Run(); return; }
+if (args is ["dosbox-config-fixture", var operation, var fixture, var width, var height])
+{
+    DosBoxDisplayChecks.VerifyConfigFixture(operation, fixture, int.Parse(width), int.Parse(height));
+    return;
+}
+if (args is ["dosbox-display-live"]) { DosBoxDisplayChecks.Observe(); return; }
+if (args is ["note-card-bounds"]) { NoteCardBoundsChecks.Run(); return; }
+if (args is ["workshop-theme-packs"]) { WorkshopThemePackChecks.Run(); return; }
+if (args is ["demo-map"])
+{
+    Exception? issue = null;
+    var check = new Thread(() => { try { DemoMapChecks.Run(); } catch(Exception ex) { issue=ex; } });
+    check.SetApartmentState(ApartmentState.STA);
+    check.Start();
+    check.Join();
+    if (issue is not null) throw new InvalidOperationException("Demo map check failed.",issue);
+    return;
+}
 if (args is ["drawer-layout"]) { DrawerLayoutChecks.Run(); return; }
 if (args is ["vertigo-texture", var vertigoOutput]) { VertigoTextureChecks.Run(vertigoOutput); return; }
 if (args is ["mm-town-plan", var townOutput]) { MmTownChecks.Run(townOutput); return; }
+if (args is ["first-start"]) { FirstStartChecks.Run(); return; }
 if (args is ["app-shutdown"]) { AppShutdownChecks.Run(); return; }
 
 if (args is ["clouds-guide"]) { CloudsGuideChecks.Run(); return; }

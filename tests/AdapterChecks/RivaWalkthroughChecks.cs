@@ -69,6 +69,38 @@ internal static class RivaWalkthroughChecks
                 Check(map.Content==null,"Map appeared before opt-in");
                 map.IsExpanded=true;
                 Check(map.Content is Image { Source:not null },"Map failed to open");
+                foreach(bool en in new[]{false,true})
+                {
+                    var routeGuide=new RivaWalkthroughWindow(archive,en,14);
+                    int requests=0;
+                    var hint=new ArkaniaHintsWindow(RivaDosLive.Profile,en,27,_=>false,()=>{},
+                        ()=>{ requests++; return routeGuide.ShowMazeRoute(); });
+                    var hintBody=(StackPanel)((ScrollViewer)hint.Content).Content;
+                    var route=hintBody.Children.OfType<Button>().Single(b=>b.Content.ToString()!.Contains("(spoiler",StringComparison.OrdinalIgnoreCase));
+                    for(int i=0;i<3;i++)
+                    {
+                        Check(route.Visibility==Visibility.Collapsed && requests==0,"Maze map shown before the solution");
+                        hint.Advance();
+                    }
+                    Check(route.Visibility==Visibility.Visible,"Maze map button missing");
+                    route.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var routeMap=(Expander)((StackPanel)((ScrollViewer)((DockPanel)routeGuide.Content).Children[1]).Content).Children[0];
+                    Check(requests==1 && routeMap.IsExpanded && routeMap.Content is Viewbox { Child: Grid },"Maze shortcut failed");
+                    if(!en && Environment.GetEnvironmentVariable("COMPANION_MAZE_QA_PNG") is {} preview)
+                    {
+                        var routeVisual=(Grid)((Viewbox)routeMap.Content).Child;
+                        routeVisual.Measure(new Size(550,500));routeVisual.Arrange(new Rect(0,0,550,500));
+                        var raster=new System.Windows.Media.Imaging.RenderTargetBitmap(550,500,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                        raster.Render(routeVisual);
+                        var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
+                        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(raster));
+                        using var stream=System.IO.File.Create(preview);
+                        encoder.Save(stream);
+                    }
+                    hint.UpdateContext(en,14);
+                    Check(route.Visibility==Visibility.Collapsed,"Maze map shortcut leaked to another area");
+                    hint.Close();routeGuide.Close();
+                }
                 window.Close();
                 if(cache.Count>0)
                 {

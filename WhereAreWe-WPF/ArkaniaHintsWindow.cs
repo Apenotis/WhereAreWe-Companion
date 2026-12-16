@@ -6,7 +6,7 @@ namespace WhereAreWe.Wpf;
 
 internal sealed class ArkaniaHintsWindow : CompanionHelpWindow
 {
-    internal sealed record Topic(int[] Areas, string De, string En, string[] German, string[] English, string? Landmark = null, int? LandmarkArea = null, string? InscriptionDe = null, string? InscriptionEn = null);
+    internal sealed record Topic(int[] Areas, string De, string En, string[] German, string[] English, string? Landmark = null, int? LandmarkArea = null, string? InscriptionDe = null, string? InscriptionEn = null, bool HasRouteMap = false);
     internal static readonly Dictionary<string, Topic[]> Catalog = new()
     {
         [GrimrockOneGuide.Profile] = GrimrockOneGuide.Hints,
@@ -24,9 +24,9 @@ internal sealed class ArkaniaHintsWindow : CompanionHelpWindow
                  "In der südlichen Nische neben dem offenen Durchgang steht eine verschlossene Truhe. Stell einen Helden mit Dietrich nach vorne, wende dich der Truhe zu und benutze das Truhensymbol im Spiel."],
                 ["Not every chest in the cave opens freely.", "Bring a lockpick and check who is leading your party.",
                  "There is a locked chest in the southern alcove next to the open passage. Put a character with a lockpick in front, face the chest and select the chest action in the game."], "SpiderChest", 1048),
-            new([20], "Das erste Kartenstück", "The first map fragment",
-                ["Frag nach Leuten, die von der alten Karte gehört haben.", "In Felsteyn kann dich ein guter erster Kontakt auch an weitere Personen verweisen.", "Frag Isleif Olgardsson in Felsteyn nach der Karte und notiere seine Empfehlungen."],
-                ["Ask who might have heard about the old map.", "A useful first contact in Felsteyn can also send you to other people.", "Ask Isleif Olgardsson in Felsteyn about the map and note whom he recommends."]),
+            new([3,13,20,25,28,31,37,38,43,46,47], "Ein Informantenhaus finden", "Finding an informant's house",
+                ["Hör dich in der Stadt nach Leuten um, die von der alten Karte gehört haben.", "Wenn du den Namen kennst, frag in der Taverne nach der Adresse.", "Sobald du die Adresse im Spiel erfahren hast, kannst du das Haus hier auf der Karte zeigen. Der Companion markiert nur ein eindeutig zugeordnetes Haus in einem bereits erkundeten Bereich."],
+                ["Ask around town about people who have heard of the old map.", "Once you know the name, ask for the address at the tavern.", "Once the game tells you the address, you can show the house here. The Companion only marks a uniquely identified house in an explored area."], "BladeInformer"),
             new([1128], "Die schwere Tür in der Orkhöhle", "The heavy door in the orc cave",
                 ["Versuch es nicht weiter mit Gewalt. Schau dich im Gang nach einem anderen Weg um.",
                  "Ein Hebel öffnet die Tür, aber er muss festgehalten werden.",
@@ -101,19 +101,19 @@ internal sealed class ArkaniaHintsWindow : CompanionHelpWindow
                 ["Sieh dich nach dem Kampf um, bevor du den Bau verlässt.", "Die erste Königin ist nicht das eigentliche Ziel. Suche einen verborgenen Durchgang.", "Geh nach der falschen Königin durch die Geheimtür weiter. Benutze das Amulett der Magier erst nach dem Sieg über die echte Königin."],
                 ["Look around after the battle before leaving the lair.", "The first queen is not your real target. Look for a hidden passage.", "After defeating the decoy queen, continue through the secret door. Only use the mages' amulet after beating the true queen."]),
             new([27], "Richtung im Labyrinth", "Finding your way through the maze",
-                ["Nutze deine Karte, um geprüfte Wege und Sackgassen auseinanderzuhalten.", "Wenn du dich verläufst, orientiere dich am südlichen Teil der Karte.", "Der Ausgang aus dem Labyrinth liegt im Südwesten."],
-                ["Use your map to tell explored routes from dead ends.", "If you lose your bearings, head towards the southern part of the map.", "The exit from the maze is in the southwest."])
+                ["Nutze deine Karte, um geprüfte Wege und Sackgassen auseinanderzuhalten.", "Der Weg macht erst einen Bogen durch den Norden, bevor er wieder in den S\u00fcdwesten f\u00fchrt.", "Der Ausgang ist auf der Originalkarte mit 2 markiert. Vom Eingang 1 aus geht es erst nach Norden und Westen, dann nach S\u00fcden. Die vollst\u00e4ndige Wegkarte kannst du unten \u00f6ffnen."],
+                ["Use your map to tell explored routes from dead ends.", "The route loops through the north before it leads back down to the southwest.", "The exit is marked 2 on the original map. The route from entrance 1 detours north and then west before turning south. You can open the full route map below."], HasRouteMap:true)
         ]
     };
 
     private readonly Topic[] catalog;
     private Topic[] visibleCatalog=[];
-    private readonly bool localOnly;
+    private readonly bool localOnly, showRouteMapAvailable;
     private readonly Func<Topic,bool> mark;
     private readonly Action clear;
     private readonly ComboBox topics = new();
     private readonly TextBlock copy = new() { TextWrapping=TextWrapping.Wrap, LineHeight=22 };
-    private readonly Button next = new(), pin = new();
+    private readonly Button next = new(), pin = new(), routeMap = new();
     private readonly TextBlock feedback = new() { TextWrapping=TextWrapping.Wrap };
     private bool english, inscriptionVisible;
     private readonly TextBlock inscriptionText = new() {TextWrapping=TextWrapping.Wrap};
@@ -124,15 +124,16 @@ internal sealed class ArkaniaHintsWindow : CompanionHelpWindow
     internal int Stage => stage;
     internal string RevealedText => copy.Text;
 
-    internal ArkaniaHintsWindow(string profile, bool english, int? area, Func<Topic,bool> mark, Action clear)
+    internal ArkaniaHintsWindow(string profile, bool english, int? area, Func<Topic,bool> mark, Action clear, Func<bool>? showRouteMap=null)
     {
         catalog=Catalog[profile];this.mark=mark;this.clear=clear;
+        showRouteMapAvailable=showRouteMap!=null;
         localOnly=profile is GrimrockOneGuide.Profile or GrimrockTwoGuide.Profile or UnderkeepGuide.Profile;
         Width=505;Height=315;MinWidth=320;MinHeight=265;
         ShowInTaskbar=false;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         var body=new StackPanel{Margin=new Thickness(16)};
         body.Children.Add(topics);
-        foreach (var child in new FrameworkElement[]{inscription,inscriptionText,copy,next,pin,feedback})
+        foreach (var child in new FrameworkElement[]{inscription,inscriptionText,copy,next,pin,routeMap,feedback})
         {
             child.Margin=new Thickness(0,8,0,0);
             body.Children.Add(child);
@@ -146,6 +147,11 @@ internal sealed class ArkaniaHintsWindow : CompanionHelpWindow
                 ? T("Auf der Karte markiert.","Marked on the map.")
                 : T("Hier ist kein bestätigter, entdeckter Zielpunkt verfügbar.","No verified, explored target is available here.");
         };
+        routeMap.Click+=(_,_)=>{
+            if(showRouteMap?.Invoke()!=true)
+                feedback.Text=T("Die Original-Wegkarte ist in der lokalen Riva-Hilfe nicht verf\u00fcgbar.",
+                    "The original route map is not available in the local Riva hint book.");
+        };
         PreviewKeyDown+=(_,e)=>{if(e.Key==System.Windows.Input.Key.Escape){e.Handled=true;Close();}};
         UpdateContext(english,area);
     }
@@ -155,7 +161,7 @@ internal sealed class ArkaniaHintsWindow : CompanionHelpWindow
         (english,area)=(language,currentArea);
         Title=localOnly?T("Rätselhinweise","Puzzle hints"):T("Gebietshinweise","Area hints");
         System.Windows.Automation.AutomationProperties.SetName(topics,T("Hinweisthema","Hint topic"));
-        visibleCatalog=localOnly ? catalog.Where(t=>area is int id && t.Areas.Contains(id)).ToArray() : catalog;
+        visibleCatalog=localOnly ? catalog.Where(t=>area is int id && t.Areas.Contains(id)).ToArray() : catalog.Where(t=>t.Landmark!="BladeInformer" || (area is int town && t.Areas.Contains(town))).ToArray();
         topics.ItemsSource=visibleCatalog.Select(t=>T(t.De,t.En)).ToArray();
         int match=Array.FindIndex(visibleCatalog,t=>area is int id && t.Areas.Contains(id));
         topics.SelectedIndex=match;
@@ -181,7 +187,12 @@ internal sealed class ArkaniaHintsWindow : CompanionHelpWindow
             :(english?topic.English:topic.German)[stage-1];
         next.Content=stage switch {0=>T("Groben Tipp anzeigen","Show a general hint"),1=>T("Genaueren Hinweis anzeigen","Show a more specific hint"),_=>T("Lösung anzeigen","Show solution")};
         next.Visibility=selected && stage<3?Visibility.Visible:Visibility.Collapsed;
-        pin.Content=T("Entdeckten Ort auf der Karte zeigen","Show explored location on map");
-        pin.Visibility=stage==3 && topic?.Landmark!=null && area==topic.LandmarkArea?Visibility.Visible:Visibility.Collapsed;
+        routeMap.Content=T("Original-Wegkarte anzeigen (Spoiler)","Show original route map (spoilers)");
+        routeMap.Visibility=stage==3 && topic?.HasRouteMap==true && area==27 && showRouteMapAvailable
+            ? Visibility.Visible : Visibility.Collapsed;
+        pin.Content=topic?.Landmark=="BladeInformer"
+            ? T("Adresse erfahren: Haus auf Karte zeigen","I know the address: Show house on map")
+            : T("Entdeckten Ort auf der Karte zeigen","Show explored location on map");
+        pin.Visibility=stage==3 && topic?.Landmark!=null && (area==topic.LandmarkArea || (topic.Landmark=="BladeInformer" && area is int town && topic.Areas.Contains(town)))?Visibility.Visible:Visibility.Collapsed;
     }
 }

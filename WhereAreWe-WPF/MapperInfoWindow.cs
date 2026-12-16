@@ -83,12 +83,12 @@ internal sealed class MapperInfoWindow : Window
               "Blade of Destiny, Star Trail and Shadows over Riva. Tested Steam Classic editions (DE/EN) with DOSBox."));
         Add(games, "Lands of Lore: The Throne of Chaos", L("DOS-CD auf Deutsch und Englisch mit der von GOG mitgelieferten DOSBox oder ScummVM 2026.4.0 (Windows x64).", "German and English DOS CD with GOG-bundled DOSBox or ScummVM 2026.4.0 (Windows x64)."));
         Add(games, "Legend of Grimrock 1 & 2", L("Windows-Steam-Ausgaben, Builds 687244 und 588981. Lade den Spielstand im Spiel, damit der Mapper bei Bedarf dessen Kartendaten lesen kann.", "Windows Steam editions, builds 687244 and 588981. Load a save in the game so the mapper can read its map data when needed."));
-        Add(games, "Underkeep", L("Windows-Steam-Ausgabe, Build 26770834. Kartenbeschriftungen auf Deutsch und Englisch.", "Windows Steam edition, build 26770834. Map labels in German and English."));
+        Add(games, "Underkeep", L("Windows-Steam-Ausgabe, Builds 26770834 und 27294428. Kartenbeschriftungen auf Deutsch und Englisch.", "Windows Steam edition, builds 26770834 and 27294428. Map labels in German and English."));
 
         var start = AddTab(L("Erste Schritte", "Getting started"));
         Add(start, L("1. Spiel und Mapper öffnen", "1. Open the game and the mapper"), L("Starte das Spiel separat und beginne eine Partie oder lade einen Spielstand im Spiel. Die Live-Karte erscheint, sobald der Mapper eine unterstützte Partie erkannt hat.", "Start the game separately and begin a new game or load a save in the game. The live map appears when the mapper detects a supported session."));
         Add(start, L("2. Ohne Spiel ausprobieren", "2. Try it without a game"), L("„Beispielkarte“ öffnet eine Vorschau zum Ausprobieren der Kartenwerkzeuge. Unter „Mehr → Hilfe“ findest du die Bedienung im Detail.", "“Example map” opens a preview where you can try the mapping tools. Find detailed controls under “More → Help”."));
-        string version = typeof(MapperInfoWindow).Assembly.GetName().Version?.ToString(3) ?? "–";
+        string version = CompanionBuild.DisplayVersion;
         Add(start, L("Version und Mitwirkende", "Version and credits"), L($"Mapper-Version {version}. Einige Spielanbindungen und Kartenbuchdaten stammen aus Eric VanHeests ursprünglichem WhereAreWe und aus unserem WhereAreWe-Fork. Unser Fork ergänzt das Original um ScummVM-Unterstützung für kompatible Spiele. Einige Symbolformen sind von John Novaks Gridmonger inspiriert.", $"Mapper version {version}. Some adapters and map book data come from Eric VanHeest's original WhereAreWe and from our WhereAreWe fork. Our fork adds ScummVM support for compatible games. Some symbol shapes are inspired by John Novak's Gridmonger."));
 
         AddHistoryTab(english);

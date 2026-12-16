@@ -33,6 +33,8 @@ internal sealed partial class DosBoxEobSession
         private readonly byte[] sample = new byte[SampleLength], verify = new byte[SampleLength];
 
         internal string ProcessKey => processKey;
+        internal IntPtr OverlayWindow => window;
+        internal uint OverlayProcessId => handle.IsClosed || handle.IsInvalid ? 0 : GetProcessId(handle);
         internal bool CurrentProgramIsXeen => HasCaption(window);
         internal bool CanObserveSaves => checkpoints != null;
         internal XeenSaveObserver.Receipt? PollCheckpoint() =>

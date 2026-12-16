@@ -48,19 +48,56 @@ internal static class ArkaniaHintsChecks
                     guide.Close();
                     foreach(var topic in topics.Where(t=>t.Landmark!=null))
                     {
-                        using var scope = new HintTestScope(new ArkaniaHintsWindow(profile,false,topic.LandmarkArea,_=>false,()=>{}));
+                        int area=topic.LandmarkArea??topic.Areas[0];
+                        using var scope = new HintTestScope(new ArkaniaHintsWindow(profile,false,area,_=>false,()=>{}));
                         // Some areas have multiple topics; select the actual entry, as a player would.
                         var selector=((StackPanel)((ScrollViewer)scope.Window.Content).Content).Children.OfType<ComboBox>().Single();
-                        selector.SelectedIndex=Array.IndexOf(profile is GrimrockOneGuide.Profile or GrimrockTwoGuide.Profile or UnderkeepGuide.Profile ? topics.Where(t=>topic.LandmarkArea is int id && t.Areas.Contains(id)).ToArray() : topics,topic);
+                        selector.SelectedItem=topic.De;
                         Check(scope.Window.Stage==0,"Landmark hint was revealed initially");
                         for(int i=0;i<3;i++)scope.Window.Advance();
                         Check(scope.Window.RevealedText==topic.German[2],"Wrong German landmark solution");
-                        scope.Window.UpdateContext(true,topic.LandmarkArea);
-                        selector.SelectedIndex=Array.IndexOf(profile is GrimrockOneGuide.Profile or GrimrockTwoGuide.Profile or UnderkeepGuide.Profile ? topics.Where(t=>topic.LandmarkArea is int id && t.Areas.Contains(id)).ToArray() : topics,topic);
+                        scope.Window.UpdateContext(true,area);
+                        selector.SelectedItem=topic.En;
                         Check(scope.Window.Stage==0,"Language switch kept landmark solution");
                         for(int i=0;i<3;i++)scope.Window.Advance();
                         Check(scope.Window.RevealedText==topic.English[2],"Wrong English landmark solution");
                     }
+                }
+                foreach(bool uiEnglish in new[]{false,true})
+                {
+                    const int x=3,y=2,width=16,tile=y*width+x;
+                    byte[] visited=new byte[64], tiles=new byte[width*16];
+                    tiles[tile]=98; // Solid house, not an ordinary traversable map tile.
+                    var frame=new SchicksalsklingeDosLive.Snapshot(43,width,2,2,0,false,
+                        tiles,visited,[y,x,13,9,0,0,255,255,0,0,0,0]);
+                    var map=new LevelMap{Level=43,CustomWidth=width,CustomHeight=16};
+                    var canvas=new MapCanvas{Map=map};
+                    SchicksalsklingeMap.Apply(map,frame);
+                    Check(map.BladeInformerTile==null && !canvas.MarkArkaniaHint(map,tile,allowBladeInformer:true),"Informer house revealed in fog");
+                    visited[y*4]=(byte)(0x80>>x);
+                    SchicksalsklingeMap.Apply(map,frame);
+                    Check(map.BladeInformerTile==tile && !map.Tiles.Contains(tile) && !map.Markers.ContainsKey(tile) &&
+                        !canvas.MarkArkaniaHint(map,tile),"Informer house polluted ordinary geometry or markers");
+                    int clicked=0;
+                    using var scope=new HintTestScope(new ArkaniaHintsWindow(SchicksalsklingeDosLive.Profile,uiEnglish,43,
+                        topic=>{clicked++; return topic.Landmark=="BladeInformer" && canvas.MarkArkaniaHint(map,tile,allowBladeInformer:true);},
+                        canvas.ClearArkaniaHint));
+                    var body=(StackPanel)((ScrollViewer)scope.Window.Content).Content;
+                    var button=body.Children.OfType<Button>().Single(b=>Equals(b.Content,uiEnglish?
+                        "I know the address: Show house on map":"Adresse erfahren: Haus auf Karte zeigen"));
+                    for(int i=0;i<3;i++)
+                    {
+                        Check(button.Visibility==Visibility.Collapsed && clicked==0,"Informer pin offered too early");
+                        scope.Window.Advance();
+                    }
+                    Check(button.Visibility==Visibility.Visible && clicked==0,"Informer must be opt-in");
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(clicked==1 && body.Children.OfType<TextBlock>().Any(t=>t.Text==(uiEnglish?"Marked on the map.":"Auf der Karte markiert.")),
+                        "Confirmed address did not mark the original house");
+                    SchicksalsklingeMap.Apply(map,frame with {Locations=[y,x,13,9,0,0,y,5,13,9,0,0,255,255,0,0,0,0]});
+                    Check(map.BladeInformerTile==null,"Two candidate houses must never resolve to a pin");
+                    scope.Window.UpdateContext(uiEnglish,1);
+                    Check(button.Visibility==Visibility.Collapsed,"Informer action leaked to another town");
                 }
                 Check(GrimrockOneGuide.Chapters.Length==13 &&
                     Enumerable.Range(1,13).All(level=>GrimrockOneGuide.Hints.Any(t=>t.Areas.Contains(level))),

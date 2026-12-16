@@ -47,7 +47,12 @@ internal static class ParchmentDesignChecks
                 if (parchment.SequenceEqual(withRelief))
                     throw new InvalidOperationException("Relief did not redraw the parchment immediately.");
                 presets.SelectedIndex = 0;
-                if (relief.Visibility != Visibility.Collapsed || !dark.SequenceEqual(Render(canvas, null)))
+                // Keep the switched theme and its icon overrides fixed when comparing the relief flag.
+                byte[] switchedDark = Render(canvas, null);
+                canvas.SetParchmentRelief(false);
+                bool darkUnchanged = switchedDark.SequenceEqual(Render(canvas, null));
+                canvas.SetParchmentRelief(true);
+                if (relief.Visibility != Visibility.Collapsed || !darkUnchanged)
                     throw new InvalidOperationException("Relief must not alter other presets.");
                 presets.SelectedIndex = 1;
                 if (relief.IsChecked != true || !withRelief.SequenceEqual(Render(canvas, null)))
@@ -104,11 +109,11 @@ internal static class ParchmentDesignChecks
                 var actions = Find<Border>("MapQuickActions");
                 var actionButtons = Find<WrapPanel>("MapQuickActionsButtons");
                 CheckQuickActions(panel, actions, actionButtons, canvas, regionsButton, compact: false);
-                var legend = (FrameworkElement)window!.FindName("Legend");
+                var legend = Find<VerticalDrawer>("LegendDrawer");
                 var legendButton = Find<Button>("LegendButton");
-                var oldLegend = legend.Visibility;
+                var oldLegend = legend.Expanded;
                 legendButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                if (oldLegend == legend.Visibility) throw new InvalidOperationException("The moved legend button did not toggle.");
+                if (oldLegend == legend.Expanded) throw new InvalidOperationException("The moved legend button did not toggle.");
                 legendButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var notesButton = Find<Button>("NotesButton");
                 if (canvas.NotePaneWidth <= 0)
@@ -277,15 +282,16 @@ internal static class ParchmentDesignChecks
     {
         Point mapOrigin = canvas.TranslatePoint(new Point(),panel);
         Point barOrigin = actions.TranslatePoint(new Point(),panel);
+        var visibleButtons = buttons.Children.OfType<Button>().Where(b => b.Visibility == Visibility.Visible).ToArray();
         bool overlaps = canvas.NotePaneDockWidth > 0 &&
             canvas.VisibleNotePaneBottom + 5 > barOrigin.Y - mapOrigin.Y;
         if (actions.ActualWidth <= 0 ||
             Math.Abs(barOrigin.X - (mapOrigin.X + (overlaps ? canvas.NotePaneDockWidth : 0) + 8)) > 1 ||
             Math.Abs(barOrigin.Y + actions.ActualHeight - (mapOrigin.Y + canvas.ActualHeight - 8)) > 1 ||
             barOrigin.X + actions.ActualWidth > mapOrigin.X + canvas.ActualWidth - 7 ||
-            buttons.Children.OfType<Button>().Count() != 4 || regions.Visibility != Visibility.Visible ||
+            visibleButtons.Length != 4 || regions.Visibility != Visibility.Visible ||
             !buttons.Children.Contains(regions) ||
-            buttons.Children.OfType<Button>().Any(b => b.ActualHeight < 44 || b.ActualWidth < 44) ||
+            visibleButtons.Any(b => b.ActualHeight < 44 || b.ActualWidth < 44) ||
             !Equals(buttons.Tag, compact ? "Compact" : "Labeled"))
             throw new InvalidOperationException("The four touch targets must fit in the lower left of the map.");
         Console.WriteLine(compact ? "PASS WPF: lower toolbar fits on compact maps." : "PASS WPF: labeled lower toolbar avoids the visible note pane.");

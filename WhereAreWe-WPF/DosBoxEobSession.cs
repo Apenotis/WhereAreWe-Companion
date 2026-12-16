@@ -32,6 +32,11 @@ namespace WhereAreWe.EyeOfTheBeholder
         private const uint QueryAndRead = 0x0410;
 
         private readonly SafeProcessHandle process;
+
+        internal IntPtr OverlayWindow => window;
+        internal uint OverlayProcessId => process.IsClosed || process.IsInvalid ? 0 : GetProcessId(process);
+        [DllImport("kernel32.dll")]
+        private static extern uint GetProcessId(SafeProcessHandle process);
         private readonly IntPtr window;
         private readonly long dataSegment;
         private readonly DosEobLayout layout;

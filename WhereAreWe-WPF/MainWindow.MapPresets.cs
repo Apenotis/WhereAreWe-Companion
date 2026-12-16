@@ -17,13 +17,14 @@ public partial class MainWindow
         [0] = new(WallPattern.Line, 2.5, null, FloorPattern.Grid, null, 0),
         [1] = new(WallPattern.Line, 1.9, null, FloorPattern.Grid, null, 0),
         [3] = new(WallPattern.Line, 2.5, null, FloorPattern.Grid, null, 0),
-        [5] = new(WallPattern.Line, 2.5, null, FloorPattern.Limestone, null, 0),
+        [5] = new(WallPattern.KarstLimestone, 2.5, null, FloorPattern.KarstPaving, null, 0, ManualWall: true),
         [6] = new(WallPattern.SandstoneRelief, 2.5, null, FloorPattern.SandstoneSlabs, null, 0, ManualWall: true),
         [7] = new(WallPattern.SilverRelief, 2.5, null, FloorPattern.SilverEngravedSlabs, null, 0, ManualWall: true),
         [8] = new(WallPattern.QuillStoneRelief, 2.5, null, FloorPattern.QuillStoneSlabs, null, 0, ManualWall: true),
         [9] = new(WallPattern.EmbossedPaper, 2.5, null, FloorPattern.EmbossedPaperGrid, null, 0, ManualWall: true),
         [11] = new(WallPattern.ChiseledLimestone,2.5,null,FloorPattern.FossilLimestone,null,0,ManualWall:true),
-        [12] = new(WallPattern.Obsidian,2.5,null,FloorPattern.DarkSlate,null,0,ManualWall:true)
+        [12] = new(WallPattern.Obsidian,2.5,null,FloorPattern.DarkSlate,null,0,ManualWall:true),
+        [DungeonSprites.ChiseledBronze] = new(WallPattern.ChiseledBronze,2.5,null,FloorPattern.BasaltSlabs,null,0,ManualWall:true)
     };
     private bool syncingMapAppearance;
     private bool syncingAtmosphere;
@@ -104,12 +105,26 @@ public partial class MainWindow
 
     private bool UsesManualWall => settings.ManualWallPattern ?? (settings.WallPattern != (int)WallPattern.Line);
 
+    private void UpgradeLegacyLimestoneAppearance()
+    {
+        if (settings.LimestoneThemeVersion >= 1)
+            return;
+        settings.LimestoneThemeVersion = 1;
+        // Only migrate the old unmodified stock look. An explicit wall,
+        // paper, width or floor override remains a personal choice.
+        if (settings.Theme == 5 && !UsesManualWall && settings.WallPattern == (int)WallPattern.Line &&
+            settings.FloorPattern == (int)FloorPattern.Limestone && settings.WallWidth == 2.5 &&
+            settings.WallColor == null && settings.MapBackgrounds?.GetValueOrDefault(5) == null &&
+            (settings.MapPapers?.GetValueOrDefault(5) ?? 0) == 0)
+            SetMapMaterials(MapPresets[5]);
+    }
+
     private void ApplyWallSettings()
     {
+        Overview.SetWallPattern((WallPattern)settings.WallPattern, UsesManualWall);
         Overview.SetWallStyle(settings.WallWidth, ParseMapColor(settings.WallColor));
         Overview.SetLoreJambControls(settings.ShowLoreDoorControls);
         Overview.SetParchmentRelief(settings.ShowParchmentRelief);
-        Overview.SetWallPattern((WallPattern)settings.WallPattern, UsesManualWall);
     }
 
     private MapPreset CurrentMapAppearance() => new(
@@ -138,26 +153,130 @@ public partial class MainWindow
             ApplyMapPreset(settings.Theme);
     }
 
-    private void ApplyDefaultPreset(object sender, RoutedEventArgs e) => ApplyMapPreset(settings.Theme);
+    private void ApplyDefaultPreset(object sender, RoutedEventArgs e) => ApplyMapPreset(settings.Theme, preserveSymbols: true);
 
     private void LoadPersonalPreset(object sender, RoutedEventArgs e) =>
         ApplyMapPreset(settings.Theme, loadPersonal: true);
 
-    private void ApplyMapPreset(int theme, bool loadPersonal = false)
+    private void ApplyMapPreset(int theme, bool loadPersonal = false, bool preserveSymbols = false)
     {
         if (!MapPresets.ContainsKey(theme))
             return;
         var preset = loadPersonal ? settings.SavedMapPresets?.GetValueOrDefault(theme) : MapPresets[theme];
         if (preset == null) return;
 
-        settings.Theme = theme;
-        if (!loadPersonal)
+        if (!loadPersonal && !preserveSymbols)
             settings.UsePresetMapSymbols = true;
+        SetMapPresetData(theme,preset);
+
+        SyncMapAppearanceControls();
+        ApplyPalette();
+        if (IsLoaded)
+            Persist();
+    }
+
+    // One atomic theme choice. Leave accessibility settings, notes and saved
+    // personal appearance variants untouched. The last custom map-icon set
+    // remains stored but dormant until the user chooses to restore it.
+    internal static int WorkshopToolbarStyleForTheme(int theme) => MarkerPalette.AutomaticStyleForTheme(theme);
+
+    private bool IsWholeWorkshopThemeActive(int theme) =>
+        settings.Theme == theme && MapPresets.TryGetValue(theme, out var preset) &&
+        CurrentMapAppearance() == preset && settings.UsePresetMapSymbols &&
+        settings.UseDungeonSprites && MarkerTools.All(tool =>
+            MarkerPalette.ResolvedStyle(tool.Id, settings.MarkerToolStyles, true, theme) ==
+            WorkshopToolbarStyleForTheme(theme));
+
+    private sealed record WorkshopThemeSnapshot(int Theme, MapPreset MapAppearance, bool DefaultSymbols,
+        bool AutomaticTools, Dictionary<int, int?>? Tools, Dictionary<int, string>? Backgrounds,
+        Dictionary<int, int>? Papers);
+
+    private WorkshopThemeSnapshot? undoWholeWorkshopTheme;
+    private int? appliedWorkshopTheme;
+
+    private WorkshopThemeSnapshot CaptureWorkshopTheme() =>
+        new(settings.Theme, CurrentMapAppearance(), settings.UsePresetMapSymbols, settings.UseDungeonSprites,
+            settings.MarkerToolStyles, settings.MapBackgrounds, settings.MapPapers);
+
+    private void RestoreWorkshopTheme(WorkshopThemeSnapshot previous)
+    {
+        settings.Theme = previous.Theme;
+        SetMapMaterials(previous.MapAppearance);
+        settings.UsePresetMapSymbols = previous.DefaultSymbols;
+        settings.UseDungeonSprites = previous.AutomaticTools;
+        settings.MarkerToolStyles = previous.Tools;
+        settings.MapBackgrounds = previous.Backgrounds;
+        settings.MapPapers = previous.Papers;
+    }
+
+    private bool ApplyWholeWorkshopTheme(int theme)
+    {
+        if (!MapPresets.TryGetValue(theme, out var preset))
+            return false;
+
+        var previous = CaptureWorkshopTheme();
+        // Detach before writing the new theme's entries so failure and Undo
+        // restore every per-theme customization, not only the active one.
+        if (settings.MapBackgrounds is { } backgrounds) settings.MapBackgrounds = new(backgrounds);
+        if (settings.MapPapers is { } papers) settings.MapPapers = new(papers);
+        SetMapPresetData(theme, preset);
+        settings.UsePresetMapSymbols = true;
+        settings.UseDungeonSprites = true;
+        settings.MarkerToolStyles = null;
+        if (!TryPersist())
+        {
+            RestoreWorkshopTheme(previous);
+            return false;
+        }
+        undoWholeWorkshopTheme = previous;
+        appliedWorkshopTheme = theme;
+        RefreshWholeWorkshopTheme();
+        return true;
+    }
+
+    private bool CanUndoWholeWorkshopTheme => undoWholeWorkshopTheme != null &&
+        appliedWorkshopTheme is int theme && IsWholeWorkshopThemeActive(theme);
+
+    private bool UndoWholeWorkshopTheme()
+    {
+        if (!CanUndoWholeWorkshopTheme || undoWholeWorkshopTheme is not { } previous)
+            return false;
+        var current = CaptureWorkshopTheme();
+        RestoreWorkshopTheme(previous);
+        if (!TryPersist())
+        {
+            RestoreWorkshopTheme(current);
+            return false;
+        }
+        undoWholeWorkshopTheme = null;
+        appliedWorkshopTheme = null;
+        RefreshWholeWorkshopTheme();
+        return true;
+    }
+
+    private void RefreshWholeWorkshopTheme()
+    {
+        // Do not let an old, unapplied symbol preview cover the selected pack.
+        previewMarkerToolStyles = null;
+        Overview.ClearDungeonSpriteStylePreview();
+        Overview.PreviewMapSymbolSize(null);
+        SyncMapAppearanceControls();
+        ApplyPalette();
+    }
+
+    private void SetMapMaterials(MapPreset preset)
+    {
         settings.WallWidth = preset.Width;
         settings.WallColor = preset.WallColor;
         settings.WallPattern = (int)preset.Wall;
         settings.ManualWallPattern = preset.ManualWall;
         settings.FloorPattern = (int)preset.Floor;
+    }
+
+    private void SetMapPresetData(int theme, MapPreset preset)
+    {
+        settings.Theme = theme;
+        SetMapMaterials(preset);
         if (preset.Background is string color)
             (settings.MapBackgrounds ??= new())[theme] = color;
         else
@@ -166,13 +285,7 @@ public partial class MainWindow
             (settings.MapPapers ??= new())[theme] = preset.Paper;
         else
             settings.MapPapers?.Remove(theme);
-
-        SyncMapAppearanceControls();
-        ApplyPalette();
-        if (IsLoaded)
-            Persist();
     }
-
     private void SaveMapPreset(object sender, RoutedEventArgs e)
     {
         int theme = settings.Theme;
@@ -223,10 +336,10 @@ public partial class MainWindow
     {
         if (MoreToolbarButton == null)
             return;
-        MoreToolbarButton.Content = Ui("Mehr", "More") +
+        MoreToolbarButton.Content = Ui("Hilfe & Extras", "Help & extras") +
             (MoreToolbarDrawer.Expanded ? " ▴" : " ▾");
         LandsOfLoreImportButton.Content = Ui("Lands of Lore: Spielstand öffnen…", "Lands of Lore: Open save…");
-        MoreToolbarButton.ToolTip = Ui("Weitere Bedienelemente", "More controls");
+        MoreToolbarButton.ToolTip = Ui("Hilfe, Updates und Lands of Lore verbinden", "Help, updates and connecting Lands of Lore");
     }
 
     private void UpdatePresetStatus()

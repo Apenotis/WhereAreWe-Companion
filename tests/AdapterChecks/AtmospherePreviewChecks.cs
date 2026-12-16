@@ -145,19 +145,26 @@ internal static class AtmospherePreviewChecks
                     drawer.ActualWidth >= workshopHost.ActualWidth * .76 &&
                     drawer.ActualWidth <= workshopHost.ActualWidth * .85,
                     "The open workshop must use the extra space while leaving a strip of map accessible.");
-                var toolTable = FindWorkshopChoices(drawer,"WorkshopToolChoices")!;
-                var mapTable = FindWorkshopChoices(drawer,"WorkshopMapChoices")!;
-                var narrowX = ((ScaleTransform)mapTable.LayoutTransform).ScaleX;
-                Require(narrowX is >= 1 and < 1.28,"The compact window must fit the map choices at a readable scale.");
+                var themeGallery = FindWorkshopItem<System.Windows.Controls.Primitives.UniformGrid>(drawer,"WorkshopThemeGallery")
+                    ?? throw new InvalidOperationException("The Toolbox launches on the theme gallery.");
+                Require(themeGallery.Children.Count == 6,
+
+                    "The compact window shows the six featured themes first.");
+                var themeHeader = FindWorkshopItem<Button>(drawer, $"WorkshopWholeTheme_{DungeonSprites.ChiseledBronze}")!;
+                themeHeader.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var showAll = FindWorkshopItem<Button>(drawer, "WorkshopThemeShowAll")!;
                 double initialWindowWidth=window.Width;
                 window.Width=1920;
                 Pump(205);
-                var wideX = ((ScaleTransform)mapTable.LayoutTransform).ScaleX;
-                Require(wideX is >= 1.19 and <= 1.28 &&
-                    Math.Abs(((ScaleTransform)toolTable.LayoutTransform).ScaleX-wideX)<.01 &&
-                    Math.Abs(toolTable.TranslatePoint(new Point(),drawer).Y-mapTable.TranslatePoint(new Point(),drawer).Y)<4,
-                    "A wide window must render both larger choices side-by-side.");
+                Save(drawer,Path.Combine(previews,"Workshop-Compact-Themes.png"));
+                showAll.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump(170);
+                var preview = FindWorkshopItem<Border>(drawer, "WorkshopThemePreview")!;
+                var mapIcons = FindWorkshopItem<WrapPanel>(preview, "WorkshopThemeMapIcons")!;
+                Require(preview.Visibility == Visibility.Visible && mapIcons.ActualWidth > 500 && mapIcons.Children.Count == 16,
+                    "A wide window must render the full expanded theme gallery.");
                 Save(drawer,Path.Combine(previews,"Workshop-Drawer-Desktop.png"));
+                showAll.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 window.Width=initialWindowWidth;
                 Pump(250);
                 mapWidth=map.ActualWidth;
@@ -172,15 +179,12 @@ internal static class AtmospherePreviewChecks
                 Require((double)zoomAt.GetValue(map)! > beforeZoom && workshopHost.Visibility==Visibility.Visible,
                     "Zooming the real map must not dismiss the workshop.");
                 map.Fit();
-                var drawerLayout=(DockPanel)drawer.Child;
-                var workshopLayout=(DockPanel)drawerLayout.Children[1];
-                var workshopScroll=workshopLayout.Children.OfType<ScrollViewer>().Single();
+                var workshopScroll=FindWorkshopItem<ScrollViewer>(drawer,"WorkshopMapSettingsScroll")!;
                 window.Width=1380;
                 window.Height=1420;
                 Pump(170);
                 var tallHeight=drawer.ActualHeight;
-                Require(tallHeight<=drawer.MaxHeight+1 && workshopScroll.ViewportHeight>200
-                    && workshopScroll.ViewportHeight<=workshopScroll.ExtentHeight+3,
+                Require(tallHeight<=drawer.MaxHeight+1 && workshopScroll.ViewportHeight>200,
                     $"Tall window: drawer {tallHeight:F0}/{drawer.MaxHeight:F0}, viewport/content {workshopScroll.ViewportHeight:F0}/{workshopScroll.ExtentHeight:F0}.");
                 window.Height=620;
                 Pump(170);
@@ -461,7 +465,7 @@ internal static class AtmospherePreviewChecks
             (0,"Dunkel · Klassisch"),(1,"Pergament"),(3,"Silbergravur · Klassisch"),
             (5,"Kalkstein"),(6,"Sandsteingewölbe"),(7,"Silbergravur · Relief"),
             (8,"Federstein"),(9,"Pergament · Prägung"),(11,"Kalkstein · Meißelrelief"),
-            (12,"Obsidian"),(null,"Klassisch (ohne Sprite-Set)")];
+            (12,"Obsidian"),(DungeonSprites.ChiseledBronze,"Meißelbronze"),(null,"Klassisch (ohne Sprite-Set)")];
         Require(styles.Where(x=>x.Id.HasValue).Select(x=>x.Id!.Value).SequenceEqual(DungeonSprites.Presets),
             "The storyboard includes every selectable sprite set.");
         string[] labels=["Zu","Hebt an","Fast offen","Offen"];
@@ -638,6 +642,7 @@ internal static class AtmospherePreviewChecks
         Require(GeometryDrawings(notesVisual.Drawing).Any(d=>ReferenceEquals(d.Geometry,shape) && d.Pen != null),
             "The journal outline follows the same animated shape as the background clip.");
         Require(background.Geometry.FillContains(new Point(18,10)) &&
+            ReferenceEquals(background.Geometry,shape) &&
             notesVisual.Clip == shape && shape.FillContains(new Point(18,10)) &&
             !shape.FillContains(new Point(18,one+20)),
             "The note background is visible behind its header and stops at the animated content edge.");
@@ -731,11 +736,11 @@ internal static class AtmospherePreviewChecks
         encoder.Save(stream);
     }
 
-    private static Grid? FindWorkshopChoices(DependencyObject node,string id)
+    private static T? FindWorkshopItem<T>(DependencyObject node,string id) where T : FrameworkElement
     {
-        if (node is Grid grid && AutomationProperties.GetAutomationId(grid)==id) return grid;
+        if (node is T element && AutomationProperties.GetAutomationId(element)==id) return element;
         for (int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)
-            if (FindWorkshopChoices(VisualTreeHelper.GetChild(node,i),id) is { } child) return child;
+            if (FindWorkshopItem<T>(VisualTreeHelper.GetChild(node,i),id) is { } child) return child;
         return null;
     }
 

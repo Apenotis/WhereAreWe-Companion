@@ -20,8 +20,11 @@ internal static class MarkerPalette
     internal static int? ResolvedStyle(int id, IReadOnlyDictionary<int, int?>? selections, bool themed, int mapStyle)
     {
         var choice = ChoiceFor(id, selections);
-        return choice == FollowMap ? (themed ? mapStyle : Classic) : choice;
+        return choice != FollowMap ? choice : !themed ? Classic : AutomaticStyleForTheme(mapStyle);
     }
+
+    internal static int AutomaticStyleForTheme(int mapStyle) =>
+        mapStyle == DungeonSprites.ChiseledBronze ? DungeonSprites.BrassNotes : mapStyle;
 
     internal static void Toggle(Dictionary<int, int?> selections, int id, int choice)
     {

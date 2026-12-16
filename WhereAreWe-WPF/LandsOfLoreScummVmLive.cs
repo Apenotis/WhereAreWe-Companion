@@ -98,6 +98,11 @@ internal sealed partial class LandsOfLoreScummVmLive : IDisposable
     }
 
     internal bool HasGameWindow => !handle.IsClosed && IsGame(window);
+    internal IntPtr OverlayWindow => HasGameWindow && GetWindowThreadProcessId(window, out uint pid) != 0 &&
+        pid == GetProcessId(handle) ? window : IntPtr.Zero;
+
+    [DllImport("kernel32.dll")] private static extern uint GetProcessId(SafeProcessHandle process);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
 
     internal bool TryRead(out LandsOfLoreLiveFrame? frame)
     {

@@ -74,6 +74,10 @@ internal sealed class RivaDosLive : IDisposable
     private static readonly Regex Caption=new(@"\bProgram:\s+RIVA(?:\.EXE)?\s*$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     private readonly SafeProcessHandle handle;
     private readonly IntPtr window;
+    internal IntPtr OverlayWindow => window;
+    internal uint OverlayProcessId => handle.IsClosed || handle.IsInvalid ? 0 : GetProcessId(handle);
+    [DllImport("kernel32.dll")]
+    private static extern uint GetProcessId(SafeProcessHandle process);
     private readonly long program, region, regionLength;
     private readonly byte[] state=new byte[HeaderSize], verify=new byte[HeaderSize];
     private readonly byte[] grids=new byte[10], fog=new byte[PackedLength], terrain=new byte[PackedLength];

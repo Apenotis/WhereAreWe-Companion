@@ -11,6 +11,9 @@ namespace WhereAreWe.Wpf;
 
 public partial class MainWindow
 {
+    // Keep the original brass geometry for every toolbar palette.
+    private const double RailButtonWidth = 45, RailButtonHeight = 42, RailIconSize = 34, RailClassicGlyphSize = 30;
+
     private sealed record MarkerTool(int Id, string Glyph, string De, string En, string Color);
     private static readonly MarkerTool[] MarkerTools =
     [
@@ -40,7 +43,7 @@ public partial class MainWindow
         {
             var button = new Button
             {
-                Width = 33, Height = 32, Margin = new Thickness(0,0,0,3),
+                Width = RailButtonWidth, Height = RailButtonHeight, Margin = new Thickness(0,0,0,3),
                 Padding = new Thickness(0), Tag = tool.Id
             };
             button.Click += (_, _) => ActivateMarkerTool(activeMarkerTool == tool.Id ? null : tool.Id);

@@ -1,0 +1,7 @@
+# Nordlandtrilogie: Forenfeedback
+
+- Schatten über Riva: Nach dem dritten Gebietshinweis öffnet ein eigener Knopf das Kapitel zum Labyrinth und zeichnet die Route in die nummerierte Karte aus der lokal installierten Originalhilfe. Referenz für den Abgleich von Route, Eingang und Ausgang: [Crystals Nordlandtrilogie-Wiki](http://nlt-wiki.crystals-dsa-foren.de/doku.php/spielhilfen/karten/das_labyrinth_der_koenigin). Die Wiki-Grafik wird nicht mitgeliefert. Die Live-Karte bleibt unverändert.
+- Schicksalsklinge: Die Gebietshinweise bieten in elf Orten die Aktion „Adresse erfahren: Haus auf Karte zeigen“. Das Spiel liefert den Gebäudeeintrag, aber kein belegtes Signal dafür, dass die Taverne die Adresse genannt hat. Deshalb erfolgt der Ping nur nach ausdrücklichem Klick und nur bei genau einem Gebäudeeintrag auf einem im Spiel erkundeten Feld. Kein permanentes Symbol. Koordinaten der deutschen und englischen Classic-Kartentestdaten stimmen in Breida, Angbodirtal, Felsteyn, Thoss, Orvil, Hjalsingor, Ottarje, Skjal, Varnheim, Vidsand und Brendhil überein.
+- Tempel, Heiler und eigene Notizen bleiben unverändert.
+
+Windows-Prüfung: 15 Adapter-/WPF-Tests mit installiertem RIVAHINT.ALF und RIVA.ALF; kein erneuter nativer Durchlauf der beiden Quests. Enthalten in Companion 1.1.0.

@@ -146,7 +146,6 @@ public sealed partial class MapCanvas
         var image = new DrawingGroup();
         using (var context = image.Open())
         {
-            context.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, 24, 24));
             var center = new Point(12, 12);
             switch (kind)
             {
@@ -169,7 +168,25 @@ public sealed partial class MapCanvas
                     break;
             }
         }
-        var result = new DrawingImage(image);
+        // Fit the painted bounds, not the original 24-DIP tile. Small Classic
+        // glyphs (especially buttons and locks) otherwise look tiny beside sprites.
+        Rect ink = image.Bounds;
+        const double frame = 24, footprint = 20;
+        var normalized = new DrawingGroup();
+        using (var context = normalized.Open())
+        {
+            context.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, frame, frame));
+            if (!ink.IsEmpty)
+            {
+                double scale = footprint / Math.Max(ink.Width, ink.Height);
+                context.PushTransform(new MatrixTransform(scale, 0, 0, scale,
+                    (frame - ink.Width * scale) / 2 - ink.X * scale,
+                    (frame - ink.Height * scale) / 2 - ink.Y * scale));
+                context.DrawDrawing(image);
+                context.Pop();
+            }
+        }
+        var result = new DrawingImage(normalized);
         result.Freeze();
         return result;
     }

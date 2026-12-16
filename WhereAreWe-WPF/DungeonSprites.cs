@@ -4,11 +4,13 @@ using System.Windows.Media;
 
 namespace WhereAreWe.Wpf;
 
-// Original, grid-aligned map art. Cached drawings: no bitmap assets or runtime generation per frame.
+// Grid-aligned map art. Cached approved illustration assets and vector fallbacks.
 internal static partial class DungeonSprites
 {
     internal static readonly string[] Objects = ["button", "door", "switch", "pit", "lever"];
-    internal static readonly int[] Presets = [0, 1, 3, 5, 6, 7, 8, 9, 11, 12];
+    internal const int ChiseledBronze = 13;
+    private static readonly int[] LegacyPresets = [0, 1, 3, 5, 6, 7, 8, 9, 11, 12];
+    internal static readonly int[] Presets = [.. LegacyPresets, ChiseledBronze];
     private static readonly Geometry Frame = FrozenGeometry("M0,0 L24,0 24,24 0,24 Z");
     private sealed record Finish(Brush Edge, Brush Shine, Color Tint, double Mix, Geometry? Plate, Brush? Rim, bool Relief = false);
     private static readonly Dictionary<int, Finish> Finishes = new()
@@ -85,18 +87,28 @@ internal static partial class DungeonSprites
                 return RenderMapArt(shape.Key,PlaceSilhouette(material.Key,shape.Key,art));
             });
             images.Add("switch", BuildWallPlaque(material.Key, unframed));
-            foreach (var (key, icon) in BuildExtraMapIcons(Array.IndexOf(Presets, baseShape), RenderMapArt))
+            foreach (var (key, icon) in BuildExtraMapIcons(Array.IndexOf(LegacyPresets, baseShape), RenderMapArt))
                 images.Add(key, icon);
             return images;
         });
 
     internal const int BrassNotes = 10;
-    internal static readonly int[] ToolPresets = [.. Presets, BrassNotes];
+    internal static readonly int[] ToolPresets = [.. LegacyPresets, BrassNotes];
 
     internal static ImageSource Tool(int id, int preset = 5) =>
         preset == BrassNotes && id is >= 0 and < 8 ? ReferenceMapAssets.Original($"brass-note-{id}") :
-            Object(id.ToString(System.Globalization.CultureInfo.InvariantCulture), preset);
-    internal static ImageSource Object(string key, int preset = 5) => (Images.GetValueOrDefault(preset) ?? Images[5])[key];
+            ThemeArtwork.Tool(preset, id) ?? LegacyObject(id.ToString(System.Globalization.CultureInfo.InvariantCulture), preset);
+
+    internal static ImageSource Object(string key, int preset = 5) =>
+        (key switch
+        {
+            "stairs-down" => ThemeArtwork.StairsDown(preset),
+            "lever-neutral" => ThemeArtwork.LeverNeutral(preset),
+            _ => ThemeArtwork.Map(preset, key)
+        }) ?? LegacyObject(key, preset);
+
+    internal static ImageSource LegacyObject(string key, int preset) =>
+        (Images.GetValueOrDefault(preset == ChiseledBronze ? 11 : preset) ?? Images[5])[key];
 
     private static ImageSource BuildChalkIcon(string key,Sprite variant,Finish finish,string material="chalk")
     {
