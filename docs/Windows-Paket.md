@@ -25,6 +25,8 @@ Der aktualisierte Companion-Installer akzeptiert den neuen Aufbau und alte flach
 
 ## Archive für die Veröffentlichung
 
+Für den vollständigen Ablauf vom Build bis zum Update aus der Vorgängerversion gilt die [Release-Checkliste](Release-Checkliste.md).
+
 Der manuelle Download heißt `WhereAreWe-Companion-v1.0.0-Windows-x64.zip` und enthält genau den obersten Ordner `WhereAreWe-Companion`. Damit kann der Nutzer die ZIP direkt in einen vorhandenen Zielordner entpacken; der Programmordner entsteht von selbst. Beim Packen mit .NET ZipFile den Parameter includeBaseDirectory auf true setzen und den Paketordner `WhereAreWe-Companion` nennen.
 
 Das getrennte Alt-Update-Archiv `WhereAreWe-Mapper-v1.0.0-Windows-x64.zip` bleibt flach: Es enthält den Inhalt von `Programm` direkt im Archivstamm, ohne den neuen äußeren Ordner. Nicht aus dem manuellen Download kopieren.

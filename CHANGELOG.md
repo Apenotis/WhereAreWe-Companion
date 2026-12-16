@@ -9,7 +9,7 @@
 - **Karten-Overlay:** Live-Karte per frei belegbarem Hotkey ein- und ausblenden. Der Hotkey wurde in allen 16 unterstützten Spielen und Varianten live geprüft. Das Overlay funktioniert im **randlosen Fenster-Vollbild**, nicht im exklusiven Vollbild.
 - **DOSBox:** Erst das Spiel wie gewohnt starten. Ist eine Änderung nötig, zeigt **Einstellungen → Spiel-Overlay** die Einrichtung für das erkannte Spiel an. Die alte Konfiguration wird gesichert und kann wiederhergestellt werden. Danach das Spiel über denselben Link neu starten.
 
-**Windows-Download:** ZIP vollständig in einen eigenen Ordner entpacken und dort `WhereAreWe Companion.exe` starten. Den Ordner `Programm` neben der EXE lassen. .NET ist enthalten, Spiele und Emulatoren nicht. 1.1.0 wird über dieses ZIP installiert, nicht über den automatischen Updater. Das Paket ist nicht digital signiert; Windows kann deshalb eine SmartScreen-Warnung anzeigen.
+**Windows-Download:** ZIP vollständig in einen eigenen Ordner entpacken und dort `WhereAreWe Companion.exe` starten. Den Ordner `Programm` neben der EXE lassen. .NET ist enthalten, Spiele und Emulatoren nicht. Wenn 1.0 bereits läuft, kannst du 1.1.0 auch über **Updates** im Companion installieren. Das Paket ist nicht digital signiert; Windows kann deshalb eine SmartScreen-Warnung anzeigen.
 
 ### English
 
@@ -18,7 +18,7 @@
 - **Map overlay:** Show or hide the live map with a configurable hotkey, tested live across all 16 supported games and variants. Use **borderless fullscreen**; exclusive fullscreen is not supported.
 - **DOSBox:** Launch the game normally first. If setup is needed, **Settings → In-game overlay** shows the option for the detected game. The previous configuration is backed up and can be restored. Relaunch the game using the same shortcut.
 
-**Windows download:** Extract the full ZIP to a separate folder and run `WhereAreWe Companion.exe`. Keep the `Programm` folder next to the executable. .NET is included; games and emulators are not. Install 1.1.0 from this ZIP, not the automatic updater. The package is unsigned, so Windows may show a SmartScreen warning.
+**Windows download:** Extract the full ZIP to a separate folder and run `WhereAreWe Companion.exe`. Keep the `Programm` folder next to the executable. .NET is included; games and emulators are not. If 1.0 is already running, you can also install 1.1.0 through **Updates** in the Companion. The package is unsigned, so Windows may show a SmartScreen warning.
 
 ## 1.0.0 · 2026-12-12
 
